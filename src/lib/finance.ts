@@ -1,0 +1,204 @@
+import type { Account, Loan, Settlement, Transaction } from './types'
+import { addDays, monthKey, todayISO } from './format'
+
+export interface Ledger {
+  accounts: Account[]
+  transactions: Transaction[]
+  loans: Loan[]
+  settlements: Settlement[]
+}
+
+const EPS = 0.005
+
+export const outstanding = (l: Loan) => Math.max(0, +(l.amount - l.repaid).toFixed(2))
+export const openLoans = (loans: Loan[]) => loans.filter((l) => l.status === 'open' && outstanding(l) > EPS)
+
+/** Balance of one account as of a date (inclusive). */
+export function balanceOf(ledger: Ledger, accountId: string, asOf = '9999-12-31'): number {
+  const acc = ledger.accounts.find((a) => a.id === accountId)
+  if (!acc) return 0
+  let b = acc.openingBalance
+  for (const t of ledger.transactions) if (t.accountId === accountId && t.date <= asOf) b += t.amount
+  for (const l of ledger.loans) {
+    if (l.date > asOf) continue
+    if (l.lenderId === accountId) b -= l.amount
+    if (l.borrowerId === accountId && l.mode === 'transfer') b += l.amount
+  }
+  for (const s of ledger.settlements) {
+    if (s.date > asOf) continue
+    if (s.fromId === accountId) b -= s.amount
+    if (s.toId === accountId) b += s.amount
+  }
+  return +b.toFixed(2)
+}
+
+export function balances(ledger: Ledger, asOf?: string): Record<string, number> {
+  const out: Record<string, number> = {}
+  for (const a of ledger.accounts) out[a.id] = balanceOf(ledger, a.id, asOf)
+  return out
+}
+
+export function netWorth(ledger: Ledger, asOf?: string) {
+  const b = balances(ledger, asOf)
+  return +Object.values(b).reduce((s, v) => s + v, 0).toFixed(2)
+}
+
+/** Per-account position from open loans: positive = others owe this account. */
+export function loanPositions(ledger: Ledger): Record<string, number> {
+  const pos: Record<string, number> = Object.fromEntries(ledger.accounts.map((a) => [a.id, 0]))
+  for (const l of openLoans(ledger.loans)) {
+    const o = outstanding(l)
+    pos[l.lenderId] = (pos[l.lenderId] ?? 0) + o
+    pos[l.borrowerId] = (pos[l.borrowerId] ?? 0) - o
+  }
+  return pos
+}
+
+export interface TransferSuggestion {
+  fromId: string
+  toId: string
+  amount: number
+  /** Open loans this transfer clears (pairwise mode). */
+  loanIds: string[]
+}
+
+/** One transfer per pair of accounts, netting loans in both directions. Easy to trace. */
+export function pairwiseTransfers(loans: Loan[]): TransferSuggestion[] {
+  const pairs = new Map<string, { a: string; b: string; net: number; loanIds: string[] }>()
+  for (const l of openLoans(loans)) {
+    const [a, b] = [l.lenderId, l.borrowerId].sort()
+    const key = `${a}|${b}`
+    const p = pairs.get(key) ?? { a, b, net: 0, loanIds: [] }
+    // net > 0 means b owes a
+    p.net += l.lenderId === a ? outstanding(l) : -outstanding(l)
+    p.loanIds.push(l.id)
+    pairs.set(key, p)
+  }
+  const out: TransferSuggestion[] = []
+  for (const p of pairs.values()) {
+    if (Math.abs(p.net) < EPS) {
+      out.push({ fromId: p.b, toId: p.a, amount: 0, loanIds: p.loanIds })
+      continue
+    }
+    out.push(
+      p.net > 0
+        ? { fromId: p.b, toId: p.a, amount: +p.net.toFixed(2), loanIds: p.loanIds }
+        : { fromId: p.a, toId: p.b, amount: +(-p.net).toFixed(2), loanIds: p.loanIds },
+    )
+  }
+  return out.sort((x, y) => y.amount - x.amount)
+}
+
+/** Fewest transfers that square every account (debt simplification). */
+export function simplifiedTransfers(ledger: Ledger): TransferSuggestion[] {
+  const pos = loanPositions(ledger)
+  const creditors = Object.entries(pos).filter(([, v]) => v > EPS).map(([id, v]) => ({ id, v }))
+  const debtors = Object.entries(pos).filter(([, v]) => v < -EPS).map(([id, v]) => ({ id, v: -v }))
+  creditors.sort((a, b) => b.v - a.v)
+  debtors.sort((a, b) => b.v - a.v)
+  const out: TransferSuggestion[] = []
+  let i = 0
+  let j = 0
+  while (i < debtors.length && j < creditors.length) {
+    const amt = Math.min(debtors[i].v, creditors[j].v)
+    out.push({ fromId: debtors[i].id, toId: creditors[j].id, amount: +amt.toFixed(2), loanIds: [] })
+    debtors[i].v -= amt
+    creditors[j].v -= amt
+    if (debtors[i].v < EPS) i++
+    if (creditors[j].v < EPS) j++
+  }
+  return out
+}
+
+/**
+ * Apply a repayment from -> to. Loans in the opposite direction offset first; if the amount
+ * covers the net, every open loan between the pair is closed. Otherwise it pays down the
+ * oldest loans where `from` is the borrower.
+ */
+export function applySettlement(loans: Loan[], fromId: string, toId: string, amount: number, date = todayISO()) {
+  const between = openLoans(loans).filter(
+    (l) => (l.borrowerId === fromId && l.lenderId === toId) || (l.borrowerId === toId && l.lenderId === fromId),
+  )
+  const net = between.reduce((s, l) => s + (l.borrowerId === fromId ? outstanding(l) : -outstanding(l)), 0)
+  const touched: string[] = []
+  let next: Loan[]
+  if (amount + EPS >= net && between.length) {
+    const ids = new Set(between.map((l) => l.id))
+    next = loans.map((l) => (ids.has(l.id) ? { ...l, repaid: l.amount, status: 'balanced' as const, balancedAt: date } : l))
+    touched.push(...ids)
+  } else {
+    let left = amount
+    const owed = between.filter((l) => l.borrowerId === fromId).sort((a, b) => a.date.localeCompare(b.date))
+    const pay = new Map<string, number>()
+    for (const l of owed) {
+      if (left <= EPS) break
+      const p = Math.min(left, outstanding(l))
+      pay.set(l.id, p)
+      left -= p
+    }
+    next = loans.map((l) => {
+      const p = pay.get(l.id)
+      if (!p) return l
+      const repaid = +(l.repaid + p).toFixed(2)
+      const done = l.amount - repaid < EPS
+      return { ...l, repaid, status: done ? ('balanced' as const) : l.status, balancedAt: done ? date : l.balancedAt }
+    })
+    touched.push(...pay.keys())
+  }
+  return { loans: next, loanIds: touched }
+}
+
+/** Monthly totals used across charts. */
+export function monthlyCashflow(ledger: Ledger, months = 6) {
+  const keys: string[] = []
+  const d = new Date()
+  for (let i = months - 1; i >= 0; i--) {
+    const m = new Date(d.getFullYear(), d.getMonth() - i, 15)
+    keys.push(`${m.getFullYear()}-${String(m.getMonth() + 1).padStart(2, '0')}`)
+  }
+  return keys.map((key) => {
+    let income = 0
+    let spending = 0
+    for (const t of ledger.transactions) {
+      if (monthKey(t.date) !== key || t.kind === 'transfer') continue
+      if (t.amount > 0) income += t.amount
+      else spending += -t.amount
+    }
+    return { key, income: +income.toFixed(2), spending: +spending.toFixed(2) }
+  })
+}
+
+export function spendingByCategory(ledger: Ledger, month = monthKey(todayISO())) {
+  const m = new Map<string, number>()
+  for (const t of ledger.transactions) {
+    if (t.amount >= 0 || t.kind === 'transfer' || monthKey(t.date) !== month) continue
+    m.set(t.category, (m.get(t.category) ?? 0) + -t.amount)
+  }
+  return [...m.entries()].map(([category, total]) => ({ category, total: +total.toFixed(2) })).sort((a, b) => b.total - a.total)
+}
+
+export function netWorthSeries(ledger: Ledger, days = 120, step = 3) {
+  const end = todayISO()
+  const out: { date: string; total: number }[] = []
+  for (let i = days; i >= 0; i -= step) {
+    const date = addDays(end, -i)
+    out.push({ date, total: netWorth(ledger, date) })
+  }
+  if (out[out.length - 1]?.date !== end) out.push({ date: end, total: netWorth(ledger, end) })
+  return out
+}
+
+/** Find an account from loose text: name, institution, alias or id. */
+export function findAccount(accounts: Account[], text: string | undefined | null): Account | undefined {
+  if (!text) return undefined
+  const q = text.trim().toLowerCase()
+  if (!q) return undefined
+  const live = accounts.filter((a) => !a.archived)
+  return (
+    live.find((a) => a.id === text) ??
+    live.find((a) => a.name.toLowerCase() === q) ??
+    live.find((a) => a.aliases.some((al) => al.toLowerCase() === q)) ??
+    live.find((a) => a.name.toLowerCase().includes(q) || q.includes(a.name.toLowerCase())) ??
+    live.find((a) => a.institution.toLowerCase() === q)
+  )
+}

@@ -1,0 +1,108 @@
+import type { AgentHooks, AgentResult, ActionRecord } from './providers'
+import { useStore } from '../lib/store'
+import { parseNoteLine } from '../lib/noteParser'
+import { findAccount } from '../lib/finance'
+import { money, parseAmount } from '../lib/format'
+
+type Exec = (name: string, input: Record<string, unknown>, hooks: AgentHooks, actions: ActionRecord[]) => { content: string; isError: boolean }
+
+const HELP = `I’m Kash, running in local mode (no AI model connected), so I understand short commands like:
+• “What do I need to send?”
+• “Emergency Fund lent Everyday 50 for lunch”
+• “Sent 120 from Everyday to Bills”
+• “Import the note” · “Check the statement”
+• “How much did I spend this month?” · “Net worth”
+
+Connect Claude or a Hugging Face model in Settings → Assistant and I can handle anything in plain language.`
+
+/**
+ * A small rule-based assistant so the chat works with no API key. It uses the same tools as the
+ * AI models, so its actions look and undo exactly the same way.
+ */
+export async function runLocalAgent(text: string, hooks: AgentHooks, exec: Exec): Promise<AgentResult> {
+  const q = text.trim().toLowerCase()
+  const actions: ActionRecord[] = []
+  const call = (name: string, input: Record<string, unknown> = {}) => {
+    const r = exec(name, input, hooks, actions)
+    if (r.isError) throw new Error(r.content)
+    return JSON.parse(r.content)
+  }
+  await new Promise((r) => setTimeout(r, 250))
+  const s = useStore.getState()
+
+  try {
+    if (!q || /^(help|hi|hello|hey|what can you do)/.test(q)) return { text: HELP, actions }
+
+    // "sent 120 from Everyday to Bills" / "paid back 50 Everyday -> Savings"
+    if (/\b(sent|repaid|paid back|returned|transferred)\b/.test(q)) {
+      const entry = parseNoteLine(text, s.accounts)
+      if (entry && entry.kind === 'repayment') {
+        const from = s.accounts.find((a) => a.id === entry.fromId)!.name
+        const to = s.accounts.find((a) => a.id === entry.toId)!.name
+        const r = call('mark_transfer_sent', { from, to, amount: entry.amount })
+        return { text: `Got it — ${money(entry.amount)} from ${from} to ${to} is recorded. ${r.still_open ? `${r.still_open} loan${r.still_open === 1 ? '' : 's'} still open.` : 'Everything is balanced. 🎉'}`, actions }
+      }
+    }
+
+    if (/\b(owe|send|balance|settle|square|transfer|what do i need)\b/.test(q) && !/\b(lent|borrowed|took|covered)\b/.test(q)) {
+      const r = call('suggest_transfers', { mode: /simpl|fewest|minimum/.test(q) ? 'simplified' : 'pairwise' })
+      if (!r.transfers.length) return { text: 'Everything is balanced. No transfers needed.', actions, navigateTo: 'balance' }
+      const lines = r.transfers.map((t: { send_from: string; send_to: string; amount: number }) => `• Send ${money(t.amount)} from ${t.send_from} → ${t.send_to}`)
+      return { text: `To balance everything:\n${lines.join('\n')}\n\nTell me when you’ve sent one, e.g. “sent ${money(r.transfers[0].amount)} from ${r.transfers[0].send_from} to ${r.transfers[0].send_to}”.`, actions, navigateTo: 'balance' }
+    }
+
+    if (/\bnote\b/.test(q)) {
+      if (/\b(import|add|process|sync|turn)\b/.test(q)) {
+        const r = call('import_note')
+        return { text: r.loans + r.repayments ? `Added ${r.loans} to-do${r.loans === 1 ? '' : 's'}${r.repayments ? ` and ${r.repayments} repayment${r.repayments === 1 ? '' : 's'}` : ''} from your note.` : 'Your note has nothing new for me.', actions }
+      }
+      const r = call('read_shared_note') as { status: string; line: string }[]
+      const fresh = r.filter((x) => x.status === 'new')
+      return { text: fresh.length ? `${fresh.length} new line${fresh.length === 1 ? '' : 's'} in your note:\n${fresh.map((x) => `• ${x.line}`).join('\n')}\n\nSay “import the note” to turn them into to-dos.` : 'Nothing new in the note.', actions, navigateTo: 'note' }
+    }
+
+    if (/\bstatement\b/.test(q)) {
+      const r = call('analyze_statement')
+      if (r.error) return { text: 'No statement is loaded yet. Drop a CSV on the Statements page and I’ll look through it.', actions, navigateTo: 'statements' }
+      const pending = r.needs_balancing.filter((x: { status: string }) => x.status === 'pending')
+      return { text: pending.length ? `I found ${pending.length} line${pending.length === 1 ? '' : 's'} on the ${r.account} statement that need balancing:\n${pending.map((x: { description: string; amount: number; issue: string }) => `• ${x.description} (${money(x.amount)}) — ${x.issue}`).join('\n')}` : `The ${r.account} statement looks balanced.`, actions, navigateTo: 'statements' }
+    }
+
+    if (/\b(spend|spent|spending)\b/.test(q)) {
+      const r = call('spending_summary')
+      const total = r.by_category.reduce((x: number, c: { total: number }) => x + c.total, 0)
+      const top = r.by_category.slice(0, 4).map((c: { category: string; total: number }) => `• ${c.category}: ${money(c.total)}`)
+      return { text: `This month you’ve spent ${money(total)}.\n${top.join('\n')}`, actions }
+    }
+
+    if (/\b(net worth|overview|how am i doing|total)\b/.test(q)) {
+      const r = call('get_overview')
+      return { text: `Net worth is ${money(r.net_worth)}. ${r.open_loans} open loan${r.open_loans === 1 ? '' : 's'} worth ${money(r.open_loan_total)} still need balancing.`, actions }
+    }
+
+    if ((/\b(lent|borrowed|took|covered|paid|loan|from)\b/.test(q) || /->|→/.test(q)) && parseAmount(q)) {
+      const entry = parseNoteLine(text, s.accounts)
+      if (entry && entry.kind === 'loan') {
+        const lender = s.accounts.find((a) => a.id === entry.lenderId)!.name
+        const borrower = s.accounts.find((a) => a.id === entry.borrowerId)!.name
+        call('record_loan', { lender, borrower, amount: entry.amount, reason: entry.reason, date: entry.date, mode: entry.mode })
+        return { text: `Recorded. ${borrower} owes ${lender} ${money(entry.amount)} for “${entry.reason}”. It’s on your balancing list.`, actions }
+      }
+      if (entry?.kind === 'unclear') return { text: `I couldn’t read that one: ${entry.why.toLowerCase()}. Try “Bills → Everyday 50 for lunch”, using your account names.`, actions }
+    }
+
+    const acc = findAccount(s.accounts, q.replace(/^(show|open|what is|what's)\s+/, '').replace(/\?$/, ''))
+    if (acc) {
+      const r = call('list_accounts') as { name: string; balance: number; owed_to_it: number; it_owes: number; held_at: string; purpose: string }[]
+      const a = r.find((x) => x.name === acc.name)!
+      return { text: `${a.name} at ${a.held_at}: ${money(a.balance)}. ${a.purpose}${a.it_owes ? ` It owes ${money(a.it_owes)}.` : ''}${a.owed_to_it ? ` It’s owed ${money(a.owed_to_it)}.` : ''}`, actions }
+    }
+
+    const pages: [RegExp, string][] = [[/account/, 'accounts'], [/ledger|spreadsheet|sheet/, 'ledger'], [/setting/, 'settings'], [/dashboard|home|overview/, 'overview']]
+    for (const [re, page] of pages) if (re.test(q)) return { text: `Opened ${page}.`, actions, navigateTo: page }
+
+    return { text: `I didn’t catch that in local mode.\n\n${HELP}`, actions }
+  } catch (e) {
+    return { text: e instanceof Error ? e.message : String(e), actions }
+  }
+}
