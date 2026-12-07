@@ -91,7 +91,7 @@ export function Settings() {
         </div>
       </section>
 
-      <div className="grid g-2" style={{ marginTop: 18 }}>
+      <div className="grid g-2 section-gap">
         <section className="card stack">
           <h2 className="card-title">Preferences</h2>
           <Field label="Currency">

@@ -108,11 +108,14 @@ export function Accounts() {
 
   return (
     <>
-      <PageHeader title="Accounts" sub={`${live.length} accounts across ${new Set(live.map((a) => a.institution.split('·')[0].trim())).size} places`} placeholder="Ask about an account…" />
+      <PageHeader
+        title="Accounts"
+        sub={`${live.length} accounts across ${new Set(live.map((a) => a.institution.split('·')[0].trim())).size} places`}
+        placeholder="Ask about an account…"
+        actions={<button className="btn primary" onClick={() => setEditing('new')}><Plus size={15} /> Add account</button>}
+      />
       <div className="row" style={{ marginBottom: 16 }}>
         <AskKash prompt="Give me a quick rundown of each account: where it is, what it's for and whether it's where it should be." label="Ask Kash for a rundown" />
-        <span className="spacer" />
-        <button className="btn primary" onClick={() => setEditing('new')}><Plus size={15} /> Add account</button>
       </div>
 
       <div className="grid g-3">
@@ -122,35 +125,39 @@ export function Accounts() {
           const pct = a.target ? Math.min(100, (b / a.target) * 100) : null
           return (
             <section key={a.id} className="card acc-card" style={{ ['--c' as string]: `var(--series-${a.colorSlot})` }}>
-              <div className="row">
-                <div>
-                  <div style={{ fontWeight: 650, fontSize: 15 }}>{a.name}</div>
-                  <div className="small faint row" style={{ gap: 5 }}><Building2 size={12} /> {a.institution}</div>
-                </div>
-                <span className="spacer" />
-                <span className="badge">{KINDS.find((k) => k.value === a.kind)?.label}</span>
-                <button className="icon-btn" aria-label={`Edit ${a.name}`} onClick={() => setEditing(a)}><Pencil size={14} /></button>
-              </div>
-              <div className="bal num">{money(b)}</div>
-              <div className="small muted" style={{ minHeight: 40 }}>{a.purpose}</div>
-              {pct !== null && (
-                <div>
-                  <div className="row tiny faint" style={{ marginBottom: 5 }}>
-                    <span>Target {money(a.target!, { cents: false })}</span>
-                    <span className="spacer" />
-                    <span className={b >= a.target! ? '' : ''} style={{ color: b >= a.target! ? 'var(--good)' : 'var(--warn)', fontWeight: 600 }}>
-                      {b >= a.target! ? 'On target' : `${money(a.target! - b, { cents: false })} short`}
-                    </span>
+              <div className="acc-top">
+                <div className="row" style={{ alignItems: 'flex-start' }}>
+                  <div style={{ minWidth: 0 }}>
+                    <div className="row" style={{ gap: 8, fontWeight: 700, fontSize: 15 }}><span className="dot" style={{ background: 'var(--c)' }} />{a.name}</div>
+                    <div className="small muted row" style={{ gap: 5, marginTop: 2 }}><Building2 size={12} /> {a.institution}</div>
                   </div>
-                  <div className="progress"><span style={{ width: `${Math.max(2, pct)}%` }} /></div>
+                  <span className="spacer" />
+                  <button className="icon-btn" aria-label={`Edit ${a.name}`} onClick={() => setEditing(a)}><Pencil size={14} /></button>
                 </div>
-              )}
-              <div className="row wrap" style={{ gap: 6 }}>
-                {p > 0.005 && <span className="badge good">Owed {money(p)}</span>}
-                {p < -0.005 && <span className="badge warn">Owes {money(-p)}</span>}
-                {Math.abs(p) <= 0.005 && <span className="badge">Square</span>}
-                {a.categories.slice(0, 3).map((c) => <span key={c} className="badge">{c}</span>)}
-                {a.categories.length > 3 && <span className="badge">+{a.categories.length - 3}</span>}
+                <div className="bal num">{money(b)}</div>
+              </div>
+              <div className="acc-body">
+                <div className="small muted" style={{ minHeight: 40 }}>{a.purpose || 'No purpose set yet.'}</div>
+                {pct !== null && (
+                  <div>
+                    <div className="row tiny faint" style={{ marginBottom: 6 }}>
+                      <span>Target {money(a.target!, { cents: false })}</span>
+                      <span className="spacer" />
+                      <span style={{ color: b >= a.target! ? 'var(--good)' : 'var(--warn)', fontWeight: 650 }}>
+                        {b >= a.target! ? 'On target' : `${money(a.target! - b, { cents: false })} short`}
+                      </span>
+                    </div>
+                    <div className="progress"><span style={{ width: `${Math.max(2, pct)}%` }} /></div>
+                  </div>
+                )}
+                <div className="row wrap" style={{ gap: 6, marginTop: 'auto' }}>
+                  <span className="badge">{KINDS.find((k) => k.value === a.kind)?.label}</span>
+                  {p > 0.005 && <span className="badge good">Owed {money(p)}</span>}
+                  {p < -0.005 && <span className="badge warn">Owes {money(-p)}</span>}
+                  {Math.abs(p) <= 0.005 && <span className="badge">Square</span>}
+                  {a.categories.slice(0, 2).map((c) => <span key={c} className="badge">{c}</span>)}
+                  {a.categories.length > 2 && <span className="badge">+{a.categories.length - 2}</span>}
+                </div>
               </div>
             </section>
           )
@@ -158,7 +165,7 @@ export function Accounts() {
       </div>
 
       {involved.length > 1 && (
-        <section className="card" style={{ marginTop: 18 }}>
+        <section className="card section-gap">
           <div className="card-head">
             <h2 className="card-title">Who owes whom</h2>
             <span className="hint">Rows owe columns · open loans only</span>
@@ -178,7 +185,7 @@ export function Accounts() {
                     {involved.map((c) => {
                       const v = matrix[r.id]?.[c.id]
                       return (
-                        <td key={c.id} className="static r num" style={{ background: v ? 'color-mix(in srgb, var(--brass-soft) 70%, transparent)' : undefined, color: v ? 'var(--ink)' : 'var(--ink-3)' }}>
+                        <td key={c.id} className="static r num" style={{ background: v ? 'var(--warn-soft)' : undefined, color: v ? 'var(--ink)' : 'var(--ink-3)' }}>
                           {r.id === c.id ? '—' : v ? money(v) : '·'}
                         </td>
                       )
