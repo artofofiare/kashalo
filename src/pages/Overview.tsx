@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
-import { ArrowRight, ChevronRight, Plus, Sparkles } from 'lucide-react'
+import { ArrowRight, ArrowUp, ChevronDown, ChevronRight, FileSearch, MoreHorizontal, NotebookPen, PieChart, Plus, Scale, Sparkles, Wallet } from 'lucide-react'
+import { useAISettings, providerLabel } from '../ai/settings'
 import { useStore } from '../lib/store'
 import { useChat } from '../ai/chat'
 import { balances, cumulativeSpending, dailySpending, monthlyCashflow, netWorth, netWorthSeries, openLoans, outstanding, pairwiseTransfers, spendingByCategory } from '../lib/finance'
@@ -378,7 +379,154 @@ function Reports() {
   )
 }
 
+function LookSwitch() {
+  const look = useStore((s) => s.homeLook)
+  const setLook = useStore((s) => s.setHomeLook)
+  return (
+    <div className="seg look-switch" role="tablist" aria-label="Home design">
+      {(['soft', 'current'] as const).map((l) => (
+        <button key={l} className={l === look ? 'on' : ''} role="tab" aria-selected={l === look} onClick={() => setLook(l)}>
+          {l === 'soft' ? 'Soft (new)' : 'Current'}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+const ASKS: { label: string; icon: typeof Scale; prompt: string }[] = [
+  { label: 'Plan transfers', icon: Scale, prompt: 'What do I need to send today to balance everything?' },
+  { label: 'Read my note', icon: NotebookPen, prompt: 'Read my shared note and turn the new lines into to-dos.' },
+  { label: 'Check statement', icon: FileSearch, prompt: 'Check the loaded statement for transfers and costs I never recorded.' },
+  { label: 'Where did it go?', icon: PieChart, prompt: 'Where did my spending go this month?' },
+]
+
+/** Prompt card at the foot of the soft Home: sends to Kash and opens the full-screen chat. */
+function SoftAsk() {
+  const [q, setQ] = useState('')
+  const setPage = useStore((s) => s.setPage)
+  const ai = useAISettings()
+  const go = (text: string) => {
+    if (!text.trim()) return
+    setPage('new')
+    useChat.getState().send(text)
+    setQ('')
+  }
+  return (
+    <section className="soft-ask" aria-label="Ask Kash">
+      <div className="soft-ask-head">
+        <span className="row" style={{ gap: 8 }}><Sparkles size={15} strokeWidth={1.6} /> Kash can record loans, read your note and mark transfers sent</span>
+        <span className="spacer" />
+        <span className="row" style={{ gap: 6 }}><span className="status-dot" /> {providerLabel(ai)}</span>
+      </div>
+      <div className="soft-input">
+        <form className="row" style={{ gap: 12 }} onSubmit={(e) => { e.preventDefault(); go(q) }}>
+          <Plus size={18} strokeWidth={1.5} className="faint" />
+          <span className="soft-divider" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Example: “Bills paid 18.99 for Everyday’s Amazon order”" aria-label="Ask Kash" />
+          <button type="submit" className="soft-send" aria-label="Send" disabled={!q.trim()}><ArrowUp size={18} strokeWidth={1.8} /></button>
+        </form>
+        <div className="soft-pills">
+          {ASKS.map((a) => (
+            <button key={a.label} className="pill-dark" onClick={() => go(a.prompt)}>
+              <a.icon size={16} strokeWidth={1.6} /> {a.label}
+            </button>
+          ))}
+          <button className="pill-dark round" aria-label="More in New" title="Open Kash full screen" onClick={() => setPage('new')}><MoreHorizontal size={16} /></button>
+        </div>
+      </div>
+    </section>
+  )
+}
+
+function SoftHome() {
+  const s = useStore()
+  const ai = useAISettings()
+  const nw = netWorth(s)
+  const nw90 = netWorth(s, addDays(todayISO(), -90))
+  const pct = nw90 ? ((nw - nw90) / Math.abs(nw90)) * 100 : 0
+  const open = openLoans(s.loans)
+  const transfers = pairwiseTransfers(s.loans).filter((t) => t.amount > 0)
+  const owed = transfers.reduce((x, t) => x + t.amount, 0)
+  const { data, prevKey } = cumulativeSpending(s)
+  const spent = [...data].reverse().find((d) => d.current !== undefined)?.current ?? 0
+  const prevSame = data[Number(todayISO().slice(8, 10)) - 1]?.previous ?? 0
+  const live = s.accounts.filter((a) => !a.archived).length
+  const today = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })
+
+  const tiles = [
+    {
+      icon: Wallet, c: 'var(--series-1)', to: 'accounts' as Page, label: 'Net worth',
+      body: <><b>{money(nw, { cents: false })}</b> across {live} accounts, {pct >= 0 ? 'up' : 'down'} {Math.abs(pct).toFixed(1)}% in the last three months.</>,
+    },
+    {
+      icon: Scale, c: 'var(--series-2)', to: 'balance' as Page, label: 'To balance',
+      body: open.length
+        ? <>Send <b>{money(owed, { cents: false })}</b> back in {transfers.length} transfer{transfers.length === 1 ? '' : 's'} to square every account.</>
+        : <>Every account is square. Nothing to send back today.</>,
+    },
+    {
+      icon: PieChart, c: 'var(--series-3)', to: 'ledger' as Page, label: 'Spending',
+      body: <><b>{money(spent, { cents: false })}</b> spent this month, {money(Math.abs(spent - prevSame), { cents: false })} {spent <= prevSame ? 'less' : 'more'} than this point in {monthLabel(prevKey)}.</>,
+    },
+  ]
+
+  return (
+    <div className="soft">
+      <div className="soft-top">
+        <button className="soft-chip" onClick={() => s.setPage('settings')} title="Choose Kash's model">
+          <span className="kash-mark"><Sparkles size={13} strokeWidth={1.8} /></span> {providerLabel(ai)} <ChevronDown size={14} />
+        </button>
+        <div className="soft-center">{today}</div>
+        <div className="row" style={{ justifyContent: 'flex-end', gap: 10 }}>
+          <LookSwitch />
+          {open.length > 0 && (
+            <button className="pill-dark" onClick={() => s.setPage('balance')}><Sparkles size={15} strokeWidth={1.6} /> Balance now</button>
+          )}
+        </div>
+      </div>
+
+      <div className="soft-hero">
+        <h1><span className="dim">{greeting()},</span> here’s where your money stands.</h1>
+        <button className="kash-bubble" onClick={() => { s.setPage('new'); useChat.getState().send('What do I need to send today to balance everything?') }}>
+          <span className="bubble">{open.length ? <>{open.length} loans are open.<br />Want a plan?</> : <>All square.<br />Anything to log?</>}</span>
+          <span className="kash-face"><Sparkles size={22} strokeWidth={1.6} /></span>
+        </button>
+      </div>
+
+      <div className="soft-tiles">
+        {tiles.map((t) => (
+          <button key={t.label} className="soft-tile" onClick={() => s.setPage(t.to)}>
+            <span className="soft-icon" style={{ ['--c' as string]: t.c }}><t.icon size={22} strokeWidth={1.6} /></span>
+            <span className="soft-text">{t.body}</span>
+            <span className="soft-foot">{t.label}</span>
+          </button>
+        ))}
+      </div>
+
+      <SoftAsk />
+
+      <h2 className="soft-h2">The details</h2>
+      <div className="grid g-home">
+        <div className="stack" style={{ gap: 16, minWidth: 0 }}>
+          <NetWorthCard />
+          <SpendCalendarCard />
+        </div>
+        <div className="stack" style={{ gap: 16, minWidth: 0 }}>
+          <ToBalanceCard />
+          <SpendingCard />
+          <CategoryCard />
+        </div>
+      </div>
+    </div>
+  )
+}
+
 export function Overview() {
+  const look = useStore((s) => s.homeLook)
+  return look === 'soft' ? <SoftHome /> : <CurrentHome />
+}
+
+function CurrentHome() {
   const s = useStore()
   const [tab, setTab] = useState<'overview' | 'reports'>('overview')
   const open = openLoans(s.loans)
@@ -394,6 +542,7 @@ export function Overview() {
           <>
             {open.length > 0 && <button className="btn sm dark" onClick={() => s.setPage('balance')}>Balance now</button>}
             <button className="btn sm caps" onClick={() => s.setPage('accounts')}><Plus size={12} /> Account</button>
+            <LookSwitch />
           </>
         }
       />

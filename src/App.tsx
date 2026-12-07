@@ -41,6 +41,7 @@ function useTheme() {
 export default function App() {
   useTheme()
   const page = useStore((s) => s.page)
+  const soft = useStore((s) => s.page === 'overview' && s.homeLook === 'soft')
   const Page = PAGES[page] ?? Overview
 
   useEffect(() => {
@@ -72,10 +73,10 @@ export default function App() {
   }, [])
 
   return (
-    <div className="shell">
+    <div className={`shell ${soft ? 'soft-on' : ''}`}>
       <Nav />
-      <main className="main">
-        <div className={`main-inner ${page === 'new' ? 'full' : ''}`}>
+      <main className={`main ${soft ? 'soft-stage' : ''}`}>
+        <div className={`main-inner ${page === 'new' ? 'full' : ''} ${soft ? 'soft-panel' : ''}`}>
           <Page />
         </div>
       </main>

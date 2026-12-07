@@ -25,6 +25,9 @@ export interface Toast {
 interface State extends Data {
   currency: string
   theme: 'system' | 'light' | 'dark'
+  /** Home design being trialled: the current calm ledger, or the soft card look. */
+  homeLook: 'current' | 'soft'
+  setHomeLook: (l: 'current' | 'soft') => void
   page: Page
   /** The last page that was not the full-screen chat, to return to when it is docked. */
   lastPage: Page
@@ -93,6 +96,8 @@ export const useStore = create<State>()(
       ...sampleData(),
       currency: 'USD',
       theme: 'system',
+      homeLook: 'soft',
+      setHomeLook: (homeLook) => set({ homeLook }),
       page: 'overview',
       lastPage: 'overview',
       history: [],
@@ -259,7 +264,7 @@ export const useStore = create<State>()(
     }),
     {
       name: 'kashalo:data:v1',
-      partialize: (s) => ({ ...snapshot(s), currency: s.currency, theme: s.theme }),
+      partialize: (s) => ({ ...snapshot(s), currency: s.currency, theme: s.theme, homeLook: s.homeLook }),
       onRehydrateStorage: () => (s) => {
         if (s) setFormatCurrency(s.currency)
       },
