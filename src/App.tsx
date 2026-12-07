@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import { useStore } from './lib/store'
 import { useChat } from './ai/chat'
 import { Nav } from './components/Nav'
@@ -12,6 +12,9 @@ import { Balance } from './pages/Balance'
 import { Note } from './pages/Note'
 import { Statements } from './pages/Statements'
 import { Settings } from './pages/Settings'
+
+// Agentation: click-to-annotate feedback toolbar for working with AI agents. Dev builds only.
+const Agentation = import.meta.env.DEV ? lazy(() => import('agentation').then((m) => ({ default: m.Agentation }))) : null
 
 const PAGES = {
   new: New,
@@ -81,6 +84,11 @@ export default function App() {
       </main>
       {page !== 'new' && <Assistant />}
       <Toast />
+      {Agentation && (
+        <Suspense fallback={null}>
+          <Agentation className="kashalo-agentation" />
+        </Suspense>
+      )}
     </div>
   )
 }

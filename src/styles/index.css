@@ -631,3 +631,5 @@ select.select, .sheet select.cell {
 .soft-panel .paper { min-height: 280px; border-color: transparent; box-shadow: var(--soft-shadow); }
 .soft-panel .drop { border-radius: 18px; padding: 22px; }
 @container (max-width: 600px) { .soft-tiles { grid-template-columns: minmax(0, 1fr); } }
+/* Agentation (dev only): keep its toolbar clear of Kash's send button */
+.kashalo-agentation { left: 248px !important; right: auto !important; bottom: 20px !important; }
