@@ -8,6 +8,9 @@ import { CATEGORIES } from '../lib/categories'
 import { PageHeader } from '../components/PageHeader'
 import { AccountChip, AskKash, Seg, SourceBadge, useAccountName } from '../components/ui'
 import type { Loan, Transaction } from '../lib/types'
+import { KTable } from '../components/KTable'
+import { Chip } from '@/components/base/badges/chip'
+import { Checkbox } from '@/components/base/checkbox/checkbox'
 
 type Tab = 'spending' | 'loans' | 'repayments'
 
@@ -151,136 +154,91 @@ export function Ledger() {
       </div>
 
       {tab === 'spending' && (
-        <div className="sheet-wrap">
-          <table className="sheet fixed" style={{ minWidth: 860 }}>
-            <thead>
-              <tr>
-                <th className="rownum">#</th>
-                <th style={{ width: 132 }}>Date</th>
-                <th style={{ width: 160 }}>Account</th>
-                <th>Description</th>
-                <th style={{ width: 150 }}>Category</th>
-                <th className="r" style={{ width: 120 }}>Amount</th>
-                <th style={{ width: 90 }}>Source</th>
-                <th style={{ width: 40 }} />
-              </tr>
-            </thead>
-            <tbody>
-              {txns.map((t, i) => (
-                <tr key={t.id}>
-                  <td className="rownum">{i + 1}</td>
-                  <td><Cell type="date" value={t.date} onCommit={(v) => v && editTxn(t.id, { date: v })} /></td>
-                  <td><SelectCell value={t.accountId} options={accOptions} onCommit={(v) => editTxn(t.id, { accountId: v })} /></td>
-                  <td><Cell value={t.description} onCommit={(v) => editTxn(t.id, { description: v })} /></td>
-                  <td><SelectCell value={t.category} options={CATEGORIES.map((c) => ({ value: c, label: c }))} onCommit={(v) => editTxn(t.id, { category: v, kind: v === 'Transfer' ? 'transfer' : t.amount < 0 ? 'expense' : 'income' })} /></td>
-                  <td><Cell type="number" align="r" value={t.amount} onCommit={(v) => { const n = Number(v); if (Number.isFinite(n)) editTxn(t.id, { amount: n, kind: t.kind === 'transfer' ? 'transfer' : n < 0 ? 'expense' : 'income' }) }} /></td>
-                  <td className="static">{t.source && <SourceBadge source={t.source} />}</td>
-                  <td><button className="icon-btn" aria-label="Delete row" onClick={() => { s.deleteTransaction(t.id); s.notify('Row deleted', true) }}><Trash2 size={14} /></button></td>
-                </tr>
-              ))}
-            </tbody>
-            <tfoot>
-              <tr>
-                <td className="rownum" />
-                <td className="static" colSpan={4}>{txns.length} rows · in {money(totalIn)} · out {money(totalOut)}</td>
-                <td className="static r num">{money(totalIn - totalOut, { sign: true })}</td>
-                <td colSpan={2} />
-              </tr>
-            </tfoot>
-          </table>
-        </div>
+        <KTable
+          ariaLabel="Spending and income"
+          rows={txns}
+          getId={(t) => t.id}
+          numbered
+          fixed
+          minWidth={860}
+          pageSize={50}
+          initialSort={{ id: 'date', desc: true }}
+          hasFooter
+          empty="No entries match these filters."
+          columns={[
+            { id: 'date', header: 'Date', width: 132, edit: true, sort: (t) => t.date, cell: (t) => <Cell type="date" value={t.date} onCommit={(v) => v && editTxn(t.id, { date: v })} />, footer: `${txns.length} rows · in ${money(totalIn)} · out ${money(totalOut)}`, footerSpan: 4 },
+            { id: 'account', header: 'Account', width: 160, edit: true, sort: (t) => nameOf(t.accountId), cell: (t) => <SelectCell value={t.accountId} options={accOptions} onCommit={(v) => editTxn(t.id, { accountId: v })} /> },
+            { id: 'description', header: 'Description', edit: true, sort: (t) => t.description.toLowerCase(), cell: (t) => <Cell value={t.description} onCommit={(v) => editTxn(t.id, { description: v })} /> },
+            { id: 'category', header: 'Category', width: 150, edit: true, sort: (t) => t.category, cell: (t) => <SelectCell value={t.category} options={CATEGORIES.map((c) => ({ value: c, label: c }))} onCommit={(v) => editTxn(t.id, { category: v, kind: v === 'Transfer' ? 'transfer' : t.amount < 0 ? 'expense' : 'income' })} /> },
+            { id: 'amount', header: 'Amount', width: 120, align: 'right', edit: true, sort: (t) => t.amount, cell: (t) => <Cell type="number" align="r" value={t.amount} onCommit={(v) => { const n = Number(v); if (Number.isFinite(n)) editTxn(t.id, { amount: n, kind: t.kind === 'transfer' ? 'transfer' : n < 0 ? 'expense' : 'income' }) }} />, footer: money(totalIn - totalOut, { sign: true }) },
+            { id: 'source', header: 'Source', width: 96, sort: (t) => t.source ?? '', cell: (t) => t.source && <SourceBadge source={t.source} /> },
+            { id: 'del', header: '', width: 44, cell: (t) => <button className="icon-btn" aria-label="Delete row" onClick={() => { s.deleteTransaction(t.id); s.notify('Row deleted', true) }}><Trash2 size={14} /></button> },
+          ]}
+        />
       )}
 
       {tab === 'loans' && (
-        <div className="sheet-wrap">
-          <table className="sheet fixed" style={{ minWidth: 1180 }}>
-            <thead>
-              <tr>
-                <th className="rownum">#</th>
-                <th style={{ width: 132 }}>Date</th>
-                <th style={{ width: 150 }}>Taken from</th>
-                <th style={{ width: 150 }}>Owed by</th>
-                <th>Reason</th>
-                <th style={{ width: 120 }}>Type</th>
-                <th className="r" style={{ width: 105 }}>Amount</th>
-                <th className="r" style={{ width: 105 }}>Outstanding</th>
-                <th style={{ width: 110 }}>Balanced</th>
-                <th style={{ width: 80 }}>Source</th>
-                <th style={{ width: 40 }} />
-              </tr>
-            </thead>
-            <tbody>
-              {loans.map((l, i) => (
-                <tr key={l.id}>
-                  <td className="rownum">{i + 1}</td>
-                  <td><Cell type="date" value={l.date} onCommit={(v) => v && editLoan(l.id, { date: v })} /></td>
-                  <td><SelectCell value={l.lenderId} options={accOptions} onCommit={(v) => editLoan(l.id, { lenderId: v })} /></td>
-                  <td><SelectCell value={l.borrowerId} options={accOptions} onCommit={(v) => editLoan(l.id, { borrowerId: v })} /></td>
-                  <td><Cell value={l.reason} onCommit={(v) => editLoan(l.id, { reason: v })} /></td>
-                  <td><SelectCell value={l.mode} options={[{ value: 'transfer', label: 'Money moved' }, { value: 'covered', label: 'Covered a cost' }]} onCommit={(v) => editLoan(l.id, { mode: v as Loan['mode'] })} /></td>
-                  <td><Cell type="number" align="r" value={l.amount} onCommit={(v) => { const n = Math.abs(Number(v)); if (Number.isFinite(n)) editLoan(l.id, { amount: n }) }} /></td>
-                  <td className="static r num" style={{ color: outstanding(l) > 0 ? 'var(--warn)' : 'var(--ink-3)', fontWeight: 500 }}>{money(outstanding(l))}</td>
-                  <td className="static">
-                    <label className="row small" style={{ gap: 6, cursor: 'pointer' }}>
-                      <input
-                        type="checkbox"
-                        checked={l.status === 'balanced'}
-                        onChange={(e) => {
-                          if (e.target.checked) {
-                            s.markLoansBalanced([l.id])
-                            s.notify(`${nameOf(l.borrowerId)} → ${nameOf(l.lenderId)} marked balanced`, true)
-                          } else s.reopenLoan(l.id)
-                        }}
-                      />
-                      {l.status === 'balanced' ? <span className="badge good">Balanced</span> : <span className="badge warn">Open</span>}
-                    </label>
-                  </td>
-                  <td className="static"><SourceBadge source={l.source} /></td>
-                  <td><button className="icon-btn" aria-label="Delete loan" onClick={() => { s.deleteLoan(l.id); s.notify('Loan deleted', true) }}><Trash2 size={14} /></button></td>
-                </tr>
-              ))}
-            </tbody>
-            <tfoot>
-              <tr>
-                <td className="rownum" />
-                <td className="static" colSpan={6}>{loans.length} loans</td>
-                <td className="static r num">{money(loans.reduce((x, l) => x + outstanding(l), 0))}</td>
-                <td colSpan={3} />
-              </tr>
-            </tfoot>
-          </table>
-        </div>
+        <KTable
+          ariaLabel="Loans between accounts"
+          rows={loans}
+          getId={(l) => l.id}
+          numbered
+          fixed
+          minWidth={1180}
+          pageSize={50}
+          initialSort={{ id: 'date', desc: true }}
+          hasFooter
+          empty="No loans match these filters."
+          columns={[
+            { id: 'date', header: 'Date', width: 132, edit: true, sort: (l) => l.date, cell: (l) => <Cell type="date" value={l.date} onCommit={(v) => v && editLoan(l.id, { date: v })} />, footer: `${loans.length} loans`, footerSpan: 6 },
+            { id: 'from', header: 'Taken from', width: 150, edit: true, sort: (l) => nameOf(l.lenderId), cell: (l) => <SelectCell value={l.lenderId} options={accOptions} onCommit={(v) => editLoan(l.id, { lenderId: v })} /> },
+            { id: 'by', header: 'Owed by', width: 150, edit: true, sort: (l) => nameOf(l.borrowerId), cell: (l) => <SelectCell value={l.borrowerId} options={accOptions} onCommit={(v) => editLoan(l.id, { borrowerId: v })} /> },
+            { id: 'reason', header: 'Reason', edit: true, sort: (l) => l.reason.toLowerCase(), cell: (l) => <Cell value={l.reason} onCommit={(v) => editLoan(l.id, { reason: v })} /> },
+            { id: 'mode', header: 'Type', width: 130, edit: true, sort: (l) => l.mode, cell: (l) => <SelectCell value={l.mode} options={[{ value: 'transfer', label: 'Money moved' }, { value: 'covered', label: 'Covered a cost' }]} onCommit={(v) => editLoan(l.id, { mode: v as Loan['mode'] })} /> },
+            { id: 'amount', header: 'Amount', width: 110, align: 'right', edit: true, sort: (l) => l.amount, cell: (l) => <Cell type="number" align="r" value={l.amount} onCommit={(v) => { const n = Math.abs(Number(v)); if (Number.isFinite(n)) editLoan(l.id, { amount: n }) }} /> },
+            { id: 'out', header: 'Outstanding', width: 120, align: 'right', sort: (l) => outstanding(l), cell: (l) => <span style={{ color: outstanding(l) > 0 ? 'var(--warn)' : 'var(--ink-3)' }}>{money(outstanding(l))}</span>, footer: money(loans.reduce((x, l) => x + outstanding(l), 0)) },
+            {
+              id: 'status', header: 'Balanced', width: 130, sort: (l) => l.status,
+              cell: (l) => (
+                <Checkbox
+                  size="sm"
+                  aria-label={`Mark ${nameOf(l.borrowerId)} to ${nameOf(l.lenderId)} balanced`}
+                  isSelected={l.status === 'balanced'}
+                  onChange={(on) => {
+                    if (on) {
+                      s.markLoansBalanced([l.id])
+                      s.notify(`${nameOf(l.borrowerId)} → ${nameOf(l.lenderId)} marked balanced`, true)
+                    } else s.reopenLoan(l.id)
+                  }}
+                >
+                  <Chip variant="caption" color={l.status === 'balanced' ? 'lime' : 'yellow'}>{l.status === 'balanced' ? 'Balanced' : 'Open'}</Chip>
+                </Checkbox>
+              ),
+            },
+            { id: 'source', header: 'Source', width: 90, sort: (l) => l.source, cell: (l) => <SourceBadge source={l.source} /> },
+            { id: 'del', header: '', width: 44, cell: (l) => <button className="icon-btn" aria-label="Delete loan" onClick={() => { s.deleteLoan(l.id); s.notify('Loan deleted', true) }}><Trash2 size={14} /></button> },
+          ]}
+        />
       )}
 
       {tab === 'repayments' && (
-        <div className="sheet-wrap">
-          <table className="sheet">
-            <thead>
-              <tr>
-                <th className="rownum">#</th>
-                <th style={{ width: 132 }}>Date</th>
-                <th>Sent from</th>
-                <th>Sent to</th>
-                <th>Note</th>
-                <th className="r" style={{ width: 120 }}>Amount</th>
-                <th className="r" style={{ width: 120 }}>Loans cleared</th>
-              </tr>
-            </thead>
-            <tbody>
-              {reps.map((r, i) => (
-                <tr key={r.id}>
-                  <td className="rownum">{i + 1}</td>
-                  <td className="static num">{r.date}</td>
-                  <td className="static"><AccountChip id={r.fromId} /></td>
-                  <td className="static"><AccountChip id={r.toId} /></td>
-                  <td className="static muted">{r.note ?? ''}</td>
-                  <td className="static r num" style={{ fontWeight: 500 }}>{money(r.amount)}</td>
-                  <td className="static r num">{r.loanIds.length}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <KTable
+          ariaLabel="Repayments"
+          rows={reps}
+          getId={(r) => r.id}
+          numbered
+          pageSize={50}
+          initialSort={{ id: 'date', desc: true }}
+          empty="No repayments yet. They appear here when you mark loans balanced."
+          columns={[
+            { id: 'date', header: 'Date', width: 132, sort: (r) => r.date, cell: (r) => <span className="num">{r.date}</span> },
+            { id: 'from', header: 'Sent from', sort: (r) => nameOf(r.fromId), cell: (r) => <AccountChip id={r.fromId} /> },
+            { id: 'to', header: 'Sent to', sort: (r) => nameOf(r.toId), cell: (r) => <AccountChip id={r.toId} /> },
+            { id: 'note', header: 'Note', cell: (r) => <span className="muted">{r.note ?? ''}</span> },
+            { id: 'amount', header: 'Amount', width: 120, align: 'right', sort: (r) => r.amount, cell: (r) => money(r.amount) },
+            { id: 'loans', header: 'Loans cleared', width: 130, align: 'right', sort: (r) => r.loanIds.length, cell: (r) => r.loanIds.length },
+          ]}
+        />
       )}
     </>
   )

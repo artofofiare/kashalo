@@ -14,11 +14,17 @@
     "@anthropic-ai/sdk": "^1.17.0",
     "@fontsource-variable/geist": "^5.3.1",
     "@fontsource-variable/geist-mono": "^5.3.1",
+    "@remixicon/react": "^4.9.0",
+    "@tailwindcss/postcss": "^4.3.5",
+    "@tanstack/react-table": "^8.21.3",
     "lucide-react": "^1.88.0",
     "papaparse": "^5.7.1",
     "react": "^19.3.1",
+    "react-aria-components": "^1.23.0",
     "react-dom": "^19.3.1",
     "recharts": "^3.11.3",
+    "tailwind-merge": "^3.7.3",
+    "tailwindcss": "^4.3.5",
     "zustand": "^5.1.0"
   },
   "devDependencies": {

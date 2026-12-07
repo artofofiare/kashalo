@@ -32,3 +32,9 @@ export function CategoryIcon({ category }: { category: string }) {
     </span>
   )
 }
+
+/** The bare 14px category icon, coloured by its category (used inside chart pills). */
+export function CategoryGlyph({ category }: { category: string }) {
+  const Icon = ICONS[category] ?? Circle
+  return <Icon size={14} strokeWidth={1.7} aria-hidden style={{ color: categoryColor(category) }} />
+}

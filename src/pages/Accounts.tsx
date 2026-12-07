@@ -5,7 +5,9 @@ import { balances, loanPositions, openLoans, outstanding } from '../lib/finance'
 import { money } from '../lib/format'
 import { CATEGORIES } from '../lib/categories'
 import { PageHeader } from '../components/PageHeader'
-import { AskKash, Field, Modal } from '../components/ui'
+import { AccountChip, AskKash, Field, Modal } from '../components/ui'
+import { KTable } from '../components/KTable'
+import { Chip } from '@/components/base/badges/chip'
 import type { Account, AccountKind } from '../lib/types'
 
 const KINDS: { value: AccountKind; label: string }[] = [
@@ -169,31 +171,24 @@ export function Accounts() {
             <h2 className="card-title">Who owes whom</h2>
             <span className="hint">Rows owe columns · open loans only</span>
           </div>
-          <div className="sheet-wrap" style={{ maxHeight: 'none' }}>
-            <table className="sheet">
-              <thead>
-                <tr>
-                  <th>Owes ↓ / to →</th>
-                  {involved.map((a) => <th key={a.id} className="r">{a.name}</th>)}
-                </tr>
-              </thead>
-              <tbody>
-                {involved.map((r) => (
-                  <tr key={r.id}>
-                    <td className="static" style={{ fontWeight: 500 }}>{r.name}</td>
-                    {involved.map((c) => {
-                      const v = matrix[r.id]?.[c.id]
-                      return (
-                        <td key={c.id} className="static r num" style={{ background: v ? 'var(--warn-soft)' : undefined, color: v ? 'var(--ink)' : 'var(--ink-3)' }}>
-                          {r.id === c.id ? '—' : v ? money(v) : '·'}
-                        </td>
-                      )
-                    })}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <KTable
+            ariaLabel="Who owes whom"
+            rows={involved}
+            getId={(a) => a.id}
+            columns={[
+              { id: 'who', header: 'Owes ↓ / to →', cell: (r) => <AccountChip id={r.id} /> },
+              ...involved.map((c) => ({
+                id: c.id,
+                header: c.name,
+                align: 'right' as const,
+                sort: (r: (typeof involved)[number]) => matrix[r.id]?.[c.id] ?? 0,
+                cell: (r: (typeof involved)[number]) => {
+                  const v = matrix[r.id]?.[c.id]
+                  return r.id === c.id ? <span className="faint">—</span> : v ? <Chip variant="caption" color="yellow">{money(v)}</Chip> : <span className="faint">·</span>
+                },
+              })),
+            ]}
+          />
         </section>
       )}
 
