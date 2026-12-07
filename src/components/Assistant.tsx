@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { ArrowUp, Check, RotateCcw, Square, Trash2, X, AlertCircle, Settings2 } from 'lucide-react'
+import { ArrowUp, Check, RotateCcw, Square, Trash2, X, AlertCircle, Settings2, Sparkles } from 'lucide-react'
 import { useChat, type ChatMessage } from '../ai/chat'
 import { useAISettings, providerLabel } from '../ai/settings'
 import { useStore } from '../lib/store'
@@ -66,7 +66,7 @@ export function Assistant() {
   return (
     <aside className={`assistant ${chat.open ? '' : 'closed'}`} aria-label="Kash assistant">
       <div className="as-head">
-        <div className={`kash-mark ${chat.busy ? 'busy' : ''}`} />
+        <div className={`kash-mark ${chat.busy ? 'busy' : ''}`}><Sparkles size={17} strokeWidth={2} /></div>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div className="as-title">Kash</div>
           <div className="as-model">
@@ -89,7 +89,7 @@ export function Assistant() {
       <div className="as-body" ref={bodyRef}>
         {chat.messages.length === 0 && (
           <div className="stack" style={{ marginTop: 8 }}>
-            <div className="display" style={{ fontSize: 22, lineHeight: 1.25 }}>Good to see you.</div>
+            <div className="as-hello">Good to see you.</div>
             <div className="muted">
               I keep an eye on your accounts, turn your shared note into to-dos, read statements, and tell you exactly what to send where to keep everything balanced.
             </div>
@@ -145,11 +145,11 @@ export function Assistant() {
             }}
           />
           {chat.busy ? (
-            <button type="button" className="btn sm" onClick={chat.stop} title="Stop">
+            <button type="button" className="btn sm send" onClick={chat.stop} title="Stop" aria-label="Stop">
               <Square size={12} />
             </button>
           ) : (
-            <button type="submit" className="btn sm primary" disabled={!chat.draft.trim()} title="Send">
+            <button type="submit" className="btn sm primary send" disabled={!chat.draft.trim()} title="Send" aria-label="Send">
               <ArrowUp size={15} />
             </button>
           )}

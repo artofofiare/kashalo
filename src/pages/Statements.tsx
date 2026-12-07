@@ -38,7 +38,7 @@ export function Statements() {
       <PageHeader title="Statements" sub="Load a statement and Kash spots where balancing is needed, and how much." placeholder="Ask Kash about this statement…" />
 
       {!st && (
-        <div className="grid g-2" style={{ alignItems: 'start' }}>
+        <div className="grid g-split" style={{ alignItems: 'start' }}>
           <section className="card stack">
             <Field label="Which account is this statement for?">
               <select className="select" value={accountId} onChange={(e) => setAccountId(e.target.value)}>

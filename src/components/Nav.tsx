@@ -45,7 +45,7 @@ export function Nav() {
       {inputs.map(renderItem)}
       <div className="nav-section">You</div>
       {renderItem({ id: 'settings', label: 'Settings', icon: Settings })}
-      <button className="nav-item" onClick={toggleChat}>
+      <button className={`nav-item nav-kash ${chatOpen ? 'active' : ''}`} onClick={toggleChat}>
         <Sparkles size={17} strokeWidth={1.8} />
         {chatOpen ? 'Hide Kash' : 'Ask Kash'}
         <span className="spacer" />
@@ -53,10 +53,10 @@ export function Nav() {
       </button>
 
       <div className="nav-foot">
-        <div className="tiny" style={{ color: 'var(--nav-ink-2)', letterSpacing: '0.1em', textTransform: 'uppercase' }}>Net worth</div>
+        <div className="tiny" style={{ color: 'var(--nav-ink-2)', fontWeight: 600 }}>Net worth</div>
         <div className="nw num">{money(netWorth(s), { cents: false })}</div>
-        <div className="row" style={{ marginTop: 10 }}>
-          <span className="tiny" style={{ color: 'var(--nav-ink-2)' }}>{s.accounts.filter((a) => !a.archived).length} accounts · {open} to balance</span>
+        <div className="row" style={{ marginTop: 6 }}>
+          <span className="tiny" style={{ color: 'var(--nav-ink-2)' }}>{s.accounts.filter((a) => !a.archived).length} accounts · {open} open</span>
           <span className="spacer" />
           <button className="icon-btn" style={{ color: 'var(--nav-ink-2)' }} aria-label="Toggle theme" onClick={() => s.setTheme(dark ? 'light' : 'dark')}>
             {dark ? <Sun size={16} /> : <Moon size={16} />}

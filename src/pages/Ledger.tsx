@@ -89,10 +89,10 @@ export function Ledger() {
       <div className="toolbar">
         <Seg value={tab} onChange={setTab} options={[{ value: 'spending', label: 'Spending & income' }, { value: 'loans', label: 'Loans between accounts' }, { value: 'repayments', label: 'Repayments' }]} />
         <span className="spacer" />
-        <div className="row" style={{ gap: 6, background: 'var(--surface-2)', border: '1px solid var(--line)', borderRadius: 10, padding: '0 10px' }}>
-          <Search size={14} color="var(--ink-3)" />
-          <input className="input" style={{ border: 0, boxShadow: 'none', padding: '7px 0', width: 160 }} placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} />
-        </div>
+        <label className="search">
+          <Search size={15} />
+          <input placeholder="Search entries" aria-label="Search entries" value={q} onChange={(e) => setQ(e.target.value)} />
+        </label>
         <select className="select" value={acct} onChange={(e) => setAcct(e.target.value)}>
           <option value="all">All accounts</option>
           {accOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
