@@ -1,6 +1,8 @@
 import { useEffect, useRef, type ReactNode } from 'react'
-import { ArrowRight, ArrowUp, Check, RotateCcw, Square, X, AlertCircle, Sparkles, Maximize2, SquarePen, Zap } from 'lucide-react'
+import { ArrowRight, Check, RotateCcw, X, AlertCircle, Sparkles, Maximize2, SquarePen } from 'lucide-react'
 import { useChat, type ChatMessage } from '../ai/chat'
+import { sendWithFiles } from '../ai/sendWithFiles'
+import { Composer } from './Composer'
 import { useAISettings, providerLabel } from '../ai/settings'
 import { useStore } from '../lib/store'
 import type { Page } from '../lib/types'
@@ -92,55 +94,21 @@ export function KashThread({ scrollRef }: { scrollRef: React.RefObject<HTMLDivEl
   )
 }
 
-/** Prompt box shared by both views; the draft carries over when you dock or expand. */
-export function KashComposer({ placeholder = 'Ask Kash, or tell it what you moved…', autoFocus, below }: { placeholder?: string; autoFocus?: boolean; below?: ReactNode }) {
+/** Kash's chat box in the panel and full screen; the draft carries over when you dock or expand. */
+export function KashComposer({ placeholder, autoFocus, below }: { placeholder?: string; autoFocus?: boolean; below?: ReactNode }) {
   const chat = useChat()
-  const ref = useRef<HTMLTextAreaElement>(null)
-  useEffect(() => {
-    const el = ref.current
-    if (!el) return
-    el.style.height = 'auto'
-    el.style.height = `${Math.min(el.scrollHeight, 180)}px`
-  }, [chat.draft])
-  useEffect(() => {
-    if (autoFocus) ref.current?.focus()
-  }, [autoFocus])
-  const ready = !!chat.draft.trim()
   return (
     <div>
-      <form
-        className="composer"
-        onSubmit={(e) => {
-          e.preventDefault()
-          chat.send(chat.draft)
-        }}
-      >
-        <Zap size={15} strokeWidth={1.6} className="lead" />
-        <textarea
-          id="kash-input"
-          ref={ref}
-          rows={1}
-          value={chat.draft}
-          placeholder={placeholder}
-          aria-label="Message Kash"
-          onChange={(e) => chat.setDraft(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey) {
-              e.preventDefault()
-              chat.send(chat.draft)
-            }
-          }}
-        />
-        {chat.busy ? (
-          <button type="button" className="btn send ready" onClick={chat.stop} title="Stop" aria-label="Stop">
-            <Square size={11} />
-          </button>
-        ) : (
-          <button type="submit" className={`btn send ${ready ? 'ready' : ''}`} disabled={!ready} title="Send" aria-label="Send">
-            <ArrowUp size={15} />
-          </button>
-        )}
-      </form>
+      <Composer
+        id="kash-input"
+        value={chat.draft}
+        onChange={chat.setDraft}
+        onSend={(text, files) => { chat.setDraft(''); void sendWithFiles(text, files) }}
+        placeholder={placeholder}
+        autoFocus={autoFocus}
+        busy={chat.busy}
+        onStop={chat.stop}
+      />
       {below}
     </div>
   )

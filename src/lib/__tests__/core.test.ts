@@ -109,3 +109,23 @@ describe('spending series', () => {
     expect(data[30].previous).toBeUndefined()
   })
 })
+
+import { attachmentNote, describeFile, formatSize, guessAccount } from '../attachments'
+
+describe('chat attachments', () => {
+  it('treats CSV and text exports as statements, other files as plain attachments', () => {
+    expect(describeFile({ name: 'chase-dec.CSV', size: 10 }).kind).toBe('statement')
+    expect(describeFile({ name: 'export', size: 10, type: 'text/csv' }).kind).toBe('statement')
+    expect(describeFile({ name: 'receipt.png', size: 10, type: 'image/png' }).kind).toBe('file')
+  })
+  it('guesses the account from the file name', () => {
+    expect(guessAccount('everyday_december.csv', acc)?.id).toBe('acc_everyday')
+    expect(guessAccount('bills-2026.csv', acc)?.id).toBe('acc_bills')
+    expect(guessAccount('random.csv', acc)).toBeUndefined()
+  })
+  it('names attachments without their contents', () => {
+    expect(formatSize(2048)).toBe('2.0 KB')
+    const note = attachmentNote([describeFile({ name: 'a.csv', size: 2048 }), describeFile({ name: 'b.pdf', size: 3 * 1024 * 1024 })], [{ name: 'a.csv', account: 'Everyday', lines: 12 }])
+    expect(note).toBe('[Attached: a.csv (2.0 KB, loaded as the Everyday statement, 12 lines); b.pdf (3.0 MB)]')
+  })
+})

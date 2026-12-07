@@ -724,3 +724,37 @@ select.select, .sheet select.cell {
 .cal-week .d .v { font-size: 17px; letter-spacing: -0.02em; margin-top: auto; }
 .cal-week .d .c { font-size: 11px; color: var(--ink-3); }
 .cal-week .d.today .c { color: rgba(255, 255, 255, 0.8); }
+
+/* ---------- One chat box everywhere: + files, dictation, round send ---------- */
+.cbox { background: var(--surface); border-radius: 26px; box-shadow: 0 0 0 1px var(--line), var(--soft-shadow); padding: 6px 6px 6px 6px; transition: box-shadow 0.15s; }
+.cbox:focus-within { box-shadow: 0 0 0 1px var(--line-strong), var(--soft-shadow); }
+.cbox.listening { box-shadow: 0 0 0 1.5px var(--bad), var(--soft-shadow); }
+.cbox-row { display: flex; align-items: flex-end; gap: 4px; }
+.cbox textarea { flex: 1; min-width: 0; border: 0; outline: 0; resize: none; background: transparent; font-size: 14.5px; line-height: 22px; padding: 7px 4px; max-height: 180px; color: var(--ink); }
+.cbox textarea::placeholder { color: var(--ink-3); }
+.cbox textarea:focus-visible { box-shadow: none; }
+.cbox-icon { width: 36px; height: 36px; flex: none; border: 0; border-radius: 99px; background: none; cursor: pointer; display: grid; place-items: center; color: var(--ink-2); }
+.cbox-icon:hover { background: var(--sunken); color: var(--ink); }
+.cbox-icon.on { background: var(--bad-soft); color: var(--bad); }
+.cbox-send { width: 36px; height: 36px; flex: none; border: 0; border-radius: 99px; display: grid; place-items: center; cursor: pointer; background: var(--sunken); color: var(--ink-3); }
+.cbox-send.ready { background: var(--navy); color: var(--navy-ink); }
+.cbox-send:disabled { cursor: default; }
+.cbox-files { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 6px 8px; }
+.cbox-file { display: inline-flex; align-items: center; gap: 6px; max-width: 260px; height: 28px; padding: 0 4px 0 10px; border-radius: 99px; background: var(--sunken); font-size: 12px; color: var(--ink); }
+.cbox-file .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cbox-file button { width: 20px; height: 20px; border: 0; border-radius: 99px; background: none; cursor: pointer; display: grid; place-items: center; color: var(--ink-3); }
+.cbox-file button:hover { background: var(--hover); color: var(--ink); }
+/* Inside Home's ask card the card itself is the frame */
+.cbox.flat { box-shadow: none; padding: 0; border-radius: 0; background: none; }
+.soft-input { padding: 10px 12px 12px; }
+
+/* ---------- New: plain and centred ---------- */
+.kf-head { padding: 12px 14px; min-height: 52px; gap: 4px; }
+.kf-icon { width: 36px; height: 36px; border: 0; border-radius: 10px; background: none; cursor: pointer; display: grid; place-items: center; color: var(--ink-2); }
+.kf-icon:hover { background: var(--hover); color: var(--ink); }
+.kf-empty { padding: 0 0 14vh; }
+.kf-hero { font-size: 28px; font-weight: 400; letter-spacing: -0.03em; margin: 0 0 22px; }
+.kf-suggest { display: flex; flex-direction: column; gap: 2px; margin: 16px 0 0 10px; }
+.kf-suggest button { display: inline-flex; align-items: center; gap: 10px; align-self: flex-start; height: 32px; padding: 0 10px; border: 0; border-radius: 8px; background: none; cursor: pointer; color: var(--ink-2); font-size: 13.5px; }
+.kf-suggest button svg { color: var(--ink-3); }
+.kf-suggest button:hover { background: var(--hover); color: var(--ink); }

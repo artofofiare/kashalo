@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react'
-import { ArrowRight, ArrowUp, ChevronRight, FileSearch, MoreHorizontal, NotebookPen, PieChart, Plus, Scale, Sparkles, Wallet } from 'lucide-react'
+import { ArrowRight, ChevronRight, FileSearch, MoreHorizontal, NotebookPen, PieChart, Plus, Scale, Sparkles, Wallet } from 'lucide-react'
 import { NotificationBell, SearchBox } from '../components/HomeTop'
+import { Composer } from '../components/Composer'
+import { sendWithFiles } from '../ai/sendWithFiles'
 import { useStore } from '../lib/store'
 import { useChat } from '../ai/chat'
 import { balances, cumulativeSpending, dailySpending, monthlyCashflow, netWorth, netWorthSeries, openLoans, pairwiseTransfers, spendingByCategory } from '../lib/finance'
@@ -403,11 +405,10 @@ const ASKS: { label: string; icon: typeof Scale; prompt: string }[] = [
 function SoftAsk() {
   const [q, setQ] = useState('')
   const setPage = useStore((s) => s.setPage)
-  const go = (text: string) => {
-    if (!text.trim()) return
-    useChat.getState().newChat()
+  const go = (text: string, files: File[] = []) => {
+    if (!text.trim() && !files.length) return
     setPage('new')
-    useChat.getState().send(text)
+    void sendWithFiles(text, files, { newChat: true })
     setQ('')
   }
   return (
@@ -416,12 +417,7 @@ function SoftAsk() {
         <span className="row" style={{ gap: 8 }}><Sparkles size={15} strokeWidth={1.6} /> Kash can record loans, read your note and mark transfers sent</span>
       </div>
       <div className="soft-input">
-        <form className="row" style={{ gap: 12 }} onSubmit={(e) => { e.preventDefault(); go(q) }}>
-          <Plus size={18} strokeWidth={1.5} className="faint" />
-          <span className="soft-divider" />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Example: “Bills paid 18.99 for Everyday’s Amazon order”" aria-label="Ask Kash" />
-          <button type="submit" className="soft-send" aria-label="Send" disabled={!q.trim()}><ArrowUp size={18} strokeWidth={1.8} /></button>
-        </form>
+        <Composer value={q} onChange={setQ} onSend={go} placeholder="Example: “Bills paid 18.99 for Everyday’s Amazon order”" className="flat" />
         <div className="soft-pills">
           {ASKS.map((a) => (
             <button key={a.label} className="pill-soft" onClick={() => go(a.prompt)}>
