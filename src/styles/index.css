@@ -758,3 +758,38 @@ select.select, .sheet select.cell {
 .kf-suggest button { display: inline-flex; align-items: center; gap: 10px; align-self: flex-start; height: 32px; padding: 0 10px; border: 0; border-radius: 8px; background: none; cursor: pointer; color: var(--ink-2); font-size: 13.5px; }
 .kf-suggest button svg { color: var(--ink-3); }
 .kf-suggest button:hover { background: var(--hover); color: var(--ink); }
+
+/* ---------- One headline style (the New page's), used for every top-level title ---------- */
+:root { --ease: cubic-bezier(0.2, 0.8, 0.2, 1); }
+h1.headline, .soft-panel .topbar h1.headline, .soft-hero h1.headline, h1.headline.kf-hero {
+  font-family: var(--font-ui); font-size: 28px; font-weight: 400; line-height: 1.15; letter-spacing: -0.03em;
+  color: var(--ink); margin: 0; max-width: none; text-wrap: balance;
+}
+h1.headline.kf-hero { text-align: center; margin-bottom: 22px; }
+.soft-hero { margin: 32px 0 20px; }
+@container (max-width: 700px) { h1.headline, .soft-hero h1.headline, h1.headline.kf-hero { font-size: 24px; } }
+
+/* ---------- Kash panel: slides open and closed instead of popping in ---------- */
+.assistant, .shell.soft-on .assistant {
+  overflow: hidden; opacity: 1;
+  transition: width 300ms var(--ease), margin 300ms var(--ease), opacity 200ms var(--ease);
+}
+.assistant > * { width: 380px; flex-shrink: 0; }
+.assistant.closed, .shell.soft-on .assistant.closed { width: 0; margin: 0; opacity: 0; pointer-events: none; }
+.as-head { gap: 2px; padding: 10px 10px 10px 18px; min-height: 52px; border-bottom: 0; }
+.as-title { font-size: 14px; font-weight: 500; }
+.as-body { padding: 8px 18px 18px; }
+.as-hello { font-size: 20px; font-weight: 400; letter-spacing: -0.025em; }
+.as-foot { padding: 8px 12px 12px; }
+
+/* View transitions: the chat box glides between full screen and the panel; everything else cross-fades */
+.vt-composer { view-transition-name: kash-composer; }
+::view-transition-group(*) { animation-duration: 300ms; animation-timing-function: var(--ease); }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 240ms; animation-timing-function: var(--ease); }
+::view-transition-old(kash-composer), ::view-transition-new(kash-composer) { width: 100%; height: 100%; object-fit: none; object-position: left center; }
+::view-transition-group(kash-composer) { overflow: hidden; border-radius: 26px; }
+.vt .assistant, .vt .shell.soft-on .assistant { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  .assistant, .shell.soft-on .assistant { transition: none; }
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+}

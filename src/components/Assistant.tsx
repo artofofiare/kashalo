@@ -1,8 +1,9 @@
 import { useEffect, useRef, type ReactNode } from 'react'
-import { ArrowRight, Check, RotateCcw, X, AlertCircle, Sparkles, Maximize2, SquarePen } from 'lucide-react'
+import { ArrowRight, Check, RotateCcw, X, AlertCircle, Maximize2, SquarePen } from 'lucide-react'
 import { useChat, type ChatMessage } from '../ai/chat'
 import { sendWithFiles } from '../ai/sendWithFiles'
 import { Composer } from './Composer'
+import { smoothly } from '../lib/transition'
 import { useAISettings, providerLabel } from '../ai/settings'
 import { useStore } from '../lib/store'
 import type { Page } from '../lib/types'
@@ -72,8 +73,11 @@ function Message({ m, onUndo }: { m: ChatMessage; onUndo: () => void }) {
 /** The conversation itself. The same messages show full screen and in the side panel. */
 export function KashThread({ scrollRef }: { scrollRef: React.RefObject<HTMLDivElement | null> }) {
   const chat = useChat()
+  const first = useRef(true)
   useEffect(() => {
-    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' })
+    // Land at the latest message straight away when the chat moves between panel and full screen; glide after that.
+    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: first.current ? 'auto' : 'smooth' })
+    first.current = false
   }, [chat.messages.length, chat.busy, chat.live.length, scrollRef])
   return (
     <div className="thread">
@@ -95,12 +99,12 @@ export function KashThread({ scrollRef }: { scrollRef: React.RefObject<HTMLDivEl
 }
 
 /** Kash's chat box in the panel and full screen; the draft carries over when you dock or expand. */
-export function KashComposer({ placeholder, autoFocus, below }: { placeholder?: string; autoFocus?: boolean; below?: ReactNode }) {
+export function KashComposer({ placeholder, autoFocus, below, inputId = 'kash-input', shared = true }: { placeholder?: string; autoFocus?: boolean; below?: ReactNode; inputId?: string; shared?: boolean }) {
   const chat = useChat()
   return (
-    <div>
+    <div className={shared ? 'vt-composer' : ''}>
       <Composer
-        id="kash-input"
+        id={inputId}
         value={chat.draft}
         onChange={chat.setDraft}
         onSend={(text, files) => { chat.setDraft(''); void sendWithFiles(text, files) }}
@@ -115,32 +119,27 @@ export function KashComposer({ placeholder, autoFocus, below }: { placeholder?: 
 }
 
 /** Kash docked as a side panel, available on every page except the full-screen view. */
-export function Assistant() {
+export function Assistant({ hidden = false }: { hidden?: boolean }) {
   const chat = useChat()
-  const { ai, connected, label } = useKashConnected()
+  const { ai } = useKashConnected()
   const page = useStore((s) => s.page)
   const setPage = useStore((s) => s.setPage)
   const bodyRef = useRef<HTMLDivElement>(null)
+  const shown = chat.open && !hidden
 
   return (
-    <aside className={`assistant ${chat.open ? '' : 'closed'}`} aria-label="Kash assistant">
+    <aside className={`assistant ${shown ? '' : 'closed'}`} aria-label="Kash assistant" aria-hidden={!shown} inert={!shown || undefined}>
       <div className="as-head">
-        <div className={`kash-mark ${chat.busy ? 'busy' : ''}`}><Sparkles size={14} strokeWidth={1.8} /></div>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div className="as-title">Kash</div>
-          <button className="as-model" style={{ background: 'none', border: 0, padding: 0, cursor: 'pointer' }} onClick={() => setPage('settings')} title="Assistant settings">
-            <span className={`status-dot ${connected ? '' : 'off'}`} />
-            {label}
-          </button>
-        </div>
-        <button className="icon-btn" title="New chat" aria-label="New chat" onClick={chat.clear}>
-          <SquarePen size={15} strokeWidth={1.6} />
+        <div className="as-title">Kash</div>
+        <span className="spacer" />
+        <button className="kf-icon" title="New chat" aria-label="New chat" onClick={chat.newChat}>
+          <SquarePen size={16} strokeWidth={1.6} />
         </button>
-        <button className="icon-btn" title="Open full screen" aria-label="Open full screen" onClick={() => setPage('new')}>
-          <Maximize2 size={15} strokeWidth={1.6} />
+        <button className="kf-icon" title="Open full screen" aria-label="Open full screen" onClick={() => smoothly(() => setPage('new'))}>
+          <Maximize2 size={16} strokeWidth={1.6} />
         </button>
-        <button className="icon-btn" title="Hide (⌘J)" aria-label="Hide Kash" onClick={() => chat.setOpen(false)}>
-          <X size={16} strokeWidth={1.6} />
+        <button className="kf-icon" title="Hide (⌘J)" aria-label="Hide Kash" onClick={() => smoothly(() => chat.setOpen(false))}>
+          <X size={17} strokeWidth={1.6} />
         </button>
       </div>
 
@@ -158,7 +157,7 @@ export function Assistant() {
             )}
           </div>
         )}
-        <KashThread scrollRef={bodyRef} />
+        {!hidden && <div className={shown ? 'vt-thread' : ''}><KashThread scrollRef={bodyRef} /></div>}
       </div>
 
       <div className="as-foot">
@@ -169,7 +168,7 @@ export function Assistant() {
             </button>
           ))}
         </div>
-        <KashComposer />
+        {!hidden && <KashComposer inputId={shown ? 'kash-input' : 'kash-input-docked'} shared={shown} />}
       </div>
     </aside>
   )

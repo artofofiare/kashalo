@@ -481,7 +481,7 @@ function SoftHome() {
       ) : (
       <>
       <div className="soft-hero">
-        <h1><span className="dim">{greeting()}{s.profile?.firstName ? ` ${s.profile.firstName}` : ''},</span> here’s where your money stands.</h1>
+        <h1 className="headline">{greeting()}{s.profile?.firstName ? `, ${s.profile.firstName}` : ''}. Here’s where your money stands.</h1>
       </div>
 
       <div className="soft-tiles">

@@ -3,6 +3,7 @@ import { useStore } from './lib/store'
 import { useChat } from './ai/chat'
 import { Nav } from './components/Nav'
 import { Assistant } from './components/Assistant'
+import { smoothly } from './lib/transition'
 import { Toast } from './components/Toast'
 import { New } from './pages/New'
 import { Overview } from './pages/Overview'
@@ -54,12 +55,14 @@ export default function App() {
         const chat = useChat.getState()
         const store = useStore.getState()
         if (e.key === 'j') {
-          if (store.page === 'new') {
-            chat.setOpen(true)
-            store.setPage(store.lastPage)
-          } else chat.toggle()
+          smoothly(() => {
+            if (store.page === 'new') {
+              chat.setOpen(true)
+              store.setPage(store.lastPage === 'new' ? 'overview' : store.lastPage)
+            } else chat.toggle()
+          })
         } else {
-          store.setPage('new')
+          smoothly(() => store.setPage('new'))
           setTimeout(() => document.getElementById('kash-input')?.focus(), 30)
         }
       }
@@ -82,7 +85,7 @@ export default function App() {
           <Page />
         </div>
       </main>
-      {page !== 'new' && <Assistant />}
+      <Assistant hidden={page === 'new'} />
       <Toast />
       {Agentation && (
         <Suspense fallback={null}>

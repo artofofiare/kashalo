@@ -5,6 +5,7 @@ import { useChat } from '../ai/chat'
 import { openLoans } from '../lib/finance'
 import { parseNote } from '../lib/noteParser'
 import { AccountButton } from './Account'
+import { smoothly } from '../lib/transition'
 import type { Page } from '../lib/types'
 
 function Recents() {
@@ -25,7 +26,7 @@ function Recents() {
           {chats.length === 0 && <div className="recents-empty">No chats yet</div>}
           {list.map((c) => (
             <div key={c.id} className={`recent ${page === 'new' && c.id === currentId ? 'active' : ''}`}>
-              <button className="recent-open" title={c.title} onClick={() => { useChat.getState().openChat(c.id); setPage('new') }}>
+              <button className="recent-open" title={c.title} onClick={() => smoothly(() => { useChat.getState().openChat(c.id); setPage('new') })}>
                 <span>{c.title}</span>
               </button>
               <button className="recent-x" aria-label={`Delete chat “${c.title}”`} title="Delete chat" onClick={() => useChat.getState().deleteChat(c.id)}>
@@ -77,14 +78,14 @@ export function Nav() {
         <div className="brand-name">Kashalo</div>
         <span className="spacer" />
         {s.page !== 'new' && (
-          <button className={`icon-btn ${chatOpen ? 'on' : ''}`} aria-label={chatOpen ? 'Hide Kash panel' : 'Show Kash panel'} title="Kash side panel (⌘J)" onClick={toggleChat}>
+          <button className={`icon-btn ${chatOpen ? 'on' : ''}`} aria-label={chatOpen ? 'Hide Kash panel' : 'Show Kash panel'} title="Kash side panel (⌘J)" onClick={() => smoothly(toggleChat)}>
             <PanelRight size={16} strokeWidth={1.6} />
           </button>
         )}
       </div>
       <button
         className={`nav-new ${s.page === 'new' && fresh ? 'active' : ''}`}
-        onClick={() => { useChat.getState().newChat(); s.setPage('new'); setTimeout(() => document.getElementById('kash-input')?.focus(), 30) }}
+        onClick={() => { smoothly(() => { useChat.getState().newChat(); s.setPage('new') }); setTimeout(() => document.getElementById('kash-input')?.focus(), 30) }}
         title="New chat with Kash, full screen (⌘K)"
       >
         <Plus size={15} strokeWidth={1.6} />

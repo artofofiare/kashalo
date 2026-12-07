@@ -3,6 +3,7 @@ import { Scale, NotebookPen, PieChart, PanelRight, SquarePen } from 'lucide-reac
 import { useChat } from '../ai/chat'
 import { useStore } from '../lib/store'
 import { KashComposer, KashThread } from '../components/Assistant'
+import { smoothly } from '../lib/transition'
 
 function greeting(name?: string) {
   const h = new Date().getHours()
@@ -25,10 +26,11 @@ export function New() {
   const bodyRef = useRef<HTMLDivElement>(null)
   const empty = chat.messages.length === 0 && !chat.busy
 
-  const dock = () => {
-    chat.setOpen(true)
-    setPage(lastPage === 'new' ? 'overview' : lastPage)
-  }
+  const dock = () =>
+    smoothly(() => {
+      chat.setOpen(true)
+      setPage(lastPage === 'new' ? 'overview' : lastPage)
+    })
 
   return (
     <div className="kash-full">
@@ -47,7 +49,7 @@ export function New() {
       <div className="kf-body" ref={bodyRef}>
         {empty ? (
           <div className="kf-col kf-empty">
-            <h1 className="kf-hero">{greeting(name)} What should we balance?</h1>
+            <h1 className="headline kf-hero">{greeting(name)} What should we balance?</h1>
             <KashComposer placeholder="Ask Kash anything" autoFocus />
             <div className="kf-suggest">
               {PROMPTS.map((p) => (
@@ -58,7 +60,7 @@ export function New() {
             </div>
           </div>
         ) : (
-          <div className="kf-col kf-thread">
+          <div className="kf-col kf-thread vt-thread">
             <KashThread scrollRef={bodyRef} />
           </div>
         )}
