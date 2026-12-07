@@ -1,0 +1,80 @@
+import { describe, expect, it } from 'vitest'
+import { SAMPLE_ACCOUNTS } from '../sampleData'
+import { parseNoteLine } from '../noteParser'
+import { applySettlement, pairwiseTransfers, simplifiedTransfers, loanPositions, type Ledger } from '../finance'
+import { analyzeStatement, parseStatementText, sampleStatementCSV } from '../statement'
+import type { Loan } from '../types'
+
+const acc = SAMPLE_ACCOUNTS
+const loan = (id: string, lenderId: string, borrowerId: string, amount: number, date = '2026-12-01'): Loan => ({
+  id, date, lenderId, borrowerId, amount, repaid: 0, reason: id, mode: 'transfer', status: 'open', source: 'manual',
+})
+
+describe('note parser', () => {
+  it('reads arrows as lender -> borrower', () => {
+    const e = parseNoteLine('Bills -> Everyday 120 for groceries', acc)
+    expect(e).toMatchObject({ kind: 'loan', lenderId: 'acc_bills', borrowerId: 'acc_everyday', amount: 120, reason: 'Groceries' })
+  })
+  it('reads "borrowed from"', () => {
+    const e = parseNoteLine('Everyday borrowed 60 from Travel & Goals for concert tickets', acc)
+    expect(e).toMatchObject({ kind: 'loan', lenderId: 'acc_goals', borrowerId: 'acc_everyday', amount: 60 })
+  })
+  it('reads "took from ... to"', () => {
+    const e = parseNoteLine('2026-12-03 Took 1.2k from Emergency Fund to Everyday for the vet (Milo)', acc)
+    expect(e).toMatchObject({ kind: 'loan', lenderId: 'acc_emergency', borrowerId: 'acc_everyday', amount: 1200, date: '2026-12-03' })
+  })
+  it('reads covered costs', () => {
+    const e = parseNoteLine('Bills paid 18.99 for Everyday (Amazon order on wrong card)', acc)
+    expect(e).toMatchObject({ kind: 'loan', mode: 'covered', lenderId: 'acc_bills', borrowerId: 'acc_everyday', amount: 18.99, reason: 'Amazon order on wrong card' })
+  })
+  it('reads repayments', () => {
+    expect(parseNoteLine('Sent 120 Everyday -> Bills', acc)).toMatchObject({ kind: 'repayment', fromId: 'acc_everyday', toId: 'acc_bills', amount: 120 })
+  })
+  it('flags unclear lines', () => {
+    expect(parseNoteLine('lunch with Sam', acc)).toMatchObject({ kind: 'unclear' })
+    expect(parseNoteLine('# comment', acc)).toBeNull()
+  })
+})
+
+describe('balancing', () => {
+  const loans = [loan('a', 'acc_bills', 'acc_everyday', 120), loan('b', 'acc_everyday', 'acc_bills', 20), loan('c', 'acc_emergency', 'acc_everyday', 300)]
+  it('nets pairs in both directions', () => {
+    const t = pairwiseTransfers(loans)
+    expect(t).toContainEqual(expect.objectContaining({ fromId: 'acc_everyday', toId: 'acc_bills', amount: 100 }))
+    expect(t).toContainEqual(expect.objectContaining({ fromId: 'acc_everyday', toId: 'acc_emergency', amount: 300 }))
+  })
+  it('simplified transfers square every account', () => {
+    const ledger: Ledger = { accounts: acc, transactions: [], loans, settlements: [] }
+    const t = simplifiedTransfers(ledger)
+    const pos = loanPositions(ledger)
+    for (const x of t) {
+      pos[x.fromId] += x.amount
+      pos[x.toId] -= x.amount
+    }
+    expect(Object.values(pos).every((v) => Math.abs(v) < 0.01)).toBe(true)
+  })
+  it('a full net repayment closes both directions', () => {
+    const r = applySettlement(loans, 'acc_everyday', 'acc_bills', 100)
+    expect(r.loans.filter((l) => ['a', 'b'].includes(l.id)).every((l) => l.status === 'balanced')).toBe(true)
+  })
+  it('a partial repayment pays the oldest loan first', () => {
+    const r = applySettlement([loan('x', 'acc_emergency', 'acc_everyday', 100, '2026-11-01'), loan('y', 'acc_emergency', 'acc_everyday', 100, '2026-11-05')], 'acc_everyday', 'acc_emergency', 130)
+    expect(r.loans.find((l) => l.id === 'x')).toMatchObject({ status: 'balanced', repaid: 100 })
+    expect(r.loans.find((l) => l.id === 'y')).toMatchObject({ status: 'open', repaid: 30 })
+  })
+})
+
+describe('statements', () => {
+  it('parses debit/credit columns', () => {
+    const rows = parseStatementText('Date,Details,Debit,Credit\n03/12/2026,Coffee,4.50,\n03/12/2026,Refund,,10')
+    expect(rows.map((r) => r.amount)).toEqual([-4.5, 10])
+  })
+  it('flags unrecorded transfers and covered costs', () => {
+    const rows = parseStatementText(sampleStatementCSV('2026-12-07'))
+    const flags = analyzeStatement('acc_everyday', rows, { accounts: acc, loans: [], settlements: [], transactions: [] })
+    const kinds = flags.map((f) => f.kind)
+    expect(kinds.filter((k) => k === 'transfer-in').length).toBe(2)
+    expect(kinds).toContain('transfer-out')
+    expect(kinds.filter((k) => k === 'covered').length).toBe(2) // Netflix + internet belong to Bills
+  })
+})
