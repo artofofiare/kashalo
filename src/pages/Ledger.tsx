@@ -57,7 +57,11 @@ export function Ledger() {
   const [acct, setAcct] = useState('all')
   const [month, setMonth] = useState(monthKey(todayISO()))
   const [cat, setCat] = useState('all')
-  const [q, setQ] = useState('')
+  const [q, setQ] = useState(() => {
+    const hint = useStore.getState().ledgerQuery
+    if (hint) useStore.getState().setLedgerQuery('')
+    return hint
+  })
   const [status, setStatus] = useState<'open' | 'all' | 'balanced'>('open')
   const accOptions = s.accounts.filter((a) => !a.archived).map((a) => ({ value: a.id, label: a.name }))
   const months = useMemo(() => [...new Set(s.transactions.map((t) => monthKey(t.date)))].sort().reverse(), [s.transactions])

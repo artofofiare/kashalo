@@ -1,0 +1,138 @@
+import { useMemo, useState } from 'react'
+import { ArrowRight, Bell, FileSearch, NotebookPen, Scale, Search, Sparkles, Wallet, Receipt, LayoutGrid } from 'lucide-react'
+import { useStore } from '../lib/store'
+import { useChat } from '../ai/chat'
+import { openLoans, outstanding } from '../lib/finance'
+import { parseNote } from '../lib/noteParser'
+import { money, prettyDate } from '../lib/format'
+import { usePopover } from './usePopover'
+import type { Page } from '../lib/types'
+
+const PAGES: { id: Page; label: string; words: string }[] = [
+  { id: 'overview', label: 'Home', words: 'home overview dashboard net worth' },
+  { id: 'accounts', label: 'Accounts', words: 'accounts banks wallets' },
+  { id: 'ledger', label: 'Ledger', words: 'ledger spreadsheet transactions spending' },
+  { id: 'balance', label: 'Balance', words: 'balance loans transfers owe' },
+  { id: 'note', label: 'Shared note', words: 'shared note to-dos' },
+  { id: 'statements', label: 'Statements', words: 'statements csv import' },
+  { id: 'settings', label: 'Settings', words: 'settings model assistant currency theme backup' },
+]
+
+type Hit = { key: string; icon: typeof Wallet; title: string; sub: string; go: () => void }
+
+/** Home's search: accounts, transactions and pages as you type. Enter with no match asks Kash. */
+export function SearchBox() {
+  const s = useStore()
+  const pop = usePopover()
+  const [q, setQ] = useState('')
+  const [sel, setSel] = useState(0)
+  const term = q.trim().toLowerCase()
+
+  const hits = useMemo<Hit[]>(() => {
+    if (!term) return []
+    const has = (...xs: (string | undefined)[]) => xs.some((x) => x?.toLowerCase().includes(term))
+    const name = (id: string) => s.accounts.find((a) => a.id === id)?.name ?? ''
+    const done = () => { setQ(''); pop.setOpen(false) }
+    const accounts = s.accounts.filter((a) => !a.archived && has(a.name, a.institution, a.purpose)).slice(0, 4).map((a) => ({
+      key: a.id, icon: Wallet, title: a.name, sub: [a.institution, a.purpose].filter(Boolean).join(' · '),
+      go: () => { done(); s.setPage('accounts') },
+    }))
+    const txs = [...s.transactions].filter((t) => has(t.description, t.category)).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5).map((t) => ({
+      key: t.id, icon: Receipt, title: t.description, sub: `${prettyDate(t.date)} · ${name(t.accountId)} · ${money(t.amount)}`,
+      go: () => { done(); s.setLedgerQuery(t.description); s.setPage('ledger') },
+    }))
+    const pages = PAGES.filter((p) => has(p.label, p.words)).slice(0, 3).map((p) => ({
+      key: p.id, icon: LayoutGrid, title: p.label, sub: 'Page', go: () => { done(); s.setPage(p.id) },
+    }))
+    return [...pages, ...accounts, ...txs]
+  }, [term, s, pop])
+
+  const ask = () => {
+    const text = q.trim()
+    if (!text) return
+    setQ('')
+    pop.setOpen(false)
+    useChat.getState().newChat()
+    s.setPage('new')
+    useChat.getState().send(text)
+  }
+
+  return (
+    <div className="search-box" ref={pop.ref}>
+      <label className="search-field">
+        <Search size={15} strokeWidth={1.7} />
+        <input
+          value={q}
+          placeholder="Search accounts, transactions, pages…"
+          aria-label="Search"
+          onChange={(e) => { setQ(e.target.value); setSel(0); pop.setOpen(true) }}
+          onFocus={() => q && pop.setOpen(true)}
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowDown') { e.preventDefault(); setSel((i) => Math.min(i + 1, hits.length)) }
+            if (e.key === 'ArrowUp') { e.preventDefault(); setSel((i) => Math.max(i - 1, 0)) }
+            if (e.key === 'Enter') { e.preventDefault(); if (hits[sel]) hits[sel].go(); else ask() }
+          }}
+        />
+      </label>
+      {pop.open && term && (
+        <div className="menu search-menu" role="listbox">
+          {hits.map((h, i) => (
+            <button key={h.key} role="option" aria-selected={i === sel} className={i === sel ? 'on' : ''} onMouseEnter={() => setSel(i)} onClick={h.go}>
+              <h.icon size={15} strokeWidth={1.6} />
+              <span className="menu-text"><span className="t">{h.title}</span><span className="s">{h.sub}</span></span>
+            </button>
+          ))}
+          <button className={`ask ${sel === hits.length ? 'on' : ''}`} onMouseEnter={() => setSel(hits.length)} onClick={ask}>
+            <Sparkles size={15} strokeWidth={1.6} />
+            <span className="menu-text"><span className="t">Ask Kash “{q.trim()}”</span><span className="s">{hits.length ? 'Opens a new chat' : 'No matches. Press Enter to ask Kash'}</span></span>
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** Things waiting on you: loans to balance, new shared-note lines and statement flags. */
+export function useNotifications() {
+  const s = useStore()
+  const open = openLoans(s.loans)
+  const owed = open.reduce((x, l) => x + outstanding(l), 0)
+  const lines = parseNote(s.note.text, s.accounts).filter((e) => e.kind !== 'unclear' && !s.note.imported.includes(e.fingerprint)).length
+  const flags = s.statement?.flags.filter((f) => f.proposal && !f.handled).length ?? 0
+  const items: { key: string; icon: typeof Bell; title: string; sub: string; to: Page; count: number }[] = []
+  if (open.length) items.push({ key: 'loans', icon: Scale, title: `${open.length} open loan${open.length === 1 ? '' : 's'} to balance`, sub: `${money(owed)} to send back between accounts`, to: 'balance', count: open.length })
+  if (lines) items.push({ key: 'note', icon: NotebookPen, title: `${lines} new line${lines === 1 ? '' : 's'} in your shared note`, sub: 'Turn them into to-dos', to: 'note', count: lines })
+  if (flags) items.push({ key: 'flags', icon: FileSearch, title: `${flags} statement line${flags === 1 ? '' : 's'} to check`, sub: 'Spotted where balancing is needed', to: 'statements', count: flags })
+  return items
+}
+
+export function NotificationBell() {
+  const items = useNotifications()
+  const setPage = useStore((s) => s.setPage)
+  const pop = usePopover()
+  const total = items.reduce((x, i) => x + i.count, 0)
+  return (
+    <div className="bell" ref={pop.ref}>
+      <button className={`bell-btn ${pop.open ? 'on' : ''}`} aria-label={total ? `Notifications, ${total} waiting` : 'Notifications'} aria-haspopup="menu" aria-expanded={pop.open} onClick={() => pop.setOpen(!pop.open)}>
+        <Bell size={17} strokeWidth={1.6} />
+        {total > 0 && <span className="bell-dot" />}
+      </button>
+      {pop.open && (
+        <div className="menu bell-menu" role="menu">
+          <div className="menu-head"><div className="acct-name">Notifications</div></div>
+          {items.length === 0 ? (
+            <div className="menu-empty">Nothing waiting. Every account is square.</div>
+          ) : (
+            items.map((n) => (
+              <button key={n.key} role="menuitem" onClick={() => { pop.setOpen(false); setPage(n.to) }}>
+                <n.icon size={15} strokeWidth={1.6} />
+                <span className="menu-text"><span className="t">{n.title}</span><span className="s">{n.sub}</span></span>
+                <ArrowRight size={14} className="faint" />
+              </button>
+            ))
+          )}
+        </div>
+      )}
+    </div>
+  )
+}

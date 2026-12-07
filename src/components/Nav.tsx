@@ -1,15 +1,43 @@
-import { Home, Wallet, Sheet, Scale, NotebookPen, FileSearch, Settings, Moon, Sun, Plus, PanelRight } from 'lucide-react'
+import { Home, Wallet, Sheet, Scale, NotebookPen, FileSearch, Plus, PanelRight, MessageSquare, X } from 'lucide-react'
 import { useStore } from '../lib/store'
 import { useChat } from '../ai/chat'
-import { netWorth, openLoans } from '../lib/finance'
-import { money } from '../lib/format'
+import { openLoans } from '../lib/finance'
 import { parseNote } from '../lib/noteParser'
+import { AccountButton } from './Account'
 import type { Page } from '../lib/types'
+
+function Recents() {
+  const chats = useChat((c) => c.chats)
+  const currentId = useChat((c) => c.currentId)
+  const page = useStore((s) => s.page)
+  const setPage = useStore((s) => s.setPage)
+  const recent = chats.slice(0, 8)
+  if (!recent.length) return null
+  return (
+    <>
+      <div className="nav-section">Recents</div>
+      <div className="recents">
+        {recent.map((c) => (
+          <div key={c.id} className={`recent ${page === 'new' && c.id === currentId ? 'active' : ''}`}>
+            <button className="recent-open" title={c.title} onClick={() => { useChat.getState().openChat(c.id); setPage('new') }}>
+              <MessageSquare size={13} strokeWidth={1.6} />
+              <span>{c.title}</span>
+            </button>
+            <button className="recent-x" aria-label={`Delete chat “${c.title}”`} title="Delete chat" onClick={() => useChat.getState().deleteChat(c.id)}>
+              <X size={12} />
+            </button>
+          </div>
+        ))}
+      </div>
+    </>
+  )
+}
 
 export function Nav() {
   const s = useStore()
   const chatOpen = useChat((c) => c.open)
   const toggleChat = useChat((c) => c.toggle)
+  const fresh = useChat((c) => c.messages.length === 0)
   const open = openLoans(s.loans).length
   const newNote = parseNote(s.note.text, s.accounts).filter((e) => e.kind !== 'unclear' && !s.note.imported.includes(e.fingerprint)).length
   const flags = s.statement?.flags.filter((f) => f.proposal && !f.handled).length ?? 0
@@ -24,10 +52,9 @@ export function Nav() {
     { id: 'note', label: 'Shared note', icon: NotebookPen, count: newNote },
     { id: 'statements', label: 'Statements', icon: FileSearch, count: flags },
   ]
-  const dark = s.theme === 'dark' || (s.theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)
 
   const renderItem = (it: (typeof items)[number]) => (
-    <button key={it.id} className={`nav-item ${s.page === it.id ? 'active' : ''}`} onClick={() => s.setPage(it.id)} aria-current={s.page === it.id ? 'page' : undefined}>
+    <button key={it.id} className={`nav-item ${s.page === it.id ? 'active' : ''}`} onClick={() => s.setPage(it.id)} title={it.label} aria-current={s.page === it.id ? 'page' : undefined}>
       <it.icon size={15} strokeWidth={1.6} />
       {it.label}
       {!!it.count && <span className="count">{it.count}</span>}
@@ -39,39 +66,33 @@ export function Nav() {
       <div className="brand">
         <div className="brand-mark">K</div>
         <div className="brand-name">Kashalo</div>
+        <span className="spacer" />
+        {s.page !== 'new' && (
+          <button className={`icon-btn ${chatOpen ? 'on' : ''}`} aria-label={chatOpen ? 'Hide Kash panel' : 'Show Kash panel'} title="Kash side panel (⌘J)" onClick={toggleChat}>
+            <PanelRight size={16} strokeWidth={1.6} />
+          </button>
+        )}
       </div>
-      <button className={`nav-new ${s.page === 'new' ? 'active' : ''}`} onClick={() => s.setPage('new')} title="Talk to Kash full screen (⌘K)">
+      <button
+        className={`nav-new ${s.page === 'new' && fresh ? 'active' : ''}`}
+        onClick={() => { useChat.getState().newChat(); s.setPage('new'); setTimeout(() => document.getElementById('kash-input')?.focus(), 30) }}
+        title="New chat with Kash, full screen (⌘K)"
+      >
         <Plus size={15} strokeWidth={1.6} />
         New
         <span className="spacer" />
         <span className="kbd">⌘K</span>
       </button>
-      <div className="nav-section" style={{ paddingTop: 4 }}>Track</div>
-      {items.map(renderItem)}
-      <div className="nav-section">Inputs</div>
-      {inputs.map(renderItem)}
+      <div className="nav-scroll">
+        <div className="nav-section" style={{ paddingTop: 4 }}>Track</div>
+        {items.map(renderItem)}
+        <div className="nav-section">Inputs</div>
+        {inputs.map(renderItem)}
+        <Recents />
+      </div>
 
       <div className="nav-foot">
-        <div className="nav-card">
-          <div className="label">Net worth</div>
-          <div className="nw num">{money(netWorth(s), { cents: false })}</div>
-          <div className="tiny faint" style={{ marginTop: 2 }}>
-            {s.accounts.filter((a) => !a.archived).length} accounts · {open} open loan{open === 1 ? '' : 's'}
-          </div>
-        </div>
-        <div className="row" style={{ gap: 2 }}>
-          <button className={`nav-item ${s.page === 'settings' ? 'active' : ''}`} style={{ flex: 1 }} onClick={() => s.setPage('settings')}>
-            <Settings size={15} strokeWidth={1.6} /> Settings
-          </button>
-          {s.page !== 'new' && (
-            <button className={`icon-btn ${chatOpen ? 'on' : ''}`} aria-label={chatOpen ? 'Hide Kash panel' : 'Show Kash panel'} title="Kash side panel (⌘J)" onClick={toggleChat}>
-              <PanelRight size={15} strokeWidth={1.6} />
-            </button>
-          )}
-          <button className="icon-btn" aria-label="Toggle theme" title="Light or dark" onClick={() => s.setTheme(dark ? 'light' : 'dark')}>
-            {dark ? <Sun size={15} strokeWidth={1.6} /> : <Moon size={15} strokeWidth={1.6} />}
-          </button>
-        </div>
+        <AccountButton />
       </div>
     </nav>
   )

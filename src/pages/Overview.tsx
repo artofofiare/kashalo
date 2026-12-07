@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
-import { ArrowRight, ArrowUp, ChevronDown, ChevronRight, FileSearch, MoreHorizontal, NotebookPen, PieChart, Plus, Scale, Sparkles, Wallet } from 'lucide-react'
-import { useAISettings, providerLabel } from '../ai/settings'
+import { ArrowRight, ArrowUp, ChevronRight, FileSearch, MoreHorizontal, NotebookPen, PieChart, Plus, Scale, Sparkles, Wallet } from 'lucide-react'
+import { NotificationBell, SearchBox } from '../components/HomeTop'
 import { useStore } from '../lib/store'
 import { useChat } from '../ai/chat'
 import { balances, cumulativeSpending, dailySpending, monthlyCashflow, netWorth, netWorthSeries, openLoans, pairwiseTransfers, spendingByCategory } from '../lib/finance'
@@ -362,9 +362,9 @@ const ASKS: { label: string; icon: typeof Scale; prompt: string }[] = [
 function SoftAsk() {
   const [q, setQ] = useState('')
   const setPage = useStore((s) => s.setPage)
-  const ai = useAISettings()
   const go = (text: string) => {
     if (!text.trim()) return
+    useChat.getState().newChat()
     setPage('new')
     useChat.getState().send(text)
     setQ('')
@@ -373,8 +373,6 @@ function SoftAsk() {
     <section className="soft-ask" aria-label="Ask Kash">
       <div className="soft-ask-head">
         <span className="row" style={{ gap: 8 }}><Sparkles size={15} strokeWidth={1.6} /> Kash can record loans, read your note and mark transfers sent</span>
-        <span className="spacer" />
-        <span className="row" style={{ gap: 6 }}><span className="status-dot" /> {providerLabel(ai)}</span>
       </div>
       <div className="soft-input">
         <form className="row" style={{ gap: 12 }} onSubmit={(e) => { e.preventDefault(); go(q) }}>
@@ -385,11 +383,11 @@ function SoftAsk() {
         </form>
         <div className="soft-pills">
           {ASKS.map((a) => (
-            <button key={a.label} className="pill-dark" onClick={() => go(a.prompt)}>
+            <button key={a.label} className="pill-soft" onClick={() => go(a.prompt)}>
               <a.icon size={16} strokeWidth={1.6} /> {a.label}
             </button>
           ))}
-          <button className="pill-dark round" aria-label="More in New" title="Open Kash full screen" onClick={() => setPage('new')}><MoreHorizontal size={16} /></button>
+          <button className="pill-soft round" aria-label="More in New" title="Open Kash full screen" onClick={() => setPage('new')}><MoreHorizontal size={16} /></button>
         </div>
       </div>
     </section>
@@ -399,7 +397,6 @@ function SoftAsk() {
 function SoftHome() {
   const s = useStore()
   const [tab, setTab] = useState<'overview' | 'reports'>('overview')
-  const ai = useAISettings()
   const nw = netWorth(s)
   const nw90 = netWorth(s, addDays(todayISO(), -90))
   const pct = nw90 ? ((nw - nw90) / Math.abs(nw90)) * 100 : 0
@@ -410,7 +407,6 @@ function SoftHome() {
   const spent = [...data].reverse().find((d) => d.current !== undefined)?.current ?? 0
   const prevSame = data[Number(todayISO().slice(8, 10)) - 1]?.previous ?? 0
   const live = s.accounts.filter((a) => !a.archived).length
-  const today = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })
 
   const tiles = [
     {
@@ -432,19 +428,14 @@ function SoftHome() {
   return (
     <div className="soft">
       <div className="soft-top">
-        <button className="soft-chip" onClick={() => s.setPage('settings')} title="Choose Kash's model">
-          <span className="kash-mark"><Sparkles size={13} strokeWidth={1.8} /></span> {providerLabel(ai)} <ChevronDown size={14} />
-        </button>
-        <div className="soft-center">{today}</div>
+        <SearchBox />
         <div className="row" style={{ justifyContent: 'flex-end', gap: 10 }}>
           <div className="seg soft-seg" role="tablist" aria-label="Home view">
             {(['overview', 'reports'] as const).map((t) => (
               <button key={t} className={t === tab ? 'on' : ''} role="tab" aria-selected={t === tab} onClick={() => setTab(t)}>{t === 'overview' ? 'Overview' : 'Reports'}</button>
             ))}
           </div>
-          {open.length > 0 && (
-            <button className="pill-dark" onClick={() => s.setPage('balance')}><Sparkles size={15} strokeWidth={1.6} /> Balance now</button>
-          )}
+          <NotificationBell />
         </div>
       </div>
 
@@ -453,11 +444,7 @@ function SoftHome() {
       ) : (
       <>
       <div className="soft-hero">
-        <h1><span className="dim">{greeting()},</span> here’s where your money stands.</h1>
-        <button className="kash-bubble" onClick={() => { s.setPage('new'); useChat.getState().send('What do I need to send today to balance everything?') }}>
-          <span className="bubble">{open.length ? <>{open.length} loans are open.<br />Want a plan?</> : <>All square.<br />Anything to log?</>}</span>
-          <span className="kash-face"><Sparkles size={22} strokeWidth={1.6} /></span>
-        </button>
+        <h1><span className="dim">{greeting()}{s.profile?.firstName ? ` ${s.profile.firstName}` : ''},</span> here’s where your money stands.</h1>
       </div>
 
       <div className="soft-tiles">
