@@ -698,3 +698,29 @@ select.select, .sheet select.cell {
 .pill-soft svg { color: var(--ink-3); }
 .pill-soft:hover { background: var(--sunken); color: var(--ink); }
 .pill-soft.round { width: 30px; padding: 0; justify-content: center; }
+
+/* Recents, like Claude's sidebar: plain titles, collapsible heading */
+.recents-head { display: flex; align-items: center; gap: 4px; border: 0; background: none; cursor: pointer; text-align: left; width: 100%; }
+.recents-head:hover { color: var(--ink-2); }
+.recent-open { padding-left: 10px; }
+.recents-empty { padding: 4px 10px; font-size: 13px; color: var(--ink-3); }
+.recents-more { border: 0; background: none; cursor: pointer; text-align: left; padding: 6px 10px; font-size: 12.5px; color: var(--ink-3); }
+.recents-more:hover { color: var(--ink); }
+
+/* ⌘K hint on New: readable */
+.nav-new .kbd, .shell.soft-on .nav-new .kbd { font-size: 12px; line-height: 1; padding: 4px 7px; border-radius: 6px; color: var(--ink-2); background: color-mix(in srgb, var(--surface) 70%, transparent); border: 1px solid var(--line); }
+
+/* Scroll without a visible scrollbar */
+.main-inner, .nav-scroll, .shell.soft-on .main.soft-stage > .main-inner { scrollbar-width: none; -ms-overflow-style: none; }
+.main-inner::-webkit-scrollbar, .nav-scroll::-webkit-scrollbar { display: none; }
+
+/* Spending calendar: fills the card; week view has larger cells */
+.view-select { height: 30px; padding: 0 28px 0 12px; font-size: 12.5px; border-radius: 99px; border-color: var(--line); background-color: var(--surface); width: auto; }
+.cal-wide .d { min-height: 52px; padding: 6px 8px; font-size: 11px; border-radius: 10px; }
+.cal-wide .d .v { font-size: 12.5px; }
+.cal-head { font-size: 10.5px; margin-bottom: 6px; }
+.cal-week { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.cal-week .d { min-height: 104px; padding: 10px; border-radius: 12px; font-size: 12px; justify-content: flex-start; gap: 6px; }
+.cal-week .d .v { font-size: 17px; letter-spacing: -0.02em; margin-top: auto; }
+.cal-week .d .c { font-size: 11px; color: var(--ink-3); }
+.cal-week .d.today .c { color: rgba(255, 255, 255, 0.8); }

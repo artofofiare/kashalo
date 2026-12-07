@@ -1,4 +1,5 @@
-import { Home, Wallet, Sheet, Scale, NotebookPen, FileSearch, Plus, PanelRight, MessageSquare, X } from 'lucide-react'
+import { useState } from 'react'
+import { Home, Wallet, Sheet, Scale, NotebookPen, FileSearch, Plus, PanelRight, ChevronDown, X } from 'lucide-react'
 import { useStore } from '../lib/store'
 import { useChat } from '../ai/chat'
 import { openLoans } from '../lib/finance'
@@ -11,24 +12,32 @@ function Recents() {
   const currentId = useChat((c) => c.currentId)
   const page = useStore((s) => s.page)
   const setPage = useStore((s) => s.setPage)
-  const recent = chats.slice(0, 8)
-  if (!recent.length) return null
+  const [shown, setShown] = useState(true)
+  const [all, setAll] = useState(false)
+  const list = all ? chats : chats.slice(0, 8)
   return (
     <>
-      <div className="nav-section">Recents</div>
-      <div className="recents">
-        {recent.map((c) => (
-          <div key={c.id} className={`recent ${page === 'new' && c.id === currentId ? 'active' : ''}`}>
-            <button className="recent-open" title={c.title} onClick={() => { useChat.getState().openChat(c.id); setPage('new') }}>
-              <MessageSquare size={13} strokeWidth={1.6} />
-              <span>{c.title}</span>
-            </button>
-            <button className="recent-x" aria-label={`Delete chat “${c.title}”`} title="Delete chat" onClick={() => useChat.getState().deleteChat(c.id)}>
-              <X size={12} />
-            </button>
-          </div>
-        ))}
-      </div>
+      <button className="nav-section recents-head" onClick={() => setShown(!shown)} aria-expanded={shown}>
+        Recents <ChevronDown size={11} style={{ transform: shown ? 'none' : 'rotate(-90deg)' }} />
+      </button>
+      {shown && (
+        <div className="recents">
+          {chats.length === 0 && <div className="recents-empty">No chats yet</div>}
+          {list.map((c) => (
+            <div key={c.id} className={`recent ${page === 'new' && c.id === currentId ? 'active' : ''}`}>
+              <button className="recent-open" title={c.title} onClick={() => { useChat.getState().openChat(c.id); setPage('new') }}>
+                <span>{c.title}</span>
+              </button>
+              <button className="recent-x" aria-label={`Delete chat “${c.title}”`} title="Delete chat" onClick={() => useChat.getState().deleteChat(c.id)}>
+                <X size={12} />
+              </button>
+            </div>
+          ))}
+          {chats.length > 8 && (
+            <button className="recents-more" onClick={() => setAll(!all)}>{all ? 'Show less' : 'View all'}</button>
+          )}
+        </div>
+      )}
     </>
   )
 }

@@ -127,30 +127,52 @@ function NetWorthCard() {
   )
 }
 
+type CalView = 'day' | 'week' | 'month'
+const isSpend = (t: { amount: number; kind: string }) => t.amount < 0 && t.kind !== 'transfer'
+
+/** Spending by day, week or month. Month is the calendar; week is this week's days; day is today's list. */
 function SpendCalendarCard() {
   const s = useStore()
+  const [view, setView] = useState<CalView>('month')
   const today = todayISO()
   const month = monthKey(today)
-  const days = dailySpending(s, month)
-  const total = days.reduce((x, d) => x + d, 0)
   const [y, m] = month.split('-').map(Number)
-  const first = (new Date(y, m - 1, 1).getDay() + 6) % 7 // Monday first
   const dayNum = Number(today.slice(8, 10))
-  const recent = [...s.transactions].filter((t) => t.date <= today).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6)
   const monthName = new Date(y, m - 1, 15).toLocaleDateString(undefined, { month: 'long' })
+
+  // Month
+  const days = dailySpending(s, month)
+  const first = (new Date(y, m - 1, 1).getDay() + 6) % 7 // Monday first
+  // Week: Monday to Sunday around today
+  const monday = addDays(today, -((new Date(today + 'T12:00:00').getDay() + 6) % 7))
+  const week = Array.from({ length: 7 }, (_, i) => {
+    const date = addDays(monday, i)
+    const txs = s.transactions.filter((t) => t.date === date && isSpend(t))
+    return { date, total: txs.reduce((x, t) => x - t.amount, 0), count: txs.length }
+  })
+  // Day
+  const todays = s.transactions.filter((t) => t.date === today).sort((a, b) => a.amount - b.amount)
+
+  const total = view === 'month' ? days.reduce((x, d) => x + d, 0) : view === 'week' ? week.reduce((x, d) => x + d.total, 0) : todays.filter(isSpend).reduce((x, t) => x - t.amount, 0)
+  const title = view === 'month' ? `Spent in ${monthName}` : view === 'week' ? 'Spent this week' : 'Spent today'
 
   return (
     <section className="card">
       <div className="card-head">
-        <CardLabel to="ledger">{`Spent in ${monthName}`}</CardLabel>
+        <CardLabel to="ledger">{title}</CardLabel>
         <span className="spacer" />
-        <AskKash prompt="Where did my spending go this month, and what stands out?" label="Explain" />
+        <select className="select view-select" value={view} onChange={(e) => setView(e.target.value as CalView)} aria-label="Calendar view">
+          <option value="day">Day</option>
+          <option value="week">Week</option>
+          <option value="month">Month</option>
+        </select>
       </div>
-      <div className="grid g-2" style={{ gap: 24 }}>
-        <div>
-          <div className="big-number num" style={{ marginBottom: 12 }}>{money(total)}</div>
+      <div className="big-number num" style={{ marginBottom: 14 }}>{money(total)}</div>
+
+      {view === 'month' && (
+        <>
           <div className="cal-head">{['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, i) => <span key={i}>{d}</span>)}</div>
-          <div className="cal">
+          <div className="cal cal-wide">
             {Array.from({ length: first }).map((_, i) => <div key={`p${i}`} className="d pad" />)}
             {days.map((v, i) => {
               const d = i + 1
@@ -163,24 +185,43 @@ function SpendCalendarCard() {
               )
             })}
           </div>
+        </>
+      )}
+
+      {view === 'week' && (
+        <div className="cal cal-week">
+          {week.map((d) => {
+            const cls = d.date === today ? 'today' : d.date > today ? 'future' : ''
+            const label = new Date(d.date + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short' })
+            return (
+              <div key={d.date} className={`d ${cls}`} title={`${prettyDate(d.date)}: ${money(d.total)}`}>
+                <span>{label} {Number(d.date.slice(8, 10))}</span>
+                <span className="v">{d.date > today ? '' : d.total ? money(d.total, { cents: false }) : '–'}</span>
+                <span className="c">{d.date > today ? '' : `${d.count} payment${d.count === 1 ? '' : 's'}`}</span>
+              </div>
+            )
+          })}
         </div>
-        <div>
-          <div className="label" style={{ marginBottom: 10 }}>Recent transactions</div>
+      )}
+
+      {view === 'day' && (
+        todays.length === 0 ? (
+          <Empty title="Nothing recorded today">Spending you log today shows up here.</Empty>
+        ) : (
           <div className="list">
-            {recent.map((t) => (
+            {todays.map((t) => (
               <div className="list-row" key={t.id} style={{ opacity: t.kind === 'transfer' ? 0.6 : 1 }}>
                 <CategoryIcon category={t.category} />
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div className="name small">{t.description}</div>
-                  <div className="tiny faint">{prettyDate(t.date)}</div>
+                  <div className="tiny faint">{t.category}</div>
                 </div>
                 <div className={`num small ${t.amount > 0 ? 'amount-pos' : ''}`}>{money(t.amount, { sign: t.amount > 0 })}</div>
               </div>
             ))}
           </div>
-          <button className="btn sm caps block" style={{ marginTop: 12 }} onClick={() => s.setPage('ledger')}>See all</button>
-        </div>
-      </div>
+        )
+      )}
     </section>
   )
 }
