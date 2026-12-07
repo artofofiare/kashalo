@@ -35,7 +35,7 @@ export function PageHeader<T extends string>({
         <div className="topbar-actions">
           {actions}
           <button
-            className="btn sm caps"
+            className="btn sm"
             onClick={() => {
               setOpen(true)
               setTimeout(() => document.getElementById('kash-input')?.focus(), 30)
@@ -43,7 +43,7 @@ export function PageHeader<T extends string>({
             aria-pressed={open}
             title="Ask Kash in the side panel (⌘J)"
           >
-            <Sparkles size={13} strokeWidth={1.6} color="var(--brass)" /> Ask Kash
+            <Sparkles size={14} strokeWidth={1.6} color="var(--brass)" /> Ask Kash
           </button>
         </div>
       </header>

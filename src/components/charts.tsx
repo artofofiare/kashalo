@@ -212,7 +212,7 @@ export function Scale({ owed, total }: { owed: number; total: number }) {
   const balanced = total < 0.01
   const c = useThemeColors()
   return (
-    <svg viewBox="0 0 240 150" width="100%" style={{ maxWidth: 280 }} role="img" aria-label={balanced ? 'Balanced' : 'Unbalanced'}>
+    <svg viewBox="0 0 240 150" width="100%" style={{ maxWidth: 190 }} role="img" aria-label={balanced ? 'Balanced' : 'Unbalanced'}>
       <line x1="120" y1="28" x2="120" y2="128" stroke={c.ink3} strokeWidth="3" strokeLinecap="round" />
       <path d="M90 132 h60" stroke={c.ink3} strokeWidth="4" strokeLinecap="round" />
       <circle cx="120" cy="26" r="7" fill={c.s1} />

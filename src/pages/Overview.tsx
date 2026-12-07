@@ -3,9 +3,8 @@ import { ArrowRight, ArrowUp, ChevronDown, ChevronRight, FileSearch, MoreHorizon
 import { useAISettings, providerLabel } from '../ai/settings'
 import { useStore } from '../lib/store'
 import { useChat } from '../ai/chat'
-import { balances, cumulativeSpending, dailySpending, monthlyCashflow, netWorth, netWorthSeries, openLoans, outstanding, pairwiseTransfers, spendingByCategory } from '../lib/finance'
+import { balances, cumulativeSpending, dailySpending, monthlyCashflow, netWorth, netWorthSeries, openLoans, pairwiseTransfers, spendingByCategory } from '../lib/finance'
 import { addDays, monthKey, money, monthLabel, prettyDate, todayISO } from '../lib/format'
-import { PageHeader } from '../components/PageHeader'
 import { CashflowChart, CategoryDonut, NetWorthChart, SpendPaceChart } from '../components/charts'
 import { AccountChip, AskKash, Empty, useThemeColors } from '../components/ui'
 import { CategoryIcon, categoryColor } from '../components/categoryIcon'
@@ -186,33 +185,6 @@ function SpendCalendarCard() {
   )
 }
 
-function BalancePromo() {
-  const s = useStore()
-  const open = openLoans(s.loans)
-  const total = open.reduce((x, l) => x + outstanding(l), 0)
-  const all = s.loans.length || 1
-  const done = s.loans.length - open.length
-  const frac = Math.max(0.04, done / all)
-  const R = 17
-  const C = 2 * Math.PI * R
-  return (
-    <button className="promo" onClick={() => s.setPage('balance')}>
-      <div className="ring">
-        <svg viewBox="0 0 40 40" width="40" height="40">
-          <circle cx="20" cy="20" r={R} fill="none" stroke="currentColor" strokeOpacity="0.18" strokeWidth="3" />
-          <circle cx="20" cy="20" r={R} fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeDasharray={`${C * frac} ${C}`} transform="rotate(-90 20 20)" />
-        </svg>
-        <span>{done}/{s.loans.length}</span>
-      </div>
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div className="t">{open.length ? 'Balance your accounts' : 'Everything is square'}</div>
-        <div className="s">{open.length ? `${open.length} open loan${open.length === 1 ? '' : 's'} · ${money(total)} to send back` : 'No account owes another right now'}</div>
-      </div>
-      <ChevronRight size={16} />
-    </button>
-  )
-}
-
 function ToBalanceCard() {
   const s = useStore()
   const transfers = pairwiseTransfers(s.loans).filter((t) => t.amount > 0)
@@ -379,20 +351,6 @@ function Reports() {
   )
 }
 
-function LookSwitch() {
-  const look = useStore((s) => s.homeLook)
-  const setLook = useStore((s) => s.setHomeLook)
-  return (
-    <div className="seg look-switch" role="tablist" aria-label="Home design">
-      {(['soft', 'current'] as const).map((l) => (
-        <button key={l} className={l === look ? 'on' : ''} role="tab" aria-selected={l === look} onClick={() => setLook(l)}>
-          {l === 'soft' ? 'Soft (new)' : 'Current'}
-        </button>
-      ))}
-    </div>
-  )
-}
-
 const ASKS: { label: string; icon: typeof Scale; prompt: string }[] = [
   { label: 'Plan transfers', icon: Scale, prompt: 'What do I need to send today to balance everything?' },
   { label: 'Read my note', icon: NotebookPen, prompt: 'Read my shared note and turn the new lines into to-dos.' },
@@ -440,6 +398,7 @@ function SoftAsk() {
 
 function SoftHome() {
   const s = useStore()
+  const [tab, setTab] = useState<'overview' | 'reports'>('overview')
   const ai = useAISettings()
   const nw = netWorth(s)
   const nw90 = netWorth(s, addDays(todayISO(), -90))
@@ -478,13 +437,21 @@ function SoftHome() {
         </button>
         <div className="soft-center">{today}</div>
         <div className="row" style={{ justifyContent: 'flex-end', gap: 10 }}>
-          <LookSwitch />
+          <div className="seg soft-seg" role="tablist" aria-label="Home view">
+            {(['overview', 'reports'] as const).map((t) => (
+              <button key={t} className={t === tab ? 'on' : ''} role="tab" aria-selected={t === tab} onClick={() => setTab(t)}>{t === 'overview' ? 'Overview' : 'Reports'}</button>
+            ))}
+          </div>
           {open.length > 0 && (
             <button className="pill-dark" onClick={() => s.setPage('balance')}><Sparkles size={15} strokeWidth={1.6} /> Balance now</button>
           )}
         </div>
       </div>
 
+      {tab === 'reports' ? (
+        <div style={{ marginTop: 28 }}><Reports /></div>
+      ) : (
+      <>
       <div className="soft-hero">
         <h1><span className="dim">{greeting()},</span> here’s where your money stands.</h1>
         <button className="kash-bubble" onClick={() => { s.setPage('new'); useChat.getState().send('What do I need to send today to balance everything?') }}>
@@ -517,51 +484,12 @@ function SoftHome() {
           <CategoryCard />
         </div>
       </div>
+      </>
+      )}
     </div>
   )
 }
 
 export function Overview() {
-  const look = useStore((s) => s.homeLook)
-  return look === 'soft' ? <SoftHome /> : <CurrentHome />
-}
-
-function CurrentHome() {
-  const s = useStore()
-  const [tab, setTab] = useState<'overview' | 'reports'>('overview')
-  const open = openLoans(s.loans)
-
-  return (
-    <>
-      <PageHeader
-        title={greeting()}
-        tabs={[{ value: 'overview', label: 'Overview' }, { value: 'reports', label: 'Reports' }]}
-        tab={tab}
-        onTab={setTab}
-        actions={
-          <>
-            {open.length > 0 && <button className="btn sm dark" onClick={() => s.setPage('balance')}>Balance now</button>}
-            <button className="btn sm caps" onClick={() => s.setPage('accounts')}><Plus size={12} /> Account</button>
-            <LookSwitch />
-          </>
-        }
-      />
-      {tab === 'reports' ? (
-        <Reports />
-      ) : (
-        <div className="grid g-home">
-          <div className="stack" style={{ gap: 16, minWidth: 0 }}>
-            <NetWorthCard />
-            <SpendCalendarCard />
-          </div>
-          <div className="stack" style={{ gap: 16, minWidth: 0 }}>
-            <BalancePromo />
-            <ToBalanceCard />
-            <SpendingCard />
-            <CategoryCard />
-          </div>
-        </div>
-      )}
-    </>
-  )
+  return <SoftHome />
 }
