@@ -573,7 +573,7 @@ select.select, .sheet select.cell {
 .kash-bubble .bubble { background: var(--surface); border-radius: 18px 18px 4px 18px; padding: 8px 12px; font-size: 13px; line-height: 1.35; box-shadow: var(--soft-shadow); margin-bottom: 30px; }
 .kash-face { width: 50px; height: 50px; border-radius: 17px; background: var(--navy); color: var(--brand); display: grid; place-items: center; box-shadow: var(--soft-shadow); transition: transform 0.2s; }
 .kash-bubble:hover .kash-face { transform: translateY(-3px) rotate(-4deg); }
-.soft-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.soft-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: stretch; }
 .soft-tile {
   display: flex; flex-direction: column; align-items: flex-start; gap: 14px; text-align: left; cursor: pointer; border: 0;
   background: var(--surface); border-radius: 20px; padding: 20px 22px; box-shadow: var(--soft-shadow); color: var(--ink);
@@ -599,8 +599,8 @@ select.select, .sheet select.cell {
 .soft-panel .card-title { font-family: var(--font-ui); text-transform: none; letter-spacing: -0.01em; font-size: 14px; color: var(--ink); }
 .soft-panel .underline-tabs { margin-left: -20px !important; margin-right: -20px !important; }
 @container (max-width: 860px) {
-  .soft-tiles { grid-template-columns: minmax(0, 1fr); }
-  .soft-tile { min-height: 0; }
+  .soft-tile { padding: 16px 18px; gap: 10px; }
+  .soft-text { font-size: 15px; }
   .soft-top { grid-template-columns: 1fr auto; }
   .soft-center { display: none; }
   .soft-hero { margin-top: 36px; }
@@ -630,3 +630,4 @@ select.select, .sheet select.cell {
 .soft-panel .acc-card .bal { font-size: 24px; }
 .soft-panel .paper { min-height: 280px; border-color: transparent; box-shadow: var(--soft-shadow); }
 .soft-panel .drop { border-radius: 18px; padding: 22px; }
+@container (max-width: 600px) { .soft-tiles { grid-template-columns: minmax(0, 1fr); } }
