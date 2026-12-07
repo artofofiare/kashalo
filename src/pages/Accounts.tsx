@@ -48,7 +48,7 @@ function AccountForm({ initial, onDone }: { initial?: Account; onDone: () => voi
     <div className="stack" style={{ gap: 14 }}>
       <div className="grid g-2" style={{ gap: 12 }}>
         <Field label="Name"><input className="input" value={a.name} onChange={(e) => up({ name: e.target.value })} placeholder="e.g. Bills" autoFocus /></Field>
-        <Field label="Where it lives"><input className="input" value={a.institution} onChange={(e) => up({ institution: e.target.value })} placeholder="Bank or app · product" /></Field>
+        <Field label="Where it lives"><input className="input" value={a.institution} onChange={(e) => up({ institution: e.target.value })} /></Field>
         <Field label="Type">
           <select className="select" value={a.kind} onChange={(e) => up({ kind: e.target.value as AccountKind })}>
             {KINDS.map((k) => <option key={k.value} value={k.value}>{k.label}</option>)}
@@ -62,7 +62,7 @@ function AccountForm({ initial, onDone }: { initial?: Account; onDone: () => voi
           </div>
         </Field>
       </div>
-      <Field label="What it’s for"><textarea className="textarea" rows={2} value={a.purpose} onChange={(e) => up({ purpose: e.target.value })} placeholder="e.g. Rent, utilities and subscriptions only" /></Field>
+      <Field label="What it’s for"><textarea className="textarea" rows={2} value={a.purpose} onChange={(e) => up({ purpose: e.target.value })} /></Field>
       <Field label="Pays for" help="Kash uses this to spot when another account covered one of these costs.">
         <div className="row wrap" style={{ gap: 6 }}>
           {CATEGORIES.filter((c) => !['Salary', 'Side income', 'Transfer'].includes(c)).map((c) => {
@@ -78,7 +78,7 @@ function AccountForm({ initial, onDone }: { initial?: Account; onDone: () => voi
       <div className="grid g-3" style={{ gap: 12 }}>
         <Field label="Starting balance"><input className="input num" type="number" value={a.openingBalance} onChange={(e) => up({ openingBalance: Number(e.target.value) })} /></Field>
         <Field label="Target (optional)"><input className="input num" type="number" value={a.target ?? ''} onChange={(e) => up({ target: e.target.value === '' ? undefined : Number(e.target.value) })} /></Field>
-        <Field label="Statement names"><input className="input" value={a.aliases.join(', ')} onChange={(e) => up({ aliases: e.target.value.split(',').map((x) => x.trim()).filter(Boolean) })} placeholder="last 4, nicknames" /></Field>
+        <Field label="Statement names"><input className="input" value={a.aliases.join(', ')} onChange={(e) => up({ aliases: e.target.value.split(',').map((x) => x.trim()).filter(Boolean) })} /></Field>
       </div>
       <div className="row">
         {initial && <button className="btn danger ghost" onClick={() => { s.archiveAccount(initial.id); s.notify(`${initial.name} archived`, true); onDone() }}>Archive</button>}
@@ -111,7 +111,6 @@ export function Accounts() {
       <PageHeader
         title="Accounts"
         sub={`${live.length} accounts across ${new Set(live.map((a) => a.institution.split('·')[0].trim())).size} places`}
-        placeholder="Ask about an account…"
         actions={<button className="btn primary" onClick={() => setEditing('new')}><Plus size={15} /> Add account</button>}
       />
       <div className="row" style={{ marginBottom: 16 }}>
@@ -128,7 +127,7 @@ export function Accounts() {
               <div className="acc-top">
                 <div className="row" style={{ alignItems: 'flex-start' }}>
                   <div style={{ minWidth: 0 }}>
-                    <div className="row" style={{ gap: 8, fontWeight: 700, fontSize: 15 }}><span className="dot" style={{ background: 'var(--c)' }} />{a.name}</div>
+                    <div className="row" style={{ gap: 8, fontWeight: 500, fontSize: 14 }}><span className="dot" style={{ background: 'var(--c)' }} />{a.name}</div>
                     <div className="small muted row" style={{ gap: 5, marginTop: 2 }}><Building2 size={12} /> {a.institution}</div>
                   </div>
                   <span className="spacer" />
@@ -143,7 +142,7 @@ export function Accounts() {
                     <div className="row tiny faint" style={{ marginBottom: 6 }}>
                       <span>Target {money(a.target!, { cents: false })}</span>
                       <span className="spacer" />
-                      <span style={{ color: b >= a.target! ? 'var(--good)' : 'var(--warn)', fontWeight: 650 }}>
+                      <span style={{ color: b >= a.target! ? 'var(--good)' : 'var(--warn)', fontWeight: 500 }}>
                         {b >= a.target! ? 'On target' : `${money(a.target! - b, { cents: false })} short`}
                       </span>
                     </div>
@@ -181,7 +180,7 @@ export function Accounts() {
               <tbody>
                 {involved.map((r) => (
                   <tr key={r.id}>
-                    <td className="static" style={{ fontWeight: 600 }}>{r.name}</td>
+                    <td className="static" style={{ fontWeight: 500 }}>{r.name}</td>
                     {involved.map((c) => {
                       const v = matrix[r.id]?.[c.id]
                       return (

@@ -100,4 +100,4 @@ export interface LoadedStatement {
   loadedAt: string
 }
 
-export type Page = 'overview' | 'accounts' | 'ledger' | 'balance' | 'note' | 'statements' | 'settings'
+export type Page = 'new' | 'overview' | 'accounts' | 'ledger' | 'balance' | 'note' | 'statements' | 'settings'

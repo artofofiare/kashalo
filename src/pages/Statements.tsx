@@ -35,7 +35,7 @@ export function Statements() {
 
   return (
     <>
-      <PageHeader title="Statements" sub="Load a statement and Kash spots where balancing is needed, and how much." placeholder="Ask Kash about this statement…" />
+      <PageHeader title="Statements" sub="Load a statement and Kash spots where balancing is needed, and how much." />
 
       {!st && (
         <div className="grid g-split" style={{ alignItems: 'start' }}>
@@ -57,7 +57,7 @@ export function Statements() {
               }}
             >
               <FileUp size={26} color="var(--ink-3)" />
-              <div style={{ fontWeight: 600, marginTop: 8 }}>Drop a CSV export here</div>
+              <div style={{ fontWeight: 500, marginTop: 8 }}>Drop a CSV export here</div>
               <div className="small faint">or click to choose a file. Most banks and apps can export CSV.</div>
               <input type="file" accept=".csv,text/csv,.txt" hidden onChange={async (e) => { const f = e.target.files?.[0]; if (f) load(f.name, await f.text()) }} />
             </label>
@@ -133,8 +133,8 @@ export function Statements() {
                     return (
                       <tr key={r.id} style={{ opacity: f.handled === 'ignored' ? 0.5 : 1 }}>
                         <td className="static num faint">{prettyDate(r.date)}</td>
-                        <td className="static" style={{ fontWeight: 550, overflow: 'hidden', textOverflow: 'ellipsis' }} title={r.description}>{r.description}</td>
-                        <td className={`static r num ${r.amount > 0 ? 'amount-pos' : ''}`} style={{ fontWeight: 600 }}>{money(r.amount, { sign: true })}</td>
+                        <td className="static" style={{ fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis' }} title={r.description}>{r.description}</td>
+                        <td className={`static r num ${r.amount > 0 ? 'amount-pos' : ''}`} style={{ fontWeight: 500 }}>{money(r.amount, { sign: true })}</td>
                         <td className="static" style={{ whiteSpace: 'normal', padding: '8px 10px' }}>
                           <span className={`badge ${ui.cls}`}>{f.kind === 'covered' || f.kind.startsWith('transfer') ? <Sparkles size={11} /> : null}{ui.label}</span>
                           <span className="small muted" style={{ marginLeft: 8, lineHeight: 1.45 }}>{f.proposal || f.kind === 'matched' ? f.message : r.category}</span>

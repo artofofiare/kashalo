@@ -76,7 +76,7 @@ export function Balance() {
 
   return (
     <>
-      <PageHeader title="Balance" sub="What each account owes, and exactly what to send to square things up." placeholder="e.g. I sent 120 from Everyday to Bills" />
+      <PageHeader title="Balance" sub="What each account owes, and exactly what to send to square things up." />
 
       <section className="card">
         <div className="row wrap" style={{ alignItems: 'center', gap: 28 }}>
@@ -187,13 +187,13 @@ export function Balance() {
                   }}
                 />
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontWeight: 550 }}>{l.reason}</div>
+                  <div style={{ fontWeight: 500 }}>{l.reason}</div>
                   <div className="tiny faint row" style={{ gap: 5 }}>
                     {prettyDate(l.date)} · <AccountChip id={l.borrowerId} muted /> owes <AccountChip id={l.lenderId} muted />
                   </div>
                 </div>
                 <SourceBadge source={l.source} />
-                <span className="num" style={{ fontWeight: 600, width: 80, textAlign: 'right' }}>{money(outstanding(l))}</span>
+                <span className="num" style={{ fontWeight: 500, width: 80, textAlign: 'right' }}>{money(outstanding(l))}</span>
               </label>
             ))}
           </div>
@@ -216,7 +216,7 @@ export function Balance() {
                 <AccountChip id={r.fromId} /> <ArrowRight size={13} className="arrow" /> <AccountChip id={r.toId} />
                 <span className="small muted">{r.note}</span>
                 <span className="spacer" />
-                <span className="num" style={{ fontWeight: 600 }}>{money(r.amount)}</span>
+                <span className="num" style={{ fontWeight: 500 }}>{money(r.amount)}</span>
               </div>
             ))}
           </div>

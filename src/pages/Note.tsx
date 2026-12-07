@@ -14,7 +14,7 @@ export function Note() {
 
   return (
     <>
-      <PageHeader title="Shared note" sub="Jot down money moves as they happen. Kash turns each line into a to-do to balance later." placeholder="Ask Kash to read or tidy your note…" />
+      <PageHeader title="Shared note" sub="Jot down money moves as they happen. Kash turns each line into a to-do to balance later." />
 
       <div className="grid g-split" style={{ alignItems: 'start' }}>
         <section className="stack">

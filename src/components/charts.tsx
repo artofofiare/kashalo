@@ -1,4 +1,4 @@
-import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { Area, AreaChart, Bar, CartesianGrid, Cell, ComposedChart, Line, LineChart, Pie, PieChart, ReferenceDot, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { money, monthLabel, prettyDate } from '../lib/format'
 import { useThemeColors } from './ui'
 import type { Account } from '../lib/types'
@@ -9,84 +9,151 @@ interface TipProps {
   label?: unknown
 }
 
+const MONO = "'Geist Mono Variable', ui-monospace, monospace"
+const tick = (fill: string) => ({ fill, fontSize: 10, fontFamily: MONO, letterSpacing: '0.04em' })
+
+function Tip({ title, rows }: { title: string; rows: { label?: string; value: string; color?: string }[] }) {
+  return (
+    <div className="chart-tip">
+      <div className="t">{title}</div>
+      {rows.map((r, i) => (
+        <div key={i} className="row" style={{ gap: 8 }}>
+          {r.color && <i className="dot" style={{ background: r.color }} />}
+          {r.label && <span className="muted">{r.label}</span>}
+          <span className="spacer" />
+          <span className="num">{r.value}</span>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/** Net worth: a soft blue area with the latest point marked and a quiet mono scale on the right. */
 export function NetWorthChart({ data, height = 180 }: { data: { date: string; total: number }[]; height?: number }) {
   const c = useThemeColors()
-  if (!c.accent) return <div style={{ height }} />
+  if (!c.accent || !data.length) return <div style={{ height }} />
   const min = Math.min(...data.map((d) => d.total))
   const max = Math.max(...data.map((d) => d.total))
-  const pad = (max - min) * 0.15 || 100
+  const pad = (max - min) * 0.12 || 100
+  const last = data[data.length - 1]
   return (
     <ResponsiveContainer width="100%" height={height}>
-      <AreaChart data={data} margin={{ top: 8, right: 4, left: 4, bottom: 0 }}>
+      <AreaChart data={data} margin={{ top: 10, right: 0, left: 0, bottom: 0 }}>
         <defs>
           <linearGradient id="nw" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={c.accent} stopOpacity={0.22} />
-            <stop offset="100%" stopColor={c.accent} stopOpacity={0} />
+            <stop offset="0%" stopColor={c.accent} stopOpacity={0.32} />
+            <stop offset="100%" stopColor={c.accent} stopOpacity={0.02} />
           </linearGradient>
         </defs>
-        <XAxis
-          dataKey="date"
-          tickFormatter={(d: string) => prettyDate(d)}
-          tick={{ fill: c.ink3, fontSize: 11 }}
+        <XAxis dataKey="date" hide />
+        <YAxis
+          orientation="right"
+          domain={[min - pad, max + pad]}
+          tickCount={5}
+          tickFormatter={(v: number) => money(v, { compact: true, cents: false })}
+          tick={tick(c.ink3)}
           axisLine={false}
           tickLine={false}
-          minTickGap={40}
+          width={52}
         />
-        <YAxis hide domain={[min - pad, max + pad]} />
         <Tooltip
-          cursor={{ stroke: c.ink3, strokeDasharray: '3 3' }}
+          cursor={{ stroke: c.ink3, strokeDasharray: '2 3' }}
           content={({ active, payload, label }: TipProps) =>
-            active && payload?.length ? (
-              <div className="chart-tip">
-                <div className="t">{prettyDate(String(label), true)}</div>
-                <div className="num" style={{ fontWeight: 650 }}>{money(Number(payload[0].value))}</div>
-              </div>
-            ) : null
+            active && payload?.length ? <Tip title={prettyDate(String(label), true)} rows={[{ value: money(Number(payload[0].value)) }]} /> : null
           }
         />
-        <Area type="monotone" dataKey="total" stroke={c.accent} strokeWidth={2} fill="url(#nw)" activeDot={{ r: 4, stroke: c.surface, strokeWidth: 2 }} />
+        <Area type="monotone" dataKey="total" stroke={c.accent} strokeWidth={1.5} fill="url(#nw)" activeDot={{ r: 3.5, stroke: c.surface, strokeWidth: 2 }} isAnimationActive={false} />
+        <ReferenceDot x={last.date} y={last.total} r={3.5} fill={c.accent} stroke={c.surface} strokeWidth={2} />
       </AreaChart>
     </ResponsiveContainer>
   )
 }
 
-export function CashflowChart({ data }: { data: { key: string; income: number; spending: number }[] }) {
+/** Cash flow by month: income and spending bars with net cash flow as a dotted line. */
+export function CashflowChart({ data, height = 240 }: { data: { key: string; income: number; spending: number }[]; height?: number }) {
   const c = useThemeColors()
-  if (!c.s3) return <div style={{ height: 220 }} />
+  if (!c.s2) return <div style={{ height }} />
+  const rows = data.map((d) => ({ ...d, net: +(d.income - d.spending).toFixed(2) }))
   return (
     <>
-      <div className="legend" style={{ marginBottom: 8 }}>
-        <span><i className="dot" style={{ background: c.s3 }} /> Income</span>
+      <div className="legend" style={{ marginBottom: 10 }}>
+        <span><i className="dot" style={{ background: c.s1 }} /> Income</span>
         <span><i className="dot" style={{ background: c.s2 }} /> Spending</span>
+        <span><i className="dash" /> Net cash flow</span>
       </div>
-      <ResponsiveContainer width="100%" height={210}>
-        <BarChart data={data} margin={{ top: 6, right: 0, left: 0, bottom: 0 }} barGap={2} barCategoryGap="28%">
+      <ResponsiveContainer width="100%" height={height}>
+        <ComposedChart data={rows} margin={{ top: 6, right: 0, left: 0, bottom: 0 }} barGap={3} barCategoryGap="30%">
           <CartesianGrid vertical={false} stroke={c.line} />
-          <XAxis dataKey="key" tickFormatter={monthLabel} tick={{ fill: c.ink3, fontSize: 11 }} axisLine={false} tickLine={false} />
-          <YAxis tickFormatter={(v: number) => money(v, { compact: true, cents: false })} tick={{ fill: c.ink3, fontSize: 11 }} axisLine={false} tickLine={false} width={58} />
+          <XAxis dataKey="key" tickFormatter={(k: string) => monthLabel(k).toUpperCase()} tick={tick(c.ink3)} axisLine={false} tickLine={false} />
+          <YAxis orientation="right" tickFormatter={(v: number) => money(v, { compact: true, cents: false })} tick={tick(c.ink3)} axisLine={false} tickLine={false} width={56} />
+          <ReferenceLine y={0} stroke={c.ink3} strokeOpacity={0.5} />
           <Tooltip
-            cursor={{ fill: c.line, opacity: 0.4 }}
+            cursor={{ fill: c.line, opacity: 0.5 }}
             content={({ active, payload, label }: TipProps) =>
               active && payload?.length ? (
-                <div className="chart-tip">
-                  <div className="t">{monthLabel(String(label))}</div>
-                  {payload.map((p) => (
-                    <div key={String(p.name)} className="row" style={{ gap: 8 }}>
-                      <i className="dot" style={{ background: p.color }} />
-                      <span className="muted">{String(p.name)}</span>
-                      <span className="spacer" />
-                      <b className="num">{money(Number(p.value), { cents: false })}</b>
-                    </div>
-                  ))}
-                </div>
+                <Tip
+                  title={monthLabel(String(label))}
+                  rows={payload.map((p) => ({ label: String(p.name), value: money(Number(p.value), { cents: false }), color: p.color }))}
+                />
               ) : null
             }
           />
-          <Bar dataKey="income" name="Income" fill={c.s3} radius={[4, 4, 0, 0]} maxBarSize={22} />
-          <Bar dataKey="spending" name="Spending" fill={c.s2} radius={[4, 4, 0, 0]} maxBarSize={22} />
-        </BarChart>
+          <Bar dataKey="income" name="Income" fill={c.s1} radius={[3, 3, 0, 0]} maxBarSize={18} isAnimationActive={false} />
+          <Bar dataKey="spending" name="Spending" fill={c.s2} radius={[3, 3, 0, 0]} maxBarSize={18} isAnimationActive={false} />
+          <Line dataKey="net" name="Net" type="monotone" stroke={c.ink} strokeWidth={1.2} strokeDasharray="3 4" dot={{ r: 2.5, fill: c.ink, strokeWidth: 0 }} activeDot={{ r: 3.5 }} isAnimationActive={false} />
+        </ComposedChart>
       </ResponsiveContainer>
     </>
+  )
+}
+
+/** This month's running spend (solid) against last month's (dashed). */
+export function SpendPaceChart({ data, height = 110, compareLabel }: { data: { day: number; current?: number; previous?: number }[]; height?: number; compareLabel: string }) {
+  const c = useThemeColors()
+  if (!c.accent) return <div style={{ height }} />
+  const lastCur = [...data].reverse().find((d) => d.current !== undefined)
+  return (
+    <ResponsiveContainer width="100%" height={height}>
+      <LineChart data={data} margin={{ top: 8, right: 6, left: 6, bottom: 0 }}>
+        <XAxis dataKey="day" ticks={[1, 8, 15, 22, 29]} tickFormatter={(d: number) => String(d).padStart(2, '0')} tick={tick(c.ink3)} axisLine={false} tickLine={false} interval={0} />
+        <YAxis hide domain={[0, 'dataMax']} />
+        <Tooltip
+          cursor={{ stroke: c.ink3, strokeDasharray: '2 3' }}
+          content={({ active, payload, label }: TipProps) =>
+            active && payload?.length ? (
+              <Tip
+                title={`Day ${label}`}
+                rows={payload.filter((p) => p.value !== undefined).map((p) => ({ label: p.name === 'previous' ? compareLabel : 'This month', value: money(Number(p.value), { cents: false }), color: p.color }))}
+              />
+            ) : null
+          }
+        />
+        <Line dataKey="previous" name="previous" type="stepAfter" stroke={c.ink3} strokeWidth={1.2} strokeDasharray="3 3" dot={false} isAnimationActive={false} />
+        <Line dataKey="current" name="current" type="stepAfter" stroke={c.accent} strokeWidth={2} dot={false} isAnimationActive={false} />
+        {lastCur && <ReferenceDot x={lastCur.day} y={lastCur.current} r={3.5} fill={c.accent} stroke={c.surface} strokeWidth={2} />}
+      </LineChart>
+    </ResponsiveContainer>
+  )
+}
+
+/** A thick ring of category spending with the total in the middle. */
+export function CategoryDonut({ data, total, label }: { data: { category: string; total: number; color: string }[]; total: number; label: string }) {
+  const c = useThemeColors()
+  const rows = data.length ? data : [{ category: 'None', total: 1, color: c.line || '#eee' }]
+  return (
+    <div className="donut-wrap">
+      <ResponsiveContainer width="100%" height="100%">
+        <PieChart>
+          <Pie data={rows} dataKey="total" nameKey="category" innerRadius="74%" outerRadius="100%" paddingAngle={data.length > 1 ? 1.5 : 0} stroke="none" startAngle={90} endAngle={-270} isAnimationActive={false}>
+            {rows.map((r) => <Cell key={r.category} fill={r.color} />)}
+          </Pie>
+        </PieChart>
+      </ResponsiveContainer>
+      <div className="donut-center">
+        <div className="v num">{money(total, { cents: false })}</div>
+        <div className="k">{label}</div>
+      </div>
+    </div>
   )
 }
 
@@ -110,7 +177,7 @@ export function AllocationBars({ accounts, balances }: { accounts: Account[]; ba
             <div className="bar-fill" style={{ width: `${Math.max(1, (Math.max(0, v) / max) * 100)}%`, background: `var(--series-${a.colorSlot})` }} />
           </div>
           <div style={{ textAlign: 'right' }}>
-            <div className="num" style={{ fontWeight: 600 }}>{money(v, { cents: false })}</div>
+            <div className="num" style={{ fontWeight: 400 }}>{money(v, { cents: false })}</div>
             <div className="tiny faint num">{((Math.max(0, v) / total) * 100).toFixed(0)}%</div>
           </div>
         </div>
@@ -132,7 +199,7 @@ export function CategoryBars({ data, limit = 7 }: { data: { category: string; to
           <div className="bar-track">
             <div className="bar-fill" style={{ width: `${(r.total / max) * 100}%`, background: 'var(--accent)' }} />
           </div>
-          <div className="num small" style={{ textAlign: 'right', fontWeight: 600 }}>{money(r.total, { cents: false })}</div>
+          <div className="num small" style={{ textAlign: 'right', fontWeight: 400 }}>{money(r.total, { cents: false })}</div>
         </div>
       ))}
     </div>

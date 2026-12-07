@@ -4,6 +4,7 @@ import { useChat } from './ai/chat'
 import { Nav } from './components/Nav'
 import { Assistant } from './components/Assistant'
 import { Toast } from './components/Toast'
+import { New } from './pages/New'
 import { Overview } from './pages/Overview'
 import { Accounts } from './pages/Accounts'
 import { Ledger } from './pages/Ledger'
@@ -13,6 +14,7 @@ import { Statements } from './pages/Statements'
 import { Settings } from './pages/Settings'
 
 const PAGES = {
+  new: New,
   overview: Overview,
   accounts: Accounts,
   ledger: Ledger,
@@ -47,9 +49,14 @@ export default function App() {
       if (mod && (e.key === 'k' || e.key === 'j')) {
         e.preventDefault()
         const chat = useChat.getState()
-        if (e.key === 'j') chat.toggle()
-        else {
-          chat.setOpen(true)
+        const store = useStore.getState()
+        if (e.key === 'j') {
+          if (store.page === 'new') {
+            chat.setOpen(true)
+            store.setPage(store.lastPage)
+          } else chat.toggle()
+        } else {
+          store.setPage('new')
           setTimeout(() => document.getElementById('kash-input')?.focus(), 30)
         }
       }
@@ -68,11 +75,11 @@ export default function App() {
     <div className="shell">
       <Nav />
       <main className="main">
-        <div className="main-inner">
+        <div className={`main-inner ${page === 'new' ? 'full' : ''}`}>
           <Page />
         </div>
       </main>
-      <Assistant />
+      {page !== 'new' && <Assistant />}
       <Toast />
     </div>
   )

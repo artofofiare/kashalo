@@ -14,6 +14,8 @@ export interface ChatMessage {
   error?: boolean
   model?: string
   undone?: boolean
+  /** A page Kash pointed to while the chat was full screen; shown as a button instead of navigating away. */
+  link?: Page
   at: number
 }
 
@@ -59,16 +61,22 @@ export const useChat = create<ChatState>()(
           .slice(-14)
           .map((m) => ({ role: m.role, text: m.text }))
         const model = providerLabel(useAISettings.getState())
+        // Full screen, Kash's page hops become a link so the conversation stays put.
+        let link: Page | undefined
+        const go = (p: Page) => {
+          if (useStore.getState().page === 'new') link = p
+          else useStore.getState().setPage(p)
+        }
         try {
           const res = await runAgent(history, {
             signal: controller.signal,
             onAction: (a, outcome) => {
               set((s) => ({ live: [...s.live, a] }))
-              if (outcome?.navigateTo) useStore.getState().setPage(outcome.navigateTo)
+              if (outcome?.navigateTo) go(outcome.navigateTo)
             },
           })
-          if (res.navigateTo) useStore.getState().setPage(res.navigateTo as Page)
-          const msg: ChatMessage = { id: uid('m'), role: 'assistant', text: res.text, actions: res.actions, model, at: Date.now() }
+          if (res.navigateTo) go(res.navigateTo as Page)
+          const msg: ChatMessage = { id: uid('m'), role: 'assistant', text: res.text, actions: res.actions, model, link, at: Date.now() }
           set((s) => ({ messages: [...s.messages, msg].slice(-60) }))
         } catch (e) {
           const aborted = e instanceof Error && (e.name === 'AbortError' || /abort/i.test(e.message))
