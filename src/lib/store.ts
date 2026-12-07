@@ -32,6 +32,9 @@ export interface Profile {
 interface State extends Data {
   profile: Profile | null
   setProfile: (p: Profile | null) => void
+  /** Left sidebar folded down to an icon rail. */
+  navCollapsed: boolean
+  toggleNav: () => void
   /** A search handed to the Ledger from Home's search bar; not saved. */
   ledgerQuery: string
   setLedgerQuery: (q: string) => void
@@ -105,6 +108,8 @@ export const useStore = create<State>()(
       ...sampleData(),
       profile: null,
       setProfile: (profile) => set({ profile }),
+      navCollapsed: false,
+      toggleNav: () => set((s) => ({ navCollapsed: !s.navCollapsed })),
       ledgerQuery: '',
       setLedgerQuery: (ledgerQuery) => set({ ledgerQuery }),
       currency: 'USD',
@@ -275,7 +280,7 @@ export const useStore = create<State>()(
     }),
     {
       name: 'kashalo:data:v1',
-      partialize: (s) => ({ ...snapshot(s), currency: s.currency, theme: s.theme, profile: s.profile }),
+      partialize: (s) => ({ ...snapshot(s), currency: s.currency, theme: s.theme, profile: s.profile, navCollapsed: s.navCollapsed }),
       onRehydrateStorage: () => (s) => {
         if (s) setFormatCurrency(s.currency)
       },

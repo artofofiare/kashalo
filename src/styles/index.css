@@ -793,3 +793,32 @@ h1.headline.kf-hero { text-align: center; margin-bottom: 22px; }
   .assistant, .shell.soft-on .assistant { transition: none; }
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
 }
+
+/* ---------- Collapsible sidebar: full list or a slim icon rail ---------- */
+.shell { grid-template-columns: auto minmax(0, 1fr) auto; }
+.nav { width: 232px; transition: width 300ms var(--ease), padding 300ms var(--ease); }
+.vt .nav { transition: none; }
+.nav-toggle { flex: none; }
+.nav-row { position: relative; display: flex; align-items: center; }
+.nav-row > .nav-item { flex: 1; min-width: 0; padding-right: 34px; }
+.nav-mic { position: absolute; right: 4px; width: 26px; height: 26px; border-radius: 99px; border: 0; background: none; display: grid; place-items: center; color: var(--ink-3); cursor: pointer; }
+.nav-mic:hover { background: var(--surface); color: var(--ink); box-shadow: var(--soft-shadow); }
+.nav-mic.on { background: var(--bad); color: #fff; animation: breathe 1.4s ease-in-out infinite; }
+.nav-mic.off { cursor: not-allowed; opacity: 0.45; }
+
+.nav.collapsed { width: 60px; padding-left: 8px; padding-right: 8px; }
+.nav.collapsed .brand { flex-direction: column; gap: 10px; padding: 0 0 12px; align-items: center; }
+.nav.collapsed .brand .spacer { display: none; }
+.nav.collapsed .brand-name, .nav.collapsed .nav-section, .nav.collapsed .recents, .nav.collapsed .recents-head,
+.nav.collapsed .nav-new .kbd, .nav.collapsed .nav-new .spacer, .nav.collapsed .nav-mic, .nav.collapsed .acct-text,
+.nav.collapsed .acct-btn > svg:last-child { display: none; }
+.nav.collapsed .nav-scroll { gap: 4px; padding-top: 8px; }
+.nav.collapsed .nav-new, .nav.collapsed .nav-item {
+  width: 44px; height: 40px; padding: 0; justify-content: center; gap: 0; font-size: 0; position: relative; margin-left: auto; margin-right: auto;
+}
+.nav.collapsed .nav-new svg, .nav.collapsed .nav-item svg { width: 17px; height: 17px; }
+.nav.collapsed .nav-row > .nav-item { padding-right: 0; flex: none; }
+.nav.collapsed .nav-item .count { position: absolute; top: 2px; right: 2px; min-width: 16px; height: 16px; font-size: 9.5px; padding: 0 4px; }
+.nav.collapsed .acct-btn { width: 44px; justify-content: center; padding: 6px 0; margin: 0 auto; }
+.nav.collapsed .acct-menu { right: auto; width: 240px; }
+@media (prefers-reduced-motion: reduce) { .nav { transition: none; } }

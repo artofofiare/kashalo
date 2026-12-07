@@ -129,3 +129,19 @@ describe('chat attachments', () => {
     expect(note).toBe('[Attached: a.csv (2.0 KB, loaded as the Everyday statement, 12 lines); b.pdf (3.0 MB)]')
   })
 })
+
+import { appendNoteLine } from '../noteParser'
+
+describe('voice notes', () => {
+  it('appends a dated line at the end of the note', () => {
+    expect(appendNoteLine('# Money moves\nBills -> Everyday 120\n\n', '  Everyday   borrowed 60 from Travel ', '2026-12-08')).toBe(
+      '# Money moves\nBills -> Everyday 120\n2026-12-08 Everyday borrowed 60 from Travel\n',
+    )
+    expect(appendNoteLine('', 'Sent 120 Everyday -> Bills', '2026-12-08')).toBe('2026-12-08 Sent 120 Everyday -> Bills\n')
+    expect(appendNoteLine('a', '   ', '2026-12-08')).toBe('a')
+  })
+  it('reads the dated voice line like a typed one', () => {
+    const e = parseNoteLine('2026-12-08 Bills -> Everyday 20 for lunch', acc)
+    expect(e).toMatchObject({ kind: 'loan', lenderId: 'acc_bills', borrowerId: 'acc_everyday', amount: 20, date: '2026-12-08' })
+  })
+})

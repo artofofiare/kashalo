@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react'
-import { ArrowRight, ChevronRight, FileSearch, MoreHorizontal, NotebookPen, PieChart, Plus, Scale, Sparkles, Wallet } from 'lucide-react'
+import { ArrowRight, ChevronRight, FileSearch, MoreHorizontal, NotebookPen, PieChart, Scale, Sparkles, Wallet } from 'lucide-react'
 import { NotificationBell, SearchBox } from '../components/HomeTop'
 import { Composer } from '../components/Composer'
 import { sendWithFiles } from '../ai/sendWithFiles'
+import { smoothly } from '../lib/transition'
 import { useStore } from '../lib/store'
 import { useChat } from '../ai/chat'
 import { balances, cumulativeSpending, dailySpending, monthlyCashflow, netWorth, netWorthSeries, openLoans, pairwiseTransfers, spendingByCategory } from '../lib/finance'
@@ -74,9 +75,6 @@ function NetWorthCard() {
       <div className="card-head" style={{ marginBottom: 8 }}>
         <CardLabel to="accounts">Net worth</CardLabel>
         <span className="spacer" />
-        <button className="plus-btn" title="Add account" aria-label="Add account" onClick={() => s.setPage('accounts')}>
-          <Plus size={14} strokeWidth={1.8} />
-        </button>
       </div>
       <div className="hero-number num">{money(nw)}</div>
       <div className={`delta ${change >= 0 ? 'up' : 'down'}`} style={{ marginTop: 4 }}>
@@ -433,6 +431,7 @@ function SoftAsk() {
 
 function SoftHome() {
   const s = useStore()
+  const chatOpen = useChat((c) => c.open)
   const [tab, setTab] = useState<'overview' | 'reports'>('overview')
   const nw = netWorth(s)
   const nw90 = netWorth(s, addDays(todayISO(), -90))
@@ -472,6 +471,11 @@ function SoftHome() {
               <button key={t} className={t === tab ? 'on' : ''} role="tab" aria-selected={t === tab} onClick={() => setTab(t)}>{t === 'overview' ? 'Overview' : 'Reports'}</button>
             ))}
           </div>
+          {!chatOpen && (
+            <button className="bell-btn" title="Ask Kash in the side panel (⌘J)" aria-label="Show Kash panel" onClick={() => smoothly(() => useChat.getState().setOpen(true))}>
+              <Sparkles size={16} strokeWidth={1.6} color="var(--brass)" />
+            </button>
+          )}
           <NotificationBell />
         </div>
       </div>

@@ -1,55 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowUp, FileText, Mic, Paperclip, Plus, Square, X } from 'lucide-react'
 import { describeFile, formatSize } from '../lib/attachments'
-
-type Recognition = {
-  lang: string
-  continuous: boolean
-  interimResults: boolean
-  onresult: ((e: { resultIndex: number; results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void) | null
-  onend: (() => void) | null
-  onerror: (() => void) | null
-  start: () => void
-  stop: () => void
-}
-
-const SpeechAPI: (new () => Recognition) | undefined =
-  typeof window === 'undefined' ? undefined : ((window as never as Record<string, unknown>).SpeechRecognition ?? (window as never as Record<string, unknown>).webkitSpeechRecognition) as never
-
-/** Dictation into the box with the browser's speech recognition. Not offered where the browser lacks it. */
-function useDictation(value: string, onChange: (v: string) => void) {
-  const [on, setOn] = useState(false)
-  const rec = useRef<Recognition | null>(null)
-  const base = useRef('')
-  const latest = useRef(onChange)
-  latest.current = onChange
-  useEffect(() => () => rec.current?.stop(), [])
-  const toggle = () => {
-    if (!SpeechAPI) return
-    if (on) { rec.current?.stop(); return }
-    const r = new SpeechAPI()
-    r.lang = navigator.language || 'en-US'
-    r.continuous = true
-    r.interimResults = true
-    base.current = value ? value.replace(/\s*$/, ' ') : ''
-    let finals = ''
-    r.onresult = (e) => {
-      let interim = ''
-      for (let i = e.resultIndex; i < e.results.length; i++) {
-        const t = e.results[i][0].transcript
-        if (e.results[i].isFinal) finals += t
-        else interim += t
-      }
-      latest.current((base.current + finals + interim).replace(/\s+/g, ' ').trimStart())
-    }
-    r.onend = () => { setOn(false); rec.current = null }
-    r.onerror = () => { setOn(false); rec.current = null }
-    rec.current = r
-    r.start()
-    setOn(true)
-  }
-  return { supported: !!SpeechAPI, on, toggle }
-}
+import { useDictation } from '../lib/speech'
 
 /**
  * The one chat box used everywhere Kash is: New, the docked panel and Home.

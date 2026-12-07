@@ -1,10 +1,12 @@
 import { useState } from 'react'
-import { Home, Wallet, Sheet, Scale, NotebookPen, FileSearch, Plus, PanelRight, ChevronDown, X } from 'lucide-react'
+import { Home, Wallet, Sheet, Scale, NotebookPen, FileSearch, Plus, PanelLeft, ChevronDown, X, Mic } from 'lucide-react'
 import { useStore } from '../lib/store'
 import { useChat } from '../ai/chat'
 import { openLoans } from '../lib/finance'
-import { parseNote } from '../lib/noteParser'
 import { AccountButton } from './Account'
+import { useVoiceNote } from '../lib/speech'
+import { appendNoteLine } from '../lib/noteParser'
+import { todayISO } from '../lib/format'
 import { smoothly } from '../lib/transition'
 import type { Page } from '../lib/types'
 
@@ -43,13 +45,38 @@ function Recents() {
   )
 }
 
+/** Mic beside "Shared note": speak a money move and it lands in the note as a dated line. */
+function VoiceNoteButton() {
+  const voice = useVoiceNote((text) => {
+    const st = useStore.getState()
+    st.checkpoint()
+    st.setNoteText(appendNoteLine(st.note.text, text, todayISO()))
+    st.notify(`Added to your shared note: “${text.length > 40 ? text.slice(0, 39) + '…' : text}”`, true)
+  })
+  if (!voice.supported) {
+    return (
+      <span className="nav-mic off" title="Voice notes need a browser with speech recognition, like Chrome, Edge or Safari" aria-hidden>
+        <Mic size={14} strokeWidth={1.6} />
+      </span>
+    )
+  }
+  return (
+    <button
+      className={`nav-mic ${voice.on ? 'on' : ''}`}
+      onClick={voice.toggle}
+      aria-pressed={voice.on}
+      aria-label={voice.on ? 'Stop and save voice note' : 'Record a voice note'}
+      title={voice.on ? (voice.text ? `“${voice.text}” · click to save` : 'Listening… click to save') : 'Record a voice note'}
+    >
+      <Mic size={14} strokeWidth={1.7} />
+    </button>
+  )
+}
+
 export function Nav() {
   const s = useStore()
-  const chatOpen = useChat((c) => c.open)
-  const toggleChat = useChat((c) => c.toggle)
   const fresh = useChat((c) => c.messages.length === 0)
   const open = openLoans(s.loans).length
-  const newNote = parseNote(s.note.text, s.accounts).filter((e) => e.kind !== 'unclear' && !s.note.imported.includes(e.fingerprint)).length
   const flags = s.statement?.flags.filter((f) => f.proposal && !f.handled).length ?? 0
 
   const items: { id: Page; label: string; icon: typeof Wallet; count?: number }[] = [
@@ -59,11 +86,20 @@ export function Nav() {
     { id: 'balance', label: 'Balance', icon: Scale, count: open },
   ]
   const inputs: typeof items = [
-    { id: 'note', label: 'Shared note', icon: NotebookPen, count: newNote },
+    { id: 'note', label: 'Shared note', icon: NotebookPen },
     { id: 'statements', label: 'Statements', icon: FileSearch, count: flags },
   ]
 
-  const renderItem = (it: (typeof items)[number]) => (
+  const renderItem = (it: (typeof items)[number]) =>
+    it.id === 'note' ? (
+      <div key={it.id} className="nav-row">
+        {button(it)}
+        <VoiceNoteButton />
+      </div>
+    ) : (
+      button(it)
+    )
+  const button = (it: (typeof items)[number]) => (
     <button key={it.id} className={`nav-item ${s.page === it.id ? 'active' : ''}`} onClick={() => s.setPage(it.id)} title={it.label} aria-current={s.page === it.id ? 'page' : undefined}>
       <it.icon size={15} strokeWidth={1.6} />
       {it.label}
@@ -72,16 +108,14 @@ export function Nav() {
   )
 
   return (
-    <nav className="nav">
+    <nav className={`nav ${s.navCollapsed ? 'collapsed' : ''}`}>
       <div className="brand">
         <div className="brand-mark">K</div>
         <div className="brand-name">Kashalo</div>
         <span className="spacer" />
-        {s.page !== 'new' && (
-          <button className={`icon-btn ${chatOpen ? 'on' : ''}`} aria-label={chatOpen ? 'Hide Kash panel' : 'Show Kash panel'} title="Kash side panel (⌘J)" onClick={() => smoothly(toggleChat)}>
-            <PanelRight size={16} strokeWidth={1.6} />
-          </button>
-        )}
+        <button className="icon-btn nav-toggle" aria-label={s.navCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={`${s.navCollapsed ? 'Expand' : 'Collapse'} sidebar (⌘\\)`} onClick={() => smoothly(s.toggleNav)}>
+          <PanelLeft size={16} strokeWidth={1.6} />
+        </button>
       </div>
       <button
         className={`nav-new ${s.page === 'new' && fresh ? 'active' : ''}`}

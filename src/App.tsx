@@ -66,6 +66,12 @@ export default function App() {
           setTimeout(() => document.getElementById('kash-input')?.focus(), 30)
         }
       }
+      if (mod && (e.key === '\\' || e.key === 'b')) {
+        const el = document.activeElement
+        if (e.key === 'b' && el && ['INPUT', 'TEXTAREA'].includes(el.tagName)) return
+        e.preventDefault()
+        smoothly(useStore.getState().toggleNav)
+      }
       if (mod && e.key === 'z' && !e.shiftKey) {
         const el = document.activeElement
         if (el && ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName)) return

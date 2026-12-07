@@ -141,3 +141,11 @@ export function parseNote(text: string, accounts: Account[]) {
     .map((l) => parseNoteLine(l, accounts))
     .filter((x): x is NoteEntry => x !== null)
 }
+
+/** Adds one dated line to the end of the shared note, e.g. a voice note: "2026-12-08 Bills -> Everyday 20 for lunch". */
+export function appendNoteLine(note: string, line: string, date: string) {
+  const clean = line.replace(/\s+/g, ' ').trim()
+  if (!clean) return note
+  const body = note.replace(/\s+$/, '')
+  return `${body ? body + '\n' : ''}${date} ${clean}\n`
+}
