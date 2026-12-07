@@ -26,6 +26,8 @@ interface State extends Data {
   currency: string
   theme: 'system' | 'light' | 'dark'
   page: Page
+  /** The last page that was not the full-screen chat, to return to when it is docked. */
+  lastPage: Page
   history: Data[]
   toast: Toast | null
 
@@ -92,10 +94,11 @@ export const useStore = create<State>()(
       currency: 'USD',
       theme: 'system',
       page: 'overview',
+      lastPage: 'overview',
       history: [],
       toast: null,
 
-      setPage: (page) => set({ page }),
+      setPage: (page) => set((s) => ({ page, lastPage: page === 'new' ? s.lastPage : page })),
       setCurrency: (currency) => {
         setFormatCurrency(currency)
         set({ currency })

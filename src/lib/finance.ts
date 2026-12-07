@@ -202,3 +202,40 @@ export function findAccount(accounts: Account[], text: string | undefined | null
     live.find((a) => a.institution.toLowerCase() === q)
   )
 }
+
+/** Spending per day of a month (index 0 = day 1), ignoring transfers and income. */
+export function dailySpending(ledger: Ledger, month = monthKey(todayISO())): number[] {
+  const [y, m] = month.split('-').map(Number)
+  const days = new Date(y, m, 0).getDate()
+  const out = new Array<number>(days).fill(0)
+  for (const t of ledger.transactions) {
+    if (t.amount >= 0 || t.kind === 'transfer' || monthKey(t.date) !== month) continue
+    const d = Number(t.date.slice(8, 10))
+    out[d - 1] = +(out[d - 1] + -t.amount).toFixed(2)
+  }
+  return out
+}
+
+/**
+ * Running total of spending through this month, next to last month's running total.
+ * `current` stops at today so the chart shows where the month stands.
+ */
+export function cumulativeSpending(ledger: Ledger, today = todayISO()) {
+  const month = monthKey(today)
+  const [y, m] = month.split('-').map(Number)
+  const prev = new Date(y, m - 2, 15)
+  const prevKey = `${prev.getFullYear()}-${String(prev.getMonth() + 1).padStart(2, '0')}`
+  const cur = dailySpending(ledger, month)
+  const last = dailySpending(ledger, prevKey)
+  const day = Number(today.slice(8, 10))
+  const len = Math.max(cur.length, last.length)
+  let a = 0
+  let b = 0
+  const out: { day: number; current?: number; previous?: number }[] = []
+  for (let i = 0; i < len; i++) {
+    if (i < last.length) b += last[i]
+    if (i < cur.length) a += cur[i]
+    out.push({ day: i + 1, current: i < day ? +a.toFixed(2) : undefined, previous: i < last.length ? +b.toFixed(2) : undefined })
+  }
+  return { data: out, prevKey }
+}

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { SAMPLE_ACCOUNTS } from '../sampleData'
 import { parseNoteLine } from '../noteParser'
-import { applySettlement, pairwiseTransfers, simplifiedTransfers, loanPositions, type Ledger } from '../finance'
+import { applySettlement, cumulativeSpending, dailySpending, pairwiseTransfers, simplifiedTransfers, loanPositions, type Ledger } from '../finance'
 import { analyzeStatement, parseStatementText, sampleStatementCSV } from '../statement'
 import type { Loan } from '../types'
 
@@ -76,5 +76,36 @@ describe('statements', () => {
     expect(kinds.filter((k) => k === 'transfer-in').length).toBe(2)
     expect(kinds).toContain('transfer-out')
     expect(kinds.filter((k) => k === 'covered').length).toBe(2) // Netflix + internet belong to Bills
+  })
+})
+
+describe('spending series', () => {
+  const ledger = (tx: { date: string; amount: number; kind?: 'expense' | 'transfer' | 'income' }[]): Ledger => ({
+    accounts: acc,
+    loans: [],
+    settlements: [],
+    transactions: tx.map((t, i) => ({ id: `t${i}`, accountId: acc[0].id, description: 'x', category: 'Food', kind: t.kind ?? 'expense', ...t })),
+  })
+  it('sums spending per day and skips transfers and income', () => {
+    const d = dailySpending(ledger([
+      { date: '2026-12-02', amount: -10 },
+      { date: '2026-12-02', amount: -5 },
+      { date: '2026-12-03', amount: -40, kind: 'transfer' },
+      { date: '2026-12-04', amount: 100, kind: 'income' },
+    ]), '2026-12')
+    expect(d).toHaveLength(31)
+    expect(d[1]).toBe(15)
+    expect(d[2]).toBe(0)
+  })
+  it('runs this month up to today next to last month', () => {
+    const { data, prevKey } = cumulativeSpending(ledger([
+      { date: '2026-11-01', amount: -20 },
+      { date: '2026-12-01', amount: -7 },
+      { date: '2026-12-03', amount: -3 },
+    ]), '2026-12-03')
+    expect(prevKey).toBe('2026-11')
+    expect(data[2]).toMatchObject({ day: 3, current: 10, previous: 20 })
+    expect(data[3].current).toBeUndefined()
+    expect(data[30].previous).toBeUndefined()
   })
 })

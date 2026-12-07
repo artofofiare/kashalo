@@ -17,7 +17,8 @@ The app opens with realistic sample data so you can click around. Swap it out an
 
 | Page | What it does |
 |---|---|
-| **Overview** | Net worth over time, where your money lives, spending by category, income vs spending, and the transfers needed to balance today. |
+| **New** | Kash full screen: one prompt box, suggested tasks, and the conversation. **Dock** tucks the same chat into the side panel so it follows you around the app. |
+| **Home** | *Overview*: net worth chart with time ranges, assets and liabilities by account, a calendar of this month's spending, recent transactions, what's left to balance, spending pace against last month and a category breakdown. *Reports*: monthly cash flow (income, spending, net) with totals. |
 | **Accounts** | One card per account: where it's held, what it's for, balance, optional target, what it owes or is owed. Plus a "who owes whom" grid. |
 | **Ledger** | A spreadsheet of spending & income, loans between accounts, and repayments. Edit cells inline, filter, export CSV. |
 | **Balance** | The balancing scale, an end-of-day review of open to-dos, and exact transfers to make, either pair by pair or the fewest transfers overall. "Mark sent" records the repayment and closes the loans it covers (partial amounts pay oldest first). |
@@ -49,7 +50,7 @@ Account names, statement nicknames and last-4 digits (set per account) are all r
 
 ## Kash, the assistant
 
-Kash lives in the right-hand panel (⌘J to show/hide, ⌘K to jump to it) and in the "Ask Kash" bar and links on every page. It reads your live numbers through tools and can act for you: record loans, mark transfers sent, add transactions, import the note, review a statement, suggest transfers and open pages. Changes it makes show up in the chat with an **Undo** button.
+Kash has two views that share one conversation: **New** (⌘K) is full screen, and the docked side panel (⌘J to show or hide) sits next to any page. Dock or expand at any time and the chat, and anything you were typing, comes with you. While full screen, Kash offers a button to open a page instead of jumping away from the chat. It reads your live numbers through tools and can act for you: record loans, mark transfers sent, add transactions, import the note, review a statement, suggest transfers and open pages. Changes it makes show up in the chat with an **Undo** button.
 
 Choose the model in **Settings → Assistant**:
 

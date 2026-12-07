@@ -84,7 +84,7 @@ export function Ledger() {
 
   return (
     <>
-      <PageHeader title="Ledger" sub="Every entry, editable like a spreadsheet. Changes save as you go." placeholder="e.g. add 12.40 coffee to Everyday" />
+      <PageHeader title="Ledger" sub="Every entry, editable like a spreadsheet. Changes save as you go." />
 
       <div className="toolbar">
         <Seg value={tab} onChange={setTab} options={[{ value: 'spending', label: 'Spending & income' }, { value: 'loans', label: 'Loans between accounts' }, { value: 'repayments', label: 'Repayments' }]} />
@@ -215,7 +215,7 @@ export function Ledger() {
                   <td><Cell value={l.reason} onCommit={(v) => editLoan(l.id, { reason: v })} /></td>
                   <td><SelectCell value={l.mode} options={[{ value: 'transfer', label: 'Money moved' }, { value: 'covered', label: 'Covered a cost' }]} onCommit={(v) => editLoan(l.id, { mode: v as Loan['mode'] })} /></td>
                   <td><Cell type="number" align="r" value={l.amount} onCommit={(v) => { const n = Math.abs(Number(v)); if (Number.isFinite(n)) editLoan(l.id, { amount: n }) }} /></td>
-                  <td className="static r num" style={{ color: outstanding(l) > 0 ? 'var(--warn)' : 'var(--ink-3)', fontWeight: 600 }}>{money(outstanding(l))}</td>
+                  <td className="static r num" style={{ color: outstanding(l) > 0 ? 'var(--warn)' : 'var(--ink-3)', fontWeight: 500 }}>{money(outstanding(l))}</td>
                   <td className="static">
                     <label className="row small" style={{ gap: 6, cursor: 'pointer' }}>
                       <input
@@ -270,7 +270,7 @@ export function Ledger() {
                   <td className="static"><AccountChip id={r.fromId} /></td>
                   <td className="static"><AccountChip id={r.toId} /></td>
                   <td className="static muted">{r.note ?? ''}</td>
-                  <td className="static r num" style={{ fontWeight: 600 }}>{money(r.amount)}</td>
+                  <td className="static r num" style={{ fontWeight: 500 }}>{money(r.amount)}</td>
                   <td className="static r num">{r.loanIds.length}</td>
                 </tr>
               ))}

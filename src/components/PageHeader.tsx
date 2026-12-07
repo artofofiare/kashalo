@@ -1,33 +1,61 @@
-import { useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { Sparkles } from 'lucide-react'
 import { useChat } from '../ai/chat'
 
-/** Page title plus the "Ask Kash" bar: the assistant is always one keystroke away. */
-export function PageHeader({ title, sub, placeholder, actions }: { title: string; sub?: ReactNode; placeholder?: string; actions?: ReactNode }) {
-  const send = useChat((s) => s.send)
-  const [q, setQ] = useState('')
+export interface Tab<T extends string> {
+  value: T
+  label: string
+}
+
+/** Page title, optional sub-line and tabs, with Kash one click away on the right. */
+export function PageHeader<T extends string>({
+  title,
+  sub,
+  actions,
+  tabs,
+  tab,
+  onTab,
+}: {
+  title: string
+  sub?: ReactNode
+  actions?: ReactNode
+  tabs?: Tab<T>[]
+  tab?: T
+  onTab?: (t: T) => void
+}) {
+  const open = useChat((s) => s.open)
+  const setOpen = useChat((s) => s.setOpen)
   return (
-    <header className="topbar">
-      <div>
-        <h1>{title}</h1>
-        {sub && <div className="sub">{sub}</div>}
-      </div>
-      <div className="topbar-actions">
-      <form
-        className="ask-bar"
-        onSubmit={(e) => {
-          e.preventDefault()
-          if (q.trim()) send(q)
-          setQ('')
-        }}
-        onClick={(e) => (e.currentTarget.querySelector('input') as HTMLInputElement)?.focus()}
-      >
-        <Sparkles size={16} color="var(--accent)" />
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={placeholder ?? 'Ask Kash anything…'} aria-label="Ask Kash" />
-        <span className="kbd">⌘K</span>
-      </form>
-      {actions}
-      </div>
-    </header>
+    <>
+      <header className="topbar">
+        <div>
+          <h1>{title}</h1>
+          {sub && <div className="sub">{sub}</div>}
+        </div>
+        <div className="topbar-actions">
+          {actions}
+          <button
+            className="btn sm caps"
+            onClick={() => {
+              setOpen(true)
+              setTimeout(() => document.getElementById('kash-input')?.focus(), 30)
+            }}
+            aria-pressed={open}
+            title="Ask Kash in the side panel (⌘J)"
+          >
+            <Sparkles size={13} strokeWidth={1.6} color="var(--brass)" /> Ask Kash
+          </button>
+        </div>
+      </header>
+      {tabs && (
+        <div className="tabs" role="tablist">
+          {tabs.map((t) => (
+            <button key={t.value} role="tab" aria-selected={t.value === tab} className={t.value === tab ? 'on' : ''} onClick={() => onTab?.(t.value)}>
+              {t.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </>
   )
 }
