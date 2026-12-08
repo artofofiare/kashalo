@@ -56,7 +56,7 @@ export interface Loan {
   original?: ForeignAmount
 }
 
-/** An amount written in a second currency, e.g. ₦14,500 at 1,350 per dollar. */
+/** An amount written in a second currency, e.g. ₦20,000 at 1,400 per dollar. */
 export interface ForeignAmount {
   amount: number
   currency: string

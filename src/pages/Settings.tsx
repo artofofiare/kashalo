@@ -99,7 +99,7 @@ export function Settings() {
               {Object.entries(CURRENCIES).map(([k, v]) => <option key={k} value={k}>{v.symbol} {k} · {v.label}</option>)}
             </select>
           </Field>
-          <Field label="Second currency" help="Amounts written with it in notes or income (e.g. N14,500) are converted at this rate.">
+          <Field label="Second currency" help="Amounts written with it in notes or income (e.g. N20,000) are converted at this rate.">
             <div className="row small" style={{ gap: 6 }}>
               <select className="select" style={{ width: 96 }} value={s.fx?.currency ?? ''} onChange={(e) => s.setFx(e.target.value ? { currency: e.target.value, rate: s.fx?.rate ?? 1 } : null)} aria-label="Second currency">
                 <option value="">None</option>

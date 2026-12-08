@@ -121,7 +121,7 @@ export function parseNoteLine(raw: string, accountsIn: Account[], opts: NoteOpti
   const accounts = withBuckets(accountsIn, opts.buckets)
   const paid = /✅|☑️|✔️/.test(line)
   let body = line.replace(/^[-*•✓✔]\s*/, '').replace(/\s*(✅|☑️|✔️|🚧|⏳)\s*/g, ' ').trim()
-  // "Rewards (Fidelity) owes …": the account in brackets wins over the bucket name before it.
+  // "Rewards (Harbor) owes …": the account in brackets wins over the bucket name before it.
   body = body.replace(/\b([A-Za-z][\w&]*)\s*\(([^)]+)\)/g, (m, _bucket: string, inner: string) => (mentions(inner, accountsIn).length ? inner : m))
   let date = todayISO()
   const dm = body.match(DATE_RE)
