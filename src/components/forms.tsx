@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type TextareaHTMLAttributes } from 'react'
 import { Bot, Building2, Check, ChevronDown, Plus, Search, Store, User } from 'lucide-react'
+import { Sheet } from './Sheet'
+import { ContactForm } from '../pages/Contacts'
 import { useStore } from '../lib/store'
 import { CURRENCIES } from '../lib/format'
 import type { Contact, ContactKind } from '../lib/types'
@@ -95,11 +97,11 @@ export function ContactAvatar({ contact, size = 24 }: { contact?: Contact; size?
 /** A searchable contact picker with "+ New contact" right in the list. */
 export function ContactSelect({ value, onChange, placeholder = 'Choose a contact', allowNone = true }: { value?: string; onChange: (id: string | undefined) => void; placeholder?: string; allowNone?: boolean }) {
   const contacts = useStore((s) => s.contacts)
-  const addContact = useStore((s) => s.addContact)
   const [open, setOpen] = useState(false)
   const [q, setQ] = useState('')
   const [active, setActive] = useState(0)
   const box = useRef<HTMLDivElement>(null)
+  const [creating, setCreating] = useState<string | null>(null)
   const chosen = contacts.find((c) => c.id === value)
   const term = q.trim().toLowerCase()
   const hits = useMemo(() => contacts.filter((c) => !term || c.name.toLowerCase().includes(term) || c.email?.toLowerCase().includes(term)).slice(0, 8), [contacts, term])
@@ -114,10 +116,8 @@ export function ContactSelect({ value, onChange, placeholder = 'Choose a contact
   }, [open])
 
   const pick = (id: string) => {
-    if (id === '__new') {
-      const c = addContact({ name: q.trim(), kind: 'person' })
-      onChange(c.id)
-    } else onChange(id)
+    if (id === '__new') setCreating(q.trim())
+    else onChange(id)
     setOpen(false)
     setQ('')
   }
@@ -140,7 +140,7 @@ export function ContactSelect({ value, onChange, placeholder = 'Choose a contact
                 if (e.key === 'ArrowDown') { e.preventDefault(); setActive((a) => Math.min(options.length - 1, a + 1)) }
                 if (e.key === 'ArrowUp') { e.preventDefault(); setActive((a) => Math.max(0, a - 1)) }
                 if (e.key === 'Enter' && options[active]) { e.preventDefault(); pick(options[active].id) }
-                if (e.key === 'Escape') setOpen(false)
+                if (e.key === 'Escape') { e.preventDefault(); setOpen(false) }
               }}
             />
           </div>
@@ -162,6 +162,11 @@ export function ContactSelect({ value, onChange, placeholder = 'Choose a contact
           {!options.length && <div className="combo-empty tiny faint">No contacts yet. Type a name to add one.</div>}
         </div>
       )}
+      {creating !== null && (
+        <Sheet title="New contact" sub="Saved to Contacts and picked here." onClose={() => setCreating(null)}>
+          <ContactForm draftName={creating} onDone={(c) => { if (c) onChange(c.id); setCreating(null) }} />
+        </Sheet>
+      )}
     </div>
   )
 }
@@ -175,5 +180,25 @@ export function FormFooter({ danger, secondary, primary }: { danger?: ReactNode;
       {secondary}
       {primary}
     </div>
+  )
+}
+
+/** A small side sheet to record an amount, e.g. sending less than suggested. */
+export function AmountSheet({ title, sub, initial, label = 'Amount sent', primary = 'Save', onSave, onClose }: { title: string; sub?: ReactNode; initial: number; label?: string; primary?: string; onSave: (amount: number, note?: string) => void; onClose: () => void }) {
+  const currency = useStore((s) => s.currency)
+  const [v, setV] = useState(String(initial))
+  const [note, setNote] = useState('')
+  const n = Number(v.replace(/,/g, ''))
+  return (
+    <Sheet title={title} sub={sub} onClose={onClose}>
+      <form className="stack" style={{ gap: 16 }} onSubmit={(e) => { e.preventDefault(); if (n > 0) { onSave(n, note.trim() || undefined); onClose() } }}>
+        <Field label={label}><AmountInput value={v} onChange={setV} currency={currency} autoFocus label={label} /></Field>
+        <Field label="Notes"><NotesInput value={note} onChange={setNote} max={200} placeholder="Optional" rows={2} /></Field>
+        <FormFooter
+          secondary={<button type="button" className="btn" onClick={onClose}>Cancel</button>}
+          primary={<button className="btn primary" disabled={!(n > 0)}>{primary}</button>}
+        />
+      </form>
+    </Sheet>
   )
 }

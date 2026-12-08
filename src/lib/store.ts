@@ -95,6 +95,9 @@ interface State extends Data {
   planSetup: null | 'choose' | 'kash' | 'build'
   /** The plan chooser has been offered once on first run. */
   planPrompted: boolean
+  /** List or cards, remembered per section. */
+  views: Record<string, 'list' | 'cards'>
+  setView: (key: string, v: 'list' | 'cards') => void
   setPlanSetup: (v: State['planSetup']) => void
   addContact: (c: Omit<Contact, 'id'>) => Contact
   updateContact: (id: string, patch: Partial<Contact>) => void
@@ -335,6 +338,8 @@ export const useStore = create<State>()(
       },
       planSetup: null,
       planPrompted: false,
+      views: {},
+      setView: (key, v) => set((s) => ({ views: { ...s.views, [key]: v } })),
       setPlanSetup: (planSetup) => set((s) => ({ planSetup, planPrompted: s.planPrompted || !!planSetup })),
       setFx: (fx) => set({ fx }),
       addContact: (c) => {
@@ -444,10 +449,11 @@ export const useStore = create<State>()(
       name: 'kashalo:data:v1',
       // Saves from before Contacts existed start with none, not the sample ones.
       merge: (persisted, current) => {
-        const p = (persisted ?? {}) as Partial<State>
+        if (!persisted) return current
+        const p = persisted as Partial<State>
         return { ...current, ...p, contacts: p.contacts ?? [], banks: p.banks ?? [] }
       },
-      partialize: (s) => ({ ...snapshot(s), currency: s.currency, theme: s.theme, profile: s.profile, navCollapsed: s.navCollapsed, planPrompted: s.planPrompted }),
+      partialize: (s) => ({ ...snapshot(s), currency: s.currency, theme: s.theme, profile: s.profile, navCollapsed: s.navCollapsed, planPrompted: s.planPrompted, views: s.views }),
       onRehydrateStorage: () => (s) => {
         if (s) setFormatCurrency(s.currency)
         // Older saves could leave accounts outside every bucket: sort them in.

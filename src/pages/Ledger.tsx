@@ -6,7 +6,9 @@ import { outstanding } from '../lib/finance'
 import { money, monthKey, monthLabel, todayISO } from '../lib/format'
 import { CATEGORIES } from '../lib/categories'
 import { PageHeader } from '../components/PageHeader'
-import { AccountChip, AskKash, Seg, SourceBadge, useAccountName } from '../components/ui'
+import { AccountChip, AskKash, Modal, Seg, SourceBadge, useAccountName } from '../components/ui'
+import { AccountSelect, AmountInput, ContactSelect, Field, FieldRow, FormFooter } from '../components/forms'
+import { AccountLogo } from '../components/BankLogo'
 import type { Loan, Transaction } from '../lib/types'
 import { KTable } from '../components/KTable'
 import { Chip } from '@/components/base/badges/chip'
@@ -53,6 +55,102 @@ function SelectCell({ value, options, onCommit }: { value: string; options: { va
   )
 }
 
+function EntryForm({ accountId, onDone }: { accountId?: string; onDone: () => void }) {
+  const s = useStore()
+  const live = s.accounts.filter((a) => !a.archived)
+  const [dir, setDir] = useState<'out' | 'in'>('out')
+  const [amount, setAmount] = useState('')
+  const [date, setDate] = useState(todayISO())
+  const [acc, setAcc] = useState(accountId ?? live[0]?.id ?? '')
+  const [contactId, setContactId] = useState<string | undefined>()
+  const [category, setCategory] = useState('Other')
+  const [description, setDescription] = useState('')
+  const n = Number(amount.replace(/,/g, ''))
+  const save = () => {
+    if (!(n > 0) || !acc) return
+    s.addTransaction({ date, accountId: acc, amount: dir === 'out' ? -n : n, description: description.trim() || s.contacts.find((c) => c.id === contactId)?.name || category, category, kind: category === 'Transfer' ? 'transfer' : dir === 'out' ? 'expense' : 'income', source: 'manual', contactId })
+    s.notify(`${dir === 'out' ? 'Spending' : 'Income'} of ${money(n)} added`, true)
+    onDone()
+  }
+  return (
+    <form className="stack" style={{ gap: 16 }} onSubmit={(e) => { e.preventDefault(); save() }}>
+      <div className="kind-pick" role="radiogroup" aria-label="Money in or out">
+        <button type="button" role="radio" aria-checked={dir === 'out'} className={dir === 'out' ? 'on' : ''} onClick={() => setDir('out')}>Money out</button>
+        <button type="button" role="radio" aria-checked={dir === 'in'} className={dir === 'in' ? 'on' : ''} onClick={() => setDir('in')}>Money in</button>
+      </div>
+      <FieldRow>
+        <Field label="Amount"><AmountInput value={amount} onChange={setAmount} currency={s.currency} autoFocus /></Field>
+        <Field label="Date"><input className="input" type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+      </FieldRow>
+      <FieldRow>
+        <Field label="Account"><AccountSelect value={acc} onChange={setAcc} /></Field>
+        <Field label="Contact"><ContactSelect value={contactId} onChange={setContactId} placeholder={dir === 'out' ? 'Who was paid?' : 'Who paid you?'} /></Field>
+      </FieldRow>
+      <Field label="Category">
+        <select className="select" value={category} onChange={(e) => setCategory(e.target.value)}>
+          {CATEGORIES.map((c) => <option key={c}>{c}</option>)}
+        </select>
+      </Field>
+      <Field label="Description"><input className="input" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="e.g. Groceries at the market" /></Field>
+      <FormFooter
+        secondary={<button type="button" className="btn" onClick={onDone}>Cancel</button>}
+        primary={<button className="btn primary" disabled={!(n > 0) || !acc}>Add entry</button>}
+      />
+    </form>
+  )
+}
+
+function LoanForm({ onDone }: { onDone: () => void }) {
+  const s = useStore()
+  const live = s.accounts.filter((a) => !a.archived)
+  const [amount, setAmount] = useState('')
+  const [date, setDate] = useState(todayISO())
+  const [lender, setLender] = useState(live[0]?.id ?? '')
+  const [borrower, setBorrower] = useState(live[1]?.id ?? '')
+  const [mode, setMode] = useState<Loan['mode']>('transfer')
+  const [reason, setReason] = useState('')
+  const n = Number(amount.replace(/,/g, ''))
+  const ok = n > 0 && lender && borrower && lender !== borrower
+  const save = () => {
+    if (!ok) return
+    s.addLoan({ date, lenderId: lender, borrowerId: borrower, amount: n, reason: reason.trim() || (mode === 'covered' ? 'Covered a cost' : 'Money moved'), mode, source: 'manual' })
+    s.notify(`Loan of ${money(n)} added to balance`, true)
+    onDone()
+  }
+  return (
+    <form className="stack" style={{ gap: 16 }} onSubmit={(e) => { e.preventDefault(); save() }}>
+      <div className="kind-pick" role="radiogroup" aria-label="What happened">
+        <button type="button" role="radio" aria-checked={mode === 'transfer'} className={mode === 'transfer' ? 'on' : ''} onClick={() => setMode('transfer')}>Money moved</button>
+        <button type="button" role="radio" aria-checked={mode === 'covered'} className={mode === 'covered' ? 'on' : ''} onClick={() => setMode('covered')}>Covered a cost</button>
+      </div>
+      <FieldRow>
+        <Field label="Amount"><AmountInput value={amount} onChange={setAmount} currency={s.currency} autoFocus /></Field>
+        <Field label="Date"><input className="input" type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+      </FieldRow>
+      <FieldRow>
+        <Field label={mode === 'covered' ? 'Paid by' : 'Taken from'}><AccountSelect value={lender} onChange={setLender} /></Field>
+        <Field label="Owed by" error={lender === borrower ? 'Pick two different accounts' : undefined}><AccountSelect value={borrower} onChange={setBorrower} /></Field>
+      </FieldRow>
+      <Field label="Reason"><input className="input" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Groceries before payday" /></Field>
+      <FormFooter
+        secondary={<button type="button" className="btn" onClick={onDone}>Cancel</button>}
+        primary={<button className="btn primary" disabled={!ok}>Add loan</button>}
+      />
+    </form>
+  )
+}
+
+/** Account cell: the bank logo beside an editable picker. */
+function AccountCell({ value, options, onCommit }: { value: string; options: { value: string; label: string }[]; onCommit: (v: string) => void }) {
+  const acc = useStore((s) => s.accounts.find((a) => a.id === value))
+  return (
+    <span className="cell-acc">
+      {acc && <AccountLogo account={acc} size={18} />}
+      <SelectCell value={value} options={options} onCommit={onCommit} />
+    </span>
+  )
+}
+
 export function Ledger() {
   const s = useStore()
   const nameOf = useAccountName()
@@ -66,6 +164,7 @@ export function Ledger() {
     return hint
   })
   const [status, setStatus] = useState<'open' | 'all' | 'balanced'>('open')
+  const [adding, setAdding] = useState<'entry' | 'loan' | null>(null)
   const accOptions = s.accounts.filter((a) => !a.archived).map((a) => ({ value: a.id, label: a.name }))
   const contactOptions = [{ value: '', label: '—' }, ...[...s.contacts].sort((a, b) => a.name.localeCompare(b.name)).map((c) => ({ value: c.id, label: c.name }))]
   const months = useMemo(() => [...new Set(s.transactions.map((t) => monthKey(t.date)))].sort().reverse(), [s.transactions])
@@ -92,7 +191,27 @@ export function Ledger() {
 
   return (
     <>
-      <PageHeader title="Ledger" sub="Every entry, editable like a spreadsheet. Changes save as you go." />
+      <PageHeader
+        title="Ledger"
+        sub="Every entry, editable like a spreadsheet. Changes save as you go."
+        actions={
+          <>
+        <button
+          className="btn"
+          onClick={() =>
+            tab === 'spending'
+              ? download('kashalo-spending.csv', txns.map((t) => ({ date: t.date, account: nameOf(t.accountId), contact: s.contacts.find((c) => c.id === t.contactId)?.name ?? '', description: t.description, category: t.category, amount: t.amount })))
+              : tab === 'loans'
+                ? download('kashalo-loans.csv', loans.map((l) => ({ date: l.date, from: nameOf(l.lenderId), to: nameOf(l.borrowerId), reason: l.reason, mode: l.mode, amount: l.amount, repaid: l.repaid, outstanding: outstanding(l), status: l.status })))
+                : download('kashalo-repayments.csv', reps.map((r) => ({ date: r.date, from: nameOf(r.fromId), to: nameOf(r.toId), amount: r.amount, note: r.note ?? '' })))
+          }
+        >
+          <Download size={15} /> Export CSV
+        </button>
+            {tab !== 'repayments' && <button className="btn primary" onClick={() => setAdding(tab === 'loans' ? 'loan' : 'entry')}><Plus size={15} /> {tab === 'loans' ? 'Add loan' : 'Add entry'}</button>}
+          </>
+        }
+      />
 
       <div className="toolbar">
         <Seg value={tab} onChange={setTab} options={[{ value: 'spending', label: 'Spending & income' }, { value: 'loans', label: 'Loans between accounts' }, { value: 'repayments', label: 'Repayments' }]} />
@@ -126,29 +245,7 @@ export function Ledger() {
         )}
       </div>
 
-      <div className="row" style={{ marginBottom: 12 }}>
-        {tab === 'spending' && (
-          <button className="btn primary sm" onClick={() => { s.addTransaction({ date: todayISO(), accountId: acct !== 'all' ? acct : accOptions[0]?.value, amount: -0, description: 'New entry', category: 'Other', kind: 'expense', source: 'manual' }); setMonth(monthKey(todayISO())) }}>
-            <Plus size={14} /> Add row
-          </button>
-        )}
-        {tab === 'loans' && accOptions.length > 1 && (
-          <button className="btn primary sm" onClick={() => { s.addLoan({ date: todayISO(), lenderId: accOptions[0].value, borrowerId: accOptions[1].value, amount: 0, reason: 'New loan', mode: 'transfer', source: 'manual' }); setStatus('open') }}>
-            <Plus size={14} /> Add loan
-          </button>
-        )}
-        <button
-          className="btn sm"
-          onClick={() =>
-            tab === 'spending'
-              ? download('kashalo-spending.csv', txns.map((t) => ({ date: t.date, account: nameOf(t.accountId), contact: s.contacts.find((c) => c.id === t.contactId)?.name ?? '', description: t.description, category: t.category, amount: t.amount })))
-              : tab === 'loans'
-                ? download('kashalo-loans.csv', loans.map((l) => ({ date: l.date, from: nameOf(l.lenderId), to: nameOf(l.borrowerId), reason: l.reason, mode: l.mode, amount: l.amount, repaid: l.repaid, outstanding: outstanding(l), status: l.status })))
-                : download('kashalo-repayments.csv', reps.map((r) => ({ date: r.date, from: nameOf(r.fromId), to: nameOf(r.toId), amount: r.amount, note: r.note ?? '' })))
-          }
-        >
-          <Download size={14} /> Export CSV
-        </button>
+      <div className="row" style={{ marginBottom: 12, minHeight: 0 }}>
         <span className="spacer" />
         {tab === 'loans' && <AskKash prompt="Look at my open loans between accounts and tell me which ones to clear first." label="Ask Kash what to clear first" />}
         {tab === 'spending' && <AskKash prompt="Where is most of my money going this month, and anything unusual?" label="Ask Kash about this month" />}
@@ -168,7 +265,7 @@ export function Ledger() {
           empty="No entries match these filters."
           columns={[
             { id: 'date', header: 'Date', width: 132, edit: true, sort: (t) => t.date, cell: (t) => <Cell type="date" value={t.date} onCommit={(v) => v && editTxn(t.id, { date: v })} />, footer: `${txns.length} rows · in ${money(totalIn)} · out ${money(totalOut)}`, footerSpan: 4 },
-            { id: 'account', header: 'Account', width: 160, edit: true, sort: (t) => nameOf(t.accountId), cell: (t) => <SelectCell value={t.accountId} options={accOptions} onCommit={(v) => editTxn(t.id, { accountId: v })} /> },
+            { id: 'account', header: 'Account', width: 160, edit: true, sort: (t) => nameOf(t.accountId), cell: (t) => <AccountCell value={t.accountId} options={accOptions} onCommit={(v) => editTxn(t.id, { accountId: v })} /> },
             { id: 'description', header: 'Description', edit: true, sort: (t) => t.description.toLowerCase(), cell: (t) => <Cell value={t.description} onCommit={(v) => editTxn(t.id, { description: v })} /> },
             { id: 'contact', header: 'Contact', width: 150, edit: true, sort: (t) => s.contacts.find((c) => c.id === t.contactId)?.name ?? '', cell: (t) => <SelectCell value={t.contactId ?? ''} options={contactOptions} onCommit={(v) => editTxn(t.id, { contactId: v || undefined })} /> },
             { id: 'category', header: 'Category', width: 150, edit: true, sort: (t) => t.category, cell: (t) => <SelectCell value={t.category} options={CATEGORIES.map((c) => ({ value: c, label: c }))} onCommit={(v) => editTxn(t.id, { category: v, kind: v === 'Transfer' ? 'transfer' : t.amount < 0 ? 'expense' : 'income' })} /> },
@@ -193,8 +290,8 @@ export function Ledger() {
           empty="No loans match these filters."
           columns={[
             { id: 'date', header: 'Date', width: 132, edit: true, sort: (l) => l.date, cell: (l) => <Cell type="date" value={l.date} onCommit={(v) => v && editLoan(l.id, { date: v })} />, footer: `${loans.length} loans`, footerSpan: 6 },
-            { id: 'from', header: 'Taken from', width: 150, edit: true, sort: (l) => nameOf(l.lenderId), cell: (l) => <SelectCell value={l.lenderId} options={accOptions} onCommit={(v) => editLoan(l.id, { lenderId: v })} /> },
-            { id: 'by', header: 'Owed by', width: 150, edit: true, sort: (l) => nameOf(l.borrowerId), cell: (l) => <SelectCell value={l.borrowerId} options={accOptions} onCommit={(v) => editLoan(l.id, { borrowerId: v })} /> },
+            { id: 'from', header: 'Taken from', width: 150, edit: true, sort: (l) => nameOf(l.lenderId), cell: (l) => <AccountCell value={l.lenderId} options={accOptions} onCommit={(v) => editLoan(l.id, { lenderId: v })} /> },
+            { id: 'by', header: 'Owed by', width: 150, edit: true, sort: (l) => nameOf(l.borrowerId), cell: (l) => <AccountCell value={l.borrowerId} options={accOptions} onCommit={(v) => editLoan(l.id, { borrowerId: v })} /> },
             { id: 'reason', header: 'Reason', edit: true, sort: (l) => l.reason.toLowerCase(), cell: (l) => <Cell value={l.reason} onCommit={(v) => editLoan(l.id, { reason: v })} /> },
             { id: 'mode', header: 'Type', width: 130, edit: true, sort: (l) => l.mode, cell: (l) => <SelectCell value={l.mode} options={[{ value: 'transfer', label: 'Money moved' }, { value: 'covered', label: 'Covered a cost' }]} onCommit={(v) => editLoan(l.id, { mode: v as Loan['mode'] })} /> },
             { id: 'amount', header: 'Amount', width: 110, align: 'right', edit: true, sort: (l) => l.amount, cell: (l) => <Cell type="number" align="r" value={l.amount} onCommit={(v) => { const n = Math.abs(Number(v)); if (Number.isFinite(n)) editLoan(l.id, { amount: n }) }} /> },
@@ -241,6 +338,11 @@ export function Ledger() {
             { id: 'loans', header: 'Loans cleared', width: 130, align: 'right', sort: (r) => r.loanIds.length, cell: (r) => r.loanIds.length },
           ]}
         />
+      )}
+      {adding && (
+        <Modal title={adding === 'loan' ? 'New loan between accounts' : 'New entry'} sub={adding === 'loan' ? 'It goes on the Balance page as something to pay back.' : undefined} onClose={() => setAdding(null)}>
+          {adding === 'loan' ? <LoanForm onDone={() => setAdding(null)} /> : <EntryForm accountId={acct !== 'all' ? acct : undefined} onDone={() => setAdding(null)} />}
+        </Modal>
       )}
     </>
   )

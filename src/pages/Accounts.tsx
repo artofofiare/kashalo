@@ -7,7 +7,7 @@ import { balances, loanPositions } from '../lib/finance'
 import { money } from '../lib/format'
 import { bankOfAccount, colourSlotFor, kindForBank, type Bank } from '../lib/banks'
 import { PageHeader } from '../components/PageHeader'
-import { Modal } from '../components/ui'
+import { Modal, ViewToggle, useView } from '../components/ui'
 import { AmountInput, Field, FieldRow, FormFooter, NotesInput } from '../components/forms'
 import { AccountLogo, BankSelect } from '../components/BankLogo'
 import { usePopover } from '../components/usePopover'
@@ -139,6 +139,36 @@ function RowBody({ a, balance, owed }: { a: Account; balance: number; owed: numb
   )
 }
 
+function TileBody({ a, balance, owed }: { a: Account; balance: number; owed: number }) {
+  const banks = useStore((s) => s.banks)
+  const bank = bankOfAccount(a, banks)
+  const pct = a.target ? Math.min(100, (balance / a.target) * 100) : null
+  return (
+    <>
+      <span className="acc-tile-top">
+        <AccountLogo account={a} size={36} />
+        <span className="acc-row-main">
+          <span className="acc-row-name">{a.name}{a.last4 && <span className="acc-last4">··{a.last4}</span>}</span>
+          <span className="acc-row-sub">{[bank?.name ?? a.institution.split('·')[0].trim(), KIND_LABEL[a.kind]].filter(Boolean).join(' · ')}</span>
+        </span>
+      </span>
+      <span className="acc-tile-bal num">{money(balance)}</span>
+      {a.purpose && <span className="acc-tile-note">{a.purpose}</span>}
+      {pct !== null && (
+        <span className="acc-target wide">
+          <span className="progress"><span style={{ width: `${Math.max(3, pct)}%` }} /></span>
+          <span className="tiny faint num">{Math.round(pct)}% of {money(a.target!, { cents: false })}</span>
+        </span>
+      )}
+      <span className="acc-tile-tags">
+        {owed > 0.005 && <span className="badge good">Owed {money(owed, { cents: false })}</span>}
+        {owed < -0.005 && <span className="badge warn">Owes {money(-owed, { cents: false })}</span>}
+        {Math.abs(owed) <= 0.005 && <span className="badge">Square</span>}
+      </span>
+    </>
+  )
+}
+
 function RowMenu({ a, here, onEdit, onMove }: { a: Account; here?: string; onEdit: () => void; onMove: (bucketId: string) => void }) {
   const s = useStore()
   const pop = usePopover<HTMLSpanElement>()
@@ -258,7 +288,7 @@ function useAccountDrag(onDrop: (id: string, to: string, rect: DOMRect) => void)
 
   const springBack = useCallback(() => {
     const d = dragRef.current
-    const clone = document.querySelector<HTMLElement>('.acc-row.lifted')
+    const clone = document.querySelector<HTMLElement>('.lifted')
     const home = d && document.querySelector<HTMLElement>(`[data-acc="${d.id}"]`)
     if (!d || !clone || !home || reduceMotion()) return set(null)
     const r = home.getBoundingClientRect()
@@ -315,6 +345,8 @@ export function Accounts() {
   const [editing, setEditing] = useState<Account | 'new' | null>(null)
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
   const [pending, setPending] = useState<Pending | null>(null)
+  const [view, setView] = useView('accounts', 'list')
+  const Body = view === 'cards' ? TileBody : RowBody
   const bal = balances(s)
   const pos = loanPositions(s)
   const live = s.accounts.filter((a) => !a.archived)
@@ -377,12 +409,12 @@ export function Accounts() {
       <div
         key={a.id}
         data-acc={a.id}
-        className={`acc-row ${dragging ? 'placeholder' : ''} ${bucketId ? 'can-drag' : ''}`}
+        className={`${view === 'cards' ? 'acc-tile' : 'acc-row'} ${dragging ? 'placeholder' : ''} ${bucketId ? 'can-drag' : ''}`}
         role="listitem"
         onPointerDown={bucketId ? (e) => dnd.onPointerDown(e, a.id, bucketId) : undefined}
         onClick={(e) => { if (dnd.suppressClick.current || (e.target as HTMLElement).closest('button, .menu-pop')) return; setEditing(a) }}
       >
-        <RowBody a={a} balance={bal[a.id] ?? 0} owed={pos[a.id] ?? 0} />
+        <Body a={a} balance={bal[a.id] ?? 0} owed={pos[a.id] ?? 0} />
         <RowMenu a={a} here={bucketId} onEdit={() => setEditing(a)} onMove={(to) => askMove(a, to)} />
       </div>
     )
@@ -395,7 +427,7 @@ export function Accounts() {
       <PageHeader
         title="Accounts"
         sub={grouped ? `${live.length} accounts in ${groups.length} buckets. Drag one to move it.` : `${live.length} accounts`}
-        actions={<button className="btn primary" onClick={() => setEditing('new')}><Plus size={15} /> Add account</button>}
+        actions={<><ViewToggle value={view} onChange={setView} /><button className="btn primary" onClick={() => setEditing('new')}><Plus size={15} /> Add account</button></>}
       />
       <div className="acc-layout">
         <div className="acc-sections" role="list">
@@ -417,7 +449,7 @@ export function Accounts() {
                   </button>
                   <div className="bk-share" aria-hidden><span style={{ width: `${share * 100}%` }} /></div>
                   {open && (
-                    <div className="bk-rows">
+                    <div className={view === 'cards' ? 'bk-tiles' : 'bk-rows'}>
                       {g.accounts.map((a) => row(a, g.bucket.id))}
                       {isTarget && dnd.drag && <div className="acc-drop-slot" style={{ height: dnd.drag.h }}>Drop to move here</div>}
                       {!g.accounts.length && !isTarget && <div className="bk-empty">Drag an account here, or pick this bucket when you add one.</div>}
@@ -428,7 +460,7 @@ export function Accounts() {
             })
           ) : (
             <section className="card bk-sec">
-              <div className="bk-rows">{live.map((a) => row(a))}</div>
+              <div className={view === 'cards' ? 'bk-tiles' : 'bk-rows'}>{live.map((a) => row(a))}</div>
             </section>
           )}
         </div>
@@ -461,8 +493,8 @@ export function Accounts() {
 
       {dnd.drag && dragged &&
         createPortal(
-          <div className={`acc-row lifted ${dnd.drag.frozen ? 'frozen' : ''}`} style={{ left: dnd.drag.x - dnd.drag.dx, top: dnd.drag.y - dnd.drag.dy, width: dnd.drag.w, height: dnd.drag.h }}>
-            <RowBody a={dragged} balance={bal[dragged.id] ?? 0} owed={pos[dragged.id] ?? 0} />
+          <div className={`${view === 'cards' ? 'acc-tile' : 'acc-row'} lifted ${dnd.drag.frozen ? 'frozen' : ''}`} style={{ left: dnd.drag.x - dnd.drag.dx, top: dnd.drag.y - dnd.drag.dy, width: dnd.drag.w, height: dnd.drag.h }}>
+            <Body a={dragged} balance={bal[dragged.id] ?? 0} owed={pos[dragged.id] ?? 0} />
           </div>,
           document.body,
         )}

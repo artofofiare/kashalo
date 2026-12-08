@@ -105,7 +105,7 @@ export function BankSelect({ value, onChange, autoFocus }: { value?: string; onC
                 if (e.key === 'ArrowDown') { e.preventDefault(); setActive((a) => Math.min(flat.length - 1, a + 1)) }
                 if (e.key === 'ArrowUp') { e.preventDefault(); setActive((a) => Math.max(0, a - 1)) }
                 if (e.key === 'Enter' && flat[active]) { e.preventDefault(); pick(flat[active].id) }
-                if (e.key === 'Escape') { e.stopPropagation(); setOpen(false) }
+                if (e.key === 'Escape') { e.preventDefault(); setOpen(false) }
               }}
             />
           </div>

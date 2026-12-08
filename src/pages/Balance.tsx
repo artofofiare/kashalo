@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { ArrowRight, Check, CheckCheck } from 'lucide-react'
+import { ArrowRight, Check, CheckCheck, ChevronDown } from 'lucide-react'
+import { AmountSheet } from '../components/forms'
 import { useStore } from '../lib/store'
 import { openLoans, outstanding, pairwiseTransfers, simplifiedTransfers, type TransferSuggestion } from '../lib/finance'
 import { daysBetween, money, prettyDate, todayISO } from '../lib/format'
@@ -9,53 +10,49 @@ import { KTable } from '../components/KTable'
 import { Checkbox } from '@/components/base/checkbox/checkbox'
 import { AccountChip, AskKash, Empty, Seg, SourceBadge, useAccountName } from '../components/ui'
 
-function TransferRow({ t, onSent, showLoans }: { t: TransferSuggestion; onSent?: (amount: number) => void; showLoans?: boolean }) {
+function TransferRow({ t, onSent, showLoans }: { t: TransferSuggestion; onSent?: (amount: number, note?: string) => void; showLoans?: boolean }) {
   const loans = useStore((s) => s.loans)
   const nameOf = useAccountName()
-  const [amount, setAmount] = useState(String(t.amount))
-  const [editing, setEditing] = useState(false)
+  const [less, setLess] = useState(false)
+  const [open, setOpen] = useState(false)
   const covered = loans.filter((l) => t.loanIds.includes(l.id))
   return (
-    <div className="transfer" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 10 }}>
-      <div className="row" style={{ gap: 14 }}>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div className="eyebrow" style={{ marginBottom: 6 }}>Send</div>
-          <div className="row" style={{ gap: 8 }}>
-            <AccountChip id={t.fromId} /> <ArrowRight size={15} className="arrow" /> <AccountChip id={t.toId} />
-          </div>
-        </div>
-        {editing ? (
-          <input className="input num" style={{ width: 120, textAlign: 'right' }} value={amount} onChange={(e) => setAmount(e.target.value)} autoFocus />
-        ) : (
-          <div className="amt num" onDoubleClick={() => onSent && setEditing(true)}>{money(t.amount)}</div>
-        )}
-        {onSent && (
-          <div className="row" style={{ gap: 6 }}>
-            {!editing && <button className="btn sm ghost" onClick={() => setEditing(true)}>Sent less</button>}
-            <button
-              className="btn sm primary"
-              onClick={() => {
-                const n = Number(amount)
-                if (n > 0) onSent(n)
-                setEditing(false)
-              }}
-            >
-              <Check size={13} /> Mark sent
-            </button>
-          </div>
+    <div className="xfer">
+      <div className="xfer-main">
+        <span className="xfer-route"><AccountChip id={t.fromId} /> <ArrowRight size={14} className="arrow" /> <AccountChip id={t.toId} /></span>
+        {showLoans && covered.length > 0 && (
+          <button className="xfer-why" onClick={() => setOpen(!open)} aria-expanded={open}>
+            Pays back {covered.length} loan{covered.length === 1 ? '' : 's'} <ChevronDown size={12} style={{ transform: open ? 'rotate(180deg)' : undefined, transition: 'transform .2s' }} />
+          </button>
         )}
       </div>
-      {showLoans && covered.length > 0 && (
-        <div className="small muted" style={{ borderTop: '1px solid var(--line-strong)', paddingTop: 10 }}>
+      <span className="xfer-amt num">{money(t.amount)}</span>
+      {onSent && (
+        <span className="row" style={{ gap: 6 }}>
+          <button className="btn sm ghost" onClick={() => setLess(true)}>Sent less</button>
+          <button className="btn sm primary" onClick={() => onSent(t.amount)}><Check size={13} /> Mark sent</button>
+        </span>
+      )}
+      {open && (
+        <div className="xfer-loans">
           {covered.map((l) => (
-            <div key={l.id} className="row" style={{ gap: 8, padding: '2px 0' }}>
+            <div key={l.id} className="row small" style={{ gap: 8 }}>
               <span className="faint num" style={{ width: 54 }}>{prettyDate(l.date)}</span>
-              <span style={{ flex: 1 }}>{l.reason}</span>
-              <span className="faint">{nameOf(l.borrowerId)} owes {nameOf(l.lenderId)}</span>
-              <span className="num" style={{ width: 80, textAlign: 'right' }}>{money(outstanding(l))}</span>
+              <span style={{ flex: 1, minWidth: 0 }} className="muted">{l.reason}</span>
+              <span className="num">{money(outstanding(l))}</span>
             </div>
           ))}
         </div>
+      )}
+      {less && onSent && (
+        <AmountSheet
+          title="Record what you sent"
+          sub={<>{nameOf(t.fromId)} → {nameOf(t.toId)} · suggested {money(t.amount)}</>}
+          initial={t.amount}
+          primary="Mark sent"
+          onSave={(n, note) => onSent(n, note)}
+          onClose={() => setLess(false)}
+        />
       )}
     </div>
   )
@@ -127,12 +124,12 @@ export function Balance() {
           {open.length === 0 ? (
             <Empty title="All square">There’s nothing to send.</Empty>
           ) : mode === 'pairwise' ? (
-            <div className="stack">
+            <div className="xfer-list">
               {pair.map((t) =>
                 t.amount === 0 ? (
-                  <div key={t.fromId + t.toId} className="transfer">
-                    <AccountChip id={t.fromId} /> and <AccountChip id={t.toId} /> cancel each other out.
-                    <span className="spacer" />
+                  <div key={t.fromId + t.toId} className="xfer">
+                    <span className="xfer-route"><AccountChip id={t.fromId} /> and <AccountChip id={t.toId} /> cancel each other out.</span>
+                    <span />
                     <button className="btn sm" onClick={() => { s.markLoansBalanced(t.loanIds); s.notify('Netted and balanced', true) }}>Mark balanced</button>
                   </div>
                 ) : (
@@ -140,8 +137,8 @@ export function Balance() {
                     key={t.fromId + t.toId}
                     t={t}
                     showLoans
-                    onSent={(amount) => {
-                      s.settle(t.fromId, t.toId, amount)
+                    onSent={(amount, note) => {
+                      s.settle(t.fromId, t.toId, amount, note)
                       s.notify(`Recorded ${money(amount)} sent`, true)
                     }}
                   />
@@ -149,7 +146,7 @@ export function Balance() {
               )}
             </div>
           ) : (
-            <div className="stack">
+            <div className="xfer-list">
               {simple.map((t) => (
                 <TransferRow key={t.fromId + t.toId} t={t} />
               ))}

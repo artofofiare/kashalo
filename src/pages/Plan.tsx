@@ -1,18 +1,20 @@
 import { useState } from 'react'
-import { ArrowRight, Check, CircleDollarSign, Pencil, Sparkles, TriangleAlert, Undo2 } from 'lucide-react'
+import { ArrowRight, Check, CircleDollarSign, Pencil, Sparkles, TriangleAlert, X } from 'lucide-react'
+import { AccountLogo } from '../components/BankLogo'
 import { labelOf, useStore } from '../lib/store'
 import { bucketSummary, floorStatus, openShares, adviseAll, pendingPaybacks, shareKey, splitIncome } from '../lib/plan'
 import { balances, outstanding, pairwiseTransfers } from '../lib/finance'
 import { CURRENCIES, money, prettyDate, todayISO } from '../lib/format'
 import { PageHeader } from '../components/PageHeader'
-import { AccountChip, Empty, Modal } from '../components/ui'
-import { AccountSelect, AmountInput, ContactAvatar, ContactSelect, Field, FieldRow, FormFooter, NotesInput } from '../components/forms'
+import { AccountChip, Empty, Modal, ViewToggle, useView } from '../components/ui'
+import { AccountSelect, AmountInput, AmountSheet, ContactAvatar, ContactSelect, Field, FieldRow, FormFooter, NotesInput } from '../components/forms'
 import type { Income, Share } from '../lib/types'
 
 /** The Plan page: buckets for this month, the shares still to send, and what buckets owe each other. */
 export function PlanPage() {
   const s = useStore()
   const [logging, setLogging] = useState(false)
+  const [view, setView] = useView('plan', 'cards')
   const plan = s.plan
   if (!plan) {
     return (
@@ -40,12 +42,29 @@ export function PlanPage() {
         sub={`This month ${money(thisMonth, { cents: false })} · Total ${money(total, { cents: false })}`}
         actions={
           <>
-            <button className="icon-btn" aria-label="Edit plan" title="Edit plan" onClick={() => s.setPlanSetup('build')}><Pencil size={15} /></button>
-            <button className="btn sm primary" onClick={() => setLogging(true)}><CircleDollarSign size={14} /> Log income</button>
+            <ViewToggle value={view} onChange={setView} />
+            <button className="btn" onClick={() => s.setPlanSetup('build')}><Pencil size={14} /> Edit plan</button>
+            <button className="btn primary" onClick={() => setLogging(true)}><CircleDollarSign size={15} /> Log income</button>
           </>
         }
       />
 
+      {view === 'list' ? (
+        <section className="card list-card">
+          {rows.map(({ bucket: b, color, accounts, thisMonth, toSend, total }) => (
+            <div key={b.id} className="lrow plan-lrow" onClick={() => s.setPage('accounts')}>
+              <i className="dot" style={{ background: color, justifySelf: 'center' }} />
+              <span className="lrow-main">
+                <span className="lrow-name">{b.name} <span className="faint" style={{ fontWeight: 400 }}>{b.percent}%</span></span>
+                <span className="lrow-sub">{toSend > 0 ? <span style={{ color: 'var(--warn)' }}>{money(toSend, { cents: false })} to send</span> : `${money(thisMonth, { cents: false })} this month`}</span>
+              </span>
+              <span className="logo-stack lrow-hide">{accounts.slice(0, 4).map((a) => <AccountLogo key={a.id} account={a} size={22} />)}</span>
+              <span className="lrow-end num" style={{ fontSize: 15, color: 'var(--ink)' }}>{money(total, { cents: false })}</span>
+              <span />
+            </div>
+          ))}
+        </section>
+      ) : (
       <div className="plan-buckets">
         {rows.map(({ bucket: b, color, accounts, thisMonth, placed, toSend, total }) => {
           const floor = floorStatus(b, s)
@@ -72,7 +91,9 @@ export function PlanPage() {
                   </div>
                 </>
               )}
-              <div className="tiny faint">{accounts.length ? accounts.map((a) => a.name).join(', ') : 'No account yet'}</div>
+              <div className="plan-banks">
+                {accounts.length ? accounts.map((a) => <span key={a.id} className="plan-bank"><AccountLogo account={a} size={16} />{a.name}</span>) : <span className="tiny faint">No account yet</span>}
+              </div>
               {floor && !floor.ok && (
                 <div className="plan-warn tiny"><TriangleAlert size={12} /> Under {b.floorMonths} months of essentials ({money(floor.need, { cents: false })})</div>
               )}
@@ -80,6 +101,7 @@ export function PlanPage() {
           )
         })}
       </div>
+      )}
 
       <section className="card" style={{ marginTop: 16 }}>
         <SendList />
@@ -146,7 +168,7 @@ function SendList({ compact }: { compact?: boolean }) {
 
 function SendRow({ income, share, compact }: { income: Income; share: Share; compact?: boolean }) {
   const s = useStore()
-  const [part, setPart] = useState<string | null>(null)
+  const [part, setPart] = useState(false)
   const bucket = s.plan?.buckets.find((b) => b.id === share.bucketId)
   const adv = adviseAll(s.incomes, s.loans).get(shareKey(income.id, share.bucketId))
   if (!bucket || !adv) return null
@@ -179,18 +201,20 @@ function SendRow({ income, share, compact }: { income: Income; share: Share; com
           {adv.netted < 0 && ` · includes ${money(-adv.netted)} ${nameOf(from)} owes ${nameOf(to)}`}
         </div>
       </div>
-      {part === null ? (
-        <div className="row" style={{ gap: 4 }}>
-          <button className="btn sm primary" onClick={sent}><Check size={13} /> Sent</button>
-          <button className="btn sm ghost" onClick={() => setPart(String(adv.send))}>Part</button>
-          <button className="btn sm ghost" title={`Leave it in ${nameOf(from)}`} onClick={() => { s.markShare(income.id, share.bucketId, 'kept', { note: `Kept in ${nameOf(from)}` }); s.notify(`${bucket.name} share kept in ${nameOf(from)}`, true) }}>Keep</button>
-        </div>
-      ) : (
-        <form className="row" style={{ gap: 4 }} onSubmit={(e) => { e.preventDefault(); const n = Number(part); if (n > 0) { s.markShare(income.id, share.bucketId, 'part', { amount: n }); s.notify(`${money(n)} of the ${bucket.name} share sent`, true) } setPart(null) }}>
-          <input className="input sm num" style={{ width: 88 }} inputMode="decimal" value={part} onChange={(e) => setPart(e.target.value)} autoFocus aria-label="Amount sent" />
-          <button className="btn sm primary">Save</button>
-          <button type="button" className="icon-btn" aria-label="Cancel" onClick={() => setPart(null)}><Undo2 size={13} /></button>
-        </form>
+      <div className="row" style={{ gap: 4 }}>
+        <button className="btn sm primary" onClick={sent}><Check size={13} /> Sent</button>
+        <button className="btn sm ghost" onClick={() => setPart(true)}>Part</button>
+        <button className="btn sm ghost" title={`Leave it in ${nameOf(from)}`} onClick={() => { s.markShare(income.id, share.bucketId, 'kept', { note: `Kept in ${nameOf(from)}` }); s.notify(`${bucket.name} share kept in ${nameOf(from)}`, true) }}>Keep</button>
+      </div>
+      {part && (
+        <AmountSheet
+          title="Record part of the share"
+          sub={<>{nameOf(from)} → {nameOf(to)} · {money(adv.send)} to send</>}
+          initial={adv.send}
+          primary="Save"
+          onSave={(n, note) => { s.markShare(income.id, share.bucketId, 'part', { amount: n, note }); s.notify(`${money(n)} of the ${bucket.name} share sent`, true) }}
+          onClose={() => setPart(false)}
+        />
       )}
     </div>
   )
@@ -204,7 +228,7 @@ function RecentIncome() {
     <div style={{ marginTop: 14 }}>
       <div className="tiny faint" style={{ marginBottom: 4 }}>Recent income</div>
       {recent.map((i) => (
-        <div key={i.id} className="row small" style={{ gap: 8, padding: '5px 0', borderTop: '1px solid var(--line)' }}>
+        <div key={i.id} className="row small recent-inc">
           <span className="faint" style={{ width: 64 }}>{prettyDate(i.date)}</span>
           <AccountChip id={i.accountId} />
           <span className="muted row" style={{ gap: 6, overflow: 'hidden', whiteSpace: 'nowrap', flex: 1, minWidth: 0 }} title={i.note}>
@@ -213,7 +237,7 @@ function RecentIncome() {
           </span>
           <span className="num">{money(i.amount)}</span>
           {i.original && <span className="tiny faint num">{CURRENCIES[i.original.currency]?.symbol ?? i.original.currency}{i.original.amount.toLocaleString()}</span>}
-          <button className="icon-btn" aria-label="Remove this income" title="Remove (undo-able)" onClick={() => { s.deleteIncome(i.id); s.notify('Income removed', true) }}>×</button>
+          <button className="icon-btn" aria-label="Remove this income" title="Remove (you can undo)" onClick={() => { s.deleteIncome(i.id); s.notify('Income removed', true) }}><X size={14} /></button>
         </div>
       ))}
     </div>

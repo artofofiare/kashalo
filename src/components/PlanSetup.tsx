@@ -1,3 +1,4 @@
+import { AccountLogo } from './BankLogo'
 import { useState } from 'react'
 import { ArrowLeft, Plus, Sparkles, Wand2, X } from 'lucide-react'
 import { useStore } from '../lib/store'
@@ -195,7 +196,7 @@ function PlanEditor({ name, setName, drafts, setDrafts, onBack, onSave }: { name
                 const on = (d.accountIds ?? []).includes(a.id)
                 return (
                   <button key={a.id} type="button" className={`plan-acct ${on ? 'on' : ''}`} aria-pressed={on} title={on ? 'In this bucket' : `Move ${a.name} here`} onClick={() => !on && setDrafts((all) => all.map((x, j) => ({ ...x, accountIds: j === i ? [...(x.accountIds ?? []), a.id] : (x.accountIds ?? []).filter((id) => id !== a.id) })))}>
-                    <i className="dot" style={{ background: `var(--series-${a.colorSlot})` }} />{a.name}{on && (d.accountIds ?? [])[0] === a.id && (d.accountIds ?? []).length > 1 ? ' · main' : ''}
+                    <AccountLogo account={a} size={16} />{a.name}{on && (d.accountIds ?? [])[0] === a.id && (d.accountIds ?? []).length > 1 ? ' · main' : ''}
                   </button>
                 )
               })}

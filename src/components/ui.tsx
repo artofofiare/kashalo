@@ -1,6 +1,7 @@
 import { AccountLogo } from './BankLogo'
+import { Sheet } from './Sheet'
 import { useEffect, useState, type ReactNode } from 'react'
-import { X, Sparkles } from 'lucide-react'
+import { Sparkles, LayoutGrid, List } from 'lucide-react'
 import { byPlan, labelOf, useStore } from '../lib/store'
 import { bucketColor, bucketOfAccount } from '../lib/plan'
 import { useChat } from '../ai/chat'
@@ -29,26 +30,9 @@ export function AccountChip({ id, muted }: { id: string; muted?: boolean }) {
 }
 
 
-export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
-    window.addEventListener('keydown', k)
-    return () => window.removeEventListener('keydown', k)
-  }, [onClose])
-  return (
-    <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal" role="dialog" aria-label={title}>
-        <div className="row" style={{ marginBottom: 4 }}>
-          <h2 style={{ margin: 0 }}>{title}</h2>
-          <span className="spacer" />
-          <button className="icon-btn" onClick={onClose} aria-label="Close">
-            <X size={18} />
-          </button>
-        </div>
-        <div style={{ marginTop: 16 }}>{children}</div>
-      </div>
-    </div>
-  )
+/** Forms open in a side sheet; `Modal` is kept as the name the pages already use. */
+export function Modal({ title, sub, onClose, children }: { title: string; sub?: ReactNode; onClose: () => void; children: ReactNode }) {
+  return <Sheet title={title} sub={sub} onClose={onClose}>{children}</Sheet>
 }
 
 export { Field } from './forms'
@@ -128,4 +112,21 @@ export function useThemeColors() {
     }
   }, [theme])
   return colors
+}
+
+/** Which way a section shows its items, remembered per section. */
+export function useView(key: string, fallback: 'list' | 'cards' = 'list') {
+  const v = useStore((s) => s.views?.[key]) ?? fallback
+  const setView = useStore((s) => s.setView)
+  return [v, (next: 'list' | 'cards') => setView(key, next)] as const
+}
+
+/** One icon that flips a section between a list and cards. */
+export function ViewToggle({ value, onChange }: { value: 'list' | 'cards'; onChange: (v: 'list' | 'cards') => void }) {
+  const next = value === 'list' ? 'cards' : 'list'
+  return (
+    <button type="button" className="icon-btn view-toggle" onClick={() => onChange(next)} aria-label={`Show as ${next}`} title={`Show as ${next}`}>
+      {value === 'list' ? <LayoutGrid size={16} /> : <List size={16} />}
+    </button>
+  )
 }

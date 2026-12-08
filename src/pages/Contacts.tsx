@@ -4,7 +4,7 @@ import { useStore } from '../lib/store'
 import { money } from '../lib/format'
 import { contactTotals } from '../lib/contacts'
 import { PageHeader } from '../components/PageHeader'
-import { Empty, Modal } from '../components/ui'
+import { Empty, Modal, ViewToggle, useView } from '../components/ui'
 import { CONTACT_KINDS, ContactAvatar, Field, FieldRow, FormFooter } from '../components/forms'
 import type { Contact, ContactKind } from '../lib/types'
 
@@ -28,9 +28,9 @@ function toAvatar(file: File): Promise<string> {
   })
 }
 
-export function ContactForm({ initial, onDone }: { initial?: Contact; onDone: (c?: Contact) => void }) {
+export function ContactForm({ initial, draftName, onDone }: { initial?: Contact; draftName?: string; onDone: (c?: Contact) => void }) {
   const s = useStore()
-  const [c, setC] = useState<Omit<Contact, 'id'>>(initial ?? { name: '', kind: 'person' })
+  const [c, setC] = useState<Omit<Contact, 'id'>>(initial ?? { name: draftName ?? '', kind: 'person' })
   const up = (p: Partial<Contact>) => setC((x) => ({ ...x, ...p }))
   const valid = c.name.trim().length > 0 && (!c.email || /.+@.+\..+/.test(c.email))
   const save = () => {
@@ -86,6 +86,7 @@ export function Contacts() {
   const [q, setQ] = useState('')
   const [kind, setKind] = useState<ContactKind | 'all'>('all')
   const [editing, setEditing] = useState<Contact | 'new' | null>(null)
+  const [view, setView] = useView('contacts', 'cards')
   const totals = useMemo(() => contactTotals(s.transactions), [s.transactions])
   const term = q.trim().toLowerCase()
   const list = s.contacts
@@ -98,9 +99,10 @@ export function Contacts() {
       <PageHeader
         title="Contacts"
         sub={s.contacts.length === 1 ? "1 contact" : `${s.contacts.length} contacts · people, organisations, customers and bots`}
-        actions={<button className="btn primary sm" onClick={() => setEditing('new')}><Plus size={14} /> New contact</button>}
+        actions={<button className="btn primary" onClick={() => setEditing('new')}><Plus size={15} /> New contact</button>}
       />
-      <div className="row wrap" style={{ gap: 10, marginBottom: 16 }}>
+      <div className="row" style={{ gap: 10, marginBottom: 16, alignItems: 'flex-start' }}>
+       <div className="row wrap" style={{ gap: 10, flex: 1, minWidth: 0 }}>
         <label className="search" style={{ flex: '0 1 280px' }}>
           <Search size={14} />
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search contacts" aria-label="Search contacts" />
@@ -109,6 +111,8 @@ export function Contacts() {
           <button type="button" className={kind === 'all' ? 'on' : ''} onClick={() => setKind('all')}>All</button>
           {CONTACT_KINDS.map((k) => <button key={k.value} type="button" className={kind === k.value ? 'on' : ''} onClick={() => setKind(k.value)}><k.icon size={13} /> {k.label}</button>)}
         </div>
+       </div>
+        <ViewToggle value={view} onChange={setView} />
       </div>
 
       {list.length === 0 ? (
@@ -116,6 +120,28 @@ export function Contacts() {
           <Empty title={s.contacts.length ? 'No one matches' : 'No contacts yet'}>
             {s.contacts.length ? null : 'Add who pays you and who you pay. Then pick them when you log income or spending.'}
           </Empty>
+        </section>
+      ) : view === 'list' ? (
+        <section className="card list-card" role="list">
+          {list.map((c) => {
+            const t = totals[c.id]
+            return (
+              <div key={c.id} className="lrow" role="listitem" onClick={() => setEditing(c)}>
+                <ContactAvatar contact={c} size={34} />
+                <span className="lrow-main">
+                  <span className="lrow-name">{c.name}</span>
+                  <span className="lrow-sub">{CONTACT_KINDS.find((k) => k.value === c.kind)?.label}</span>
+                </span>
+                <span className="lrow-sub lrow-hide">{c.phone || c.email || 'No phone or email'}</span>
+                <span className="lrow-end num">
+                  {t?.in ? <span className="amount-pos">{money(t.in, { cents: false })} in</span> : null}
+                  {t?.out ? <span className="faint">{money(t.out, { cents: false })} out</span> : null}
+                  {!t && <span className="faint">No entries</span>}
+                </span>
+                <button className="icon-btn" aria-label={`Edit ${c.name}`} onClick={(e) => { e.stopPropagation(); setEditing(c) }}><Pencil size={14} /></button>
+              </div>
+            )
+          })}
         </section>
       ) : (
         <div className="grid g-3">
