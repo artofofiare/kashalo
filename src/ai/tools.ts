@@ -130,7 +130,7 @@ export const TOOLS: ToolDef[] = [
   },
   {
     name: 'import_note',
-    description: 'Turn every new, understood line of the shared note into loan to-dos (or repayments).',
+    description: 'Queue every new, understood line of the shared note on Balance: loans to pay back, repayments, and money in. Nothing changes balances until the person marks each one sent or received.',
     parameters: obj({}),
     mutates: true,
   },
@@ -430,7 +430,7 @@ export function runTool(tool: string, input: Record<string, unknown>): ToolOutco
         result: entries.map((e) =>
           e.kind === 'unclear'
             ? { line: e.line, status: 'not understood', why: e.why }
-            : { line: e.line, status: s.note.imported.includes(e.fingerprint) ? 'already a to-do' : 'new', kind: e.kind, amount: e.amount },
+            : { line: e.line, status: s.note.imported.includes(e.fingerprint) ? 'already queued' : 'new', kind: e.kind, amount: e.amount },
         ),
         summary: 'Read the shared note',
         mutated: false,
@@ -440,7 +440,7 @@ export function runTool(tool: string, input: Record<string, unknown>): ToolOutco
       const r = s.importNote(undefined, 'note')
       return {
         result: r,
-        summary: r.loans + r.repayments ? `Added ${r.loans} to-do${r.loans === 1 ? '' : 's'}${r.repayments ? ` and ${r.repayments} repayment${r.repayments === 1 ? '' : 's'}` : ''} from the note` : 'Nothing new in the note',
+        summary: r.loans + r.repayments + r.inflows ? `Queued ${r.loans + r.repayments + r.inflows} from the note` : 'Nothing new in the note',
         mutated: r.loans + r.repayments > 0,
       }
     }

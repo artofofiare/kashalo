@@ -486,7 +486,7 @@ function Reports() {
 
 const ASKS: { label: string; icon: typeof Scale; prompt: string }[] = [
   { label: 'Plan transfers', icon: Scale, prompt: 'What do I need to send today to balance everything?' },
-  { label: 'Read my note', icon: NotebookPen, prompt: 'Read my shared note and turn the new lines into to-dos.' },
+  { label: 'Read my note', icon: NotebookPen, prompt: 'Read my shared note and queue the new lines.' },
   { label: 'Check statement', icon: FileSearch, prompt: 'Check the loaded statement for transfers and costs I never recorded.' },
   { label: 'Where did it go?', icon: PieChart, prompt: 'Where did my spending go this month?' },
 ]

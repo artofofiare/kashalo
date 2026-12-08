@@ -33,6 +33,19 @@ export type NoteEntry =
       dated?: boolean
       edited?: boolean
     }
+  | {
+      /** Money that came in from outside: salary, a client, a refund. Waits on Balance for a yes. */
+      kind: 'inflow'
+      line: string
+      fingerprint: string
+      date: string
+      accountId: string
+      amount: number
+      reason: string
+      original?: ForeignAmount
+      dated?: boolean
+      edited?: boolean
+    }
   | { kind: 'unclear'; line: string; fingerprint: string; why: string }
 
 /** Stable id for a note line so the same line is never imported twice. */
@@ -74,6 +87,18 @@ function parseDate(token: string): string {
   const [m, d, y] = token.split('/').map(Number)
   const year = y ? (y < 100 ? 2000 + y : y) : new Date().getFullYear()
   return `${year}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`
+}
+
+const INFLOW = /\b(received|receive|came in|came into|landed|got paid|paid me|salary|income|inflow|deposit(?:ed)?|refund(?:ed)?|bonus|wages?|dividend|interest|client paid|customer paid|credited|money in)\b/i
+
+function inflowLabel(body: string) {
+  const w = body.match(INFLOW)?.[1]?.toLowerCase() ?? ''
+  if (/salary|wage/.test(w)) return 'Salary'
+  if (/refund/.test(w)) return 'Refund'
+  if (/bonus/.test(w)) return 'Bonus'
+  if (/dividend|interest/.test(w)) return w[0].toUpperCase() + w.slice(1)
+  const from = body.match(/\bfrom\s+([A-Za-z][\w&' ]{1,30}?)(?=\s+(?:into|to|in|on|for)\b|[.,;]|$)/i)?.[1]
+  return from ? `From ${from.trim()}` : 'Money in'
 }
 
 function reasonFrom(line: string, accounts: Mention[]): string {
@@ -129,7 +154,7 @@ export function parseNoteLine(raw: string, accountsIn: Account[], opts: NoteOpti
   const fp = fingerprint(line)
   const accounts = withBuckets(accountsIn, opts.buckets)
   const paid = /✅|☑️|✔️/.test(line)
-  let body = line.replace(/^[-*•✓✔]\s*/, '').replace(/\s*(✅|☑️|✔️|🚧|⏳)\s*/g, ' ').trim()
+  let body = line.replace(/^[-–—*•✓✔]\s*/, '').replace(/\s*(✅|☑️|✔️|🚧|⏳)\s*/g, ' ').trim()
   // "Rewards (Harbor) owes …": the account in brackets wins over the bucket name before it.
   body = body.replace(/\b([A-Za-z][\w&]*)\s*\(([^)]+)\)/g, (m, _bucket: string, inner: string) => (mentions(inner, accountsIn).length ? inner : m))
   let date = todayISO()
@@ -161,6 +186,11 @@ export function parseNoteLine(raw: string, accountsIn: Account[], opts: NoteOpti
     }
   }
   const uniq = ms.filter((m, i) => ms.findIndex((x) => x.account.id === m.account.id) === i)
+  // One account and words for money coming in: "Salary 2,000 into Everyday", "Client paid 300 to Bills".
+  if (uniq.length === 1 && INFLOW.test(body)) {
+    const why = reasonFrom(body, uniq)
+    return { kind: 'inflow', line, fingerprint: fp, date, dated, accountId: uniq[0].account.id, amount, reason: why === 'Note entry' ? inflowLabel(body) : why, ...(original ? { original } : {}) }
+  }
   if (uniq.length < 2) return { kind: 'unclear', line, fingerprint: fp, why: 'Needs two accounts' }
   const [first, second] = uniq
   const lower = body.toLowerCase()
@@ -213,6 +243,19 @@ export function parseNote(text: string, accounts: Account[], opts: NoteOptions &
 
 /** Lays a person's correction over what Kash read. An unclear line becomes readable once it has two accounts and an amount. */
 export function applyNoteEdit(e: NoteEntry, ed: NoteEdit): NoteEntry {
+  if ((ed.kind ?? e.kind) === 'inflow') {
+    const accountId = ed.accountId ?? (e.kind === 'inflow' ? e.accountId : '')
+    const amount = ed.amount ?? (e.kind === 'unclear' ? 0 : e.amount)
+    if (!accountId || !(amount > 0)) return e.kind === 'unclear' ? e : { ...e, edited: true }
+    const original = ed.original ?? (ed.amount !== undefined ? undefined : e.kind === 'unclear' ? undefined : e.original)
+    return {
+      kind: 'inflow', line: e.line, fingerprint: e.fingerprint, accountId, amount, edited: true,
+      date: ed.date ?? (e.kind === 'unclear' ? todayISO() : e.date),
+      dated: !!ed.date || (e.kind !== 'unclear' && !!e.dated),
+      reason: ed.reason ?? (e.kind === 'unclear' ? 'Money in' : e.reason),
+      ...(original ? { original } : {}),
+    }
+  }
   const base = e.kind === 'loan'
     ? { from: e.lenderId, to: e.borrowerId }
     : e.kind === 'repayment' ? { from: e.toId, to: e.fromId } : { from: '', to: '' }

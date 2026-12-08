@@ -65,6 +65,7 @@ const SOURCE_LABEL: Record<EntrySource, string> = {
   assistant: 'Kash',
   sample: 'Sample',
   alert: 'Bank alert',
+  import: 'Import',
   bank: 'Bank',
 }
 export function SourceBadge({ source }: { source: EntrySource }) {

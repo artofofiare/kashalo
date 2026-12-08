@@ -110,13 +110,13 @@ export async function runLocalAgent(text: string, hooks: AgentHooks, exec: Exec)
     }
 
     if (/\bnote\b/.test(q)) {
-      if (/\b(import|add|process|sync|turn)\b/.test(q)) {
+      if (/\b(import|add|process|sync|turn|queue)\b/.test(q)) {
         const r = call('import_note')
-        return { text: r.loans + r.repayments ? `Added ${r.loans} to-do${r.loans === 1 ? '' : 's'}${r.repayments ? ` and ${r.repayments} repayment${r.repayments === 1 ? '' : 's'}` : ''} from your note.` : 'Your note has nothing new for me.', actions }
+        return { text: r.loans + r.repayments + (r.inflows ?? 0) ? `Queued ${r.loans + r.repayments + (r.inflows ?? 0)} line${r.loans + r.repayments + (r.inflows ?? 0) === 1 ? '' : 's'} on Balance${r.inflows ? ` (${r.inflows} money in)` : ''}. Nothing moves until you mark them sent or received.` : 'Your note has nothing new for me.', actions, navigateTo: 'balance' }
       }
       const r = call('read_shared_note') as { status: string; line: string }[]
       const fresh = r.filter((x) => x.status === 'new')
-      return { text: fresh.length ? `${fresh.length} new line${fresh.length === 1 ? '' : 's'} in your note:\n${fresh.map((x) => `• ${x.line}`).join('\n')}\n\nSay “import the note” to turn them into to-dos.` : 'Nothing new in the note.', actions, navigateTo: 'note' }
+      return { text: fresh.length ? `${fresh.length} new line${fresh.length === 1 ? '' : 's'} in your note:\n${fresh.map((x) => `• ${x.line}`).join('\n')}\n\nSay “queue the note” to put them on Balance.` : 'Nothing new in the note.', actions, navigateTo: 'note' }
     }
 
     if (/\bstatement\b/.test(q)) {

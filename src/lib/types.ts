@@ -19,6 +19,8 @@ export interface Account {
   bankId?: string
   /** The account's own currency, when it isn't the main one. Amounts are still stored in the main currency. */
   currency?: string
+  /** When it was added to Kashalo; the opening balance shows in the Ledger on this day. */
+  openedAt?: string
   /** Last 4 digits of the account number, as statements show it. */
   last4?: string
   colorSlot: number
@@ -56,7 +58,7 @@ export interface Contact {
   avatar?: string
 }
 
-export type EntrySource = 'manual' | 'note' | 'statement' | 'assistant' | 'sample' | 'alert' | 'bank'
+export type EntrySource = 'manual' | 'note' | 'statement' | 'assistant' | 'sample' | 'alert' | 'bank' | 'import'
 
 /**
  * Money one account took from (or was covered by) another, which needs paying back.
@@ -181,7 +183,9 @@ export interface NoteState {
 
 /** A person's fix to one note line: anything set here wins over what Kash read. */
 export interface NoteEdit {
-  kind?: 'loan' | 'repayment'
+  kind?: 'loan' | 'repayment' | 'inflow'
+  /** For money in: the account it landed in. */
+  accountId?: string
   amount?: number
   original?: ForeignAmount
   lenderId?: string
@@ -284,6 +288,8 @@ export interface BankItem {
   category: string
   /** An entry already in the ledger that looks like the same one. */
   duplicateOf?: string
-  source: 'alert' | 'mono' | 'plaid'
+  source: 'alert' | 'mono' | 'plaid' | 'note'
+  /** The shared-note line it came from. */
+  noteFp?: string
   raw?: string
 }

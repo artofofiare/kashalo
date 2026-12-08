@@ -12,6 +12,7 @@ import { DEFAULT_RATES, rateBetween, setFormatCurrency, todayISO, uid } from './
 import { fetchLiveRates, ratesStale } from './rates'
 import { dueAfter, nextDue } from './bills'
 import { parseAlerts, toReviewItems } from './bankAlerts'
+import { guessCategory } from './categories'
 
 export interface Data {
   accounts: Account[]
@@ -97,6 +98,8 @@ interface State extends Data {
   archiveAccount: (id: string) => void
 
   addTransaction: (t: Omit<Transaction, 'id'>) => Transaction
+  /** Many at once, as one undo step. */
+  addTransactions: (t: Omit<Transaction, 'id'>[]) => number
   updateTransaction: (id: string, patch: Partial<Transaction>) => void
   deleteTransaction: (id: string) => void
 
@@ -112,7 +115,7 @@ interface State extends Data {
   /** Saves a fix to how a note line was read. If the line is already a to-do, that loan follows. */
   setNoteEdit: (fp: string, edit: NoteEdit | null) => void
   /** Turns note lines into to-dos. Pass fingerprints to import only some lines. */
-  importNote: (only?: string[], source?: EntrySource) => { loans: number; repayments: number }
+  importNote: (only?: string[], source?: EntrySource) => { loans: number; repayments: number; inflows: number }
 
   loadStatement: (accountId: string, fileName: string, text: string) => LoadedStatement
   resolveFlag: (rowId: string, action: 'record' | 'import' | 'ignore') => void
@@ -314,7 +317,7 @@ export const useStore = create<State>()(
       },
 
       addAccount: (a, bucketId) => {
-        const acc = { ...a, id: uid('acc') }
+        const acc = { openedAt: todayISO(), ...a, id: uid('acc') }
         get().checkpoint()
         set((s) => {
           const accounts = [...s.accounts, acc]
@@ -336,6 +339,12 @@ export const useStore = create<State>()(
         get().checkpoint()
         set((s) => ({ transactions: [...s.transactions, tx] }))
         return tx
+      },
+      addTransactions: (list) => {
+        if (!list.length) return 0
+        get().checkpoint()
+        set((s) => ({ transactions: [...s.transactions, ...list.map((t) => ({ ...t, id: uid('t') }))] }))
+        return list.length
       },
       updateTransaction: (id, patch) => set((s) => ({ transactions: s.transactions.map((t) => (t.id === id ? { ...t, ...patch } : t)) })),
       deleteTransaction: (id) => {
@@ -367,6 +376,7 @@ export const useStore = create<State>()(
           toId: l.lenderId,
           amount: +(l.amount - l.repaid).toFixed(2),
           loanIds: [l.id],
+          note: l.reason,
         }))
         set((s) => ({
           loans: s.loans.map((l) => (set_.has(l.id) ? { ...l, repaid: l.amount, status: 'balanced', balancedAt: date } : l)),
@@ -454,7 +464,7 @@ export const useStore = create<State>()(
           description: x.description,
           category: x.category,
           kind: x.amount > 0 ? 'income' : 'expense',
-          source: x.source === 'alert' ? 'alert' : 'bank',
+          source: x.source === 'alert' ? 'alert' : x.source === 'note' ? 'note' : 'bank',
           ...(x.original ? { original: x.original } : {}),
         }))
         const done = new Set(pick.map((x) => x.id))
@@ -504,14 +514,18 @@ export const useStore = create<State>()(
           (e): e is Exclude<NoteEntry, { kind: 'unclear' }> =>
             e.kind !== 'unclear' && !s.note.imported.includes(e.fingerprint) && (!only || only.includes(e.fingerprint)),
         )
-        if (!entries.length) return { loans: 0, repayments: 0 }
+        if (!entries.length) return { loans: 0, repayments: 0, inflows: 0 }
         s.checkpoint()
         let loans = [...s.loans]
         const settlements = [...s.settlements]
+        const inflows: BankItem[] = []
         let nLoans = 0
         let nRepay = 0
         for (const e of entries) {
-          if (e.kind === 'loan') {
+          if (e.kind === 'inflow') {
+            // Money in waits on Balance until it's marked received.
+            inflows.push({ id: uid('in'), fp: `note:${e.fingerprint}`, noteFp: e.fingerprint, date: e.date, accountId: e.accountId, amount: e.amount, ...(e.original ? { original: e.original } : {}), description: e.reason, category: guessCategory(e.reason, e.amount), source: 'note', raw: e.line })
+          } else if (e.kind === 'loan') {
             loans.push({ id: uid('l'), date: e.date, lenderId: e.lenderId, borrowerId: e.borrowerId, amount: e.amount, repaid: e.paid ? e.amount : 0, reason: e.reason, mode: e.mode, status: e.paid ? 'balanced' : 'open', ...(e.paid ? { balancedAt: e.date } : {}), ...(e.original ? { original: e.original } : {}), ...(e.contactId ? { contactId: e.contactId } : {}), noteFp: e.fingerprint, source })
             nLoans++
           } else {
@@ -521,8 +535,8 @@ export const useStore = create<State>()(
             nRepay++
           }
         }
-        set({ loans, settlements, note: { ...s.note, imported: [...s.note.imported, ...entries.map((e) => e.fingerprint)] } })
-        return { loans: nLoans, repayments: nRepay }
+        set({ loans, settlements, bankReview: [...s.bankReview, ...inflows], note: { ...s.note, imported: [...s.note.imported, ...entries.map((e) => e.fingerprint)] } })
+        return { loans: nLoans, repayments: nRepay, inflows: inflows.length }
       },
 
       loadStatement: (accountId, fileName, text) => {

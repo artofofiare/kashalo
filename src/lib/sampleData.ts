@@ -178,7 +178,7 @@ export function buildSampleData(): {
   const note: NoteState = {
     text: [
       '# Money moves — shared note',
-      '# One line per move. Kash turns them into to-dos.',
+      '# One line per move. Queue them, then mark them sent on Balance.',
       '',
       `${addDays(today, -9)} Bills -> Everyday 120 for groceries before payday`,
       `${addDays(today, -4)} Took 240 from Emergency Fund to Everyday for the vet (Milo)`,

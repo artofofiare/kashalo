@@ -110,7 +110,7 @@ export function useNotifications() {
   const flags = s.statement?.flags.filter((f) => f.proposal && !f.handled).length ?? 0
   const items: { key: string; icon: typeof Bell; title: string; sub: string; to: Page; count: number }[] = []
   if (open.length) items.push({ key: 'loans', icon: Scale, title: `${open.length} open loan${open.length === 1 ? '' : 's'} to balance`, sub: `${money(owed)} to send back between accounts`, to: 'balance', count: open.length })
-  if (lines) items.push({ key: 'note', icon: NotebookPen, title: `${lines} new line${lines === 1 ? '' : 's'} in your shared note`, sub: 'Turn them into to-dos', to: 'note', count: lines })
+  if (lines) items.push({ key: 'note', icon: NotebookPen, title: `${lines} new line${lines === 1 ? '' : 's'} in your shared note`, sub: 'Queue them on Balance', to: 'note', count: lines })
   const tight = s.limits.map((l) => ({ l, st: limitStatus(l, s.transactions, s.plan) })).filter((x) => x.st.level !== 'ok')
   if (tight.length) {
     const over = tight.filter((x) => x.st.level === 'over')
