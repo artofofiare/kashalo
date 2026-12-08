@@ -73,6 +73,10 @@ export interface Loan {
   source: EntrySource
   /** When the entry was written in a second currency: the amount as written and the rate used. */
   original?: ForeignAmount
+  /** The shared-note line this loan came from, so the note can link to it. */
+  noteFp?: string
+  /** Who it was for, from Contacts. */
+  contactId?: string
 }
 
 /** An amount written in a second currency, e.g. ₦20,000 at 1,400 per dollar. */
@@ -159,6 +163,7 @@ export interface Settlement {
   amount: number
   loanIds: string[]
   note?: string
+  noteFp?: string
 }
 
 export interface NoteState {
@@ -166,6 +171,20 @@ export interface NoteState {
   /** Fingerprints of note lines already turned into to-dos. */
   imported: string[]
   updatedAt: string
+  /** Corrections to how Kash read a line, keyed by the line's fingerprint. */
+  edits?: Record<string, NoteEdit>
+}
+
+/** A person's fix to one note line: anything set here wins over what Kash read. */
+export interface NoteEdit {
+  kind?: 'loan' | 'repayment'
+  amount?: number
+  original?: ForeignAmount
+  lenderId?: string
+  borrowerId?: string
+  contactId?: string
+  date?: string
+  reason?: string
 }
 
 export interface StatementRow {

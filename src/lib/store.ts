@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import type { Bank } from './banks'
 import { customBank } from './banks'
-import type { Account, Contact, EntrySource, ForeignAmount, FxSetting, Income, LoadedStatement, Loan, NoteState, Page, Plan, Settlement, ShareStatus, StatementFlag, Transaction } from './types'
+import type { Account, Contact, EntrySource, ForeignAmount, FxSetting, Income, LoadedStatement, Loan, NoteEdit, NoteState, Page, Plan, Settlement, ShareStatus, StatementFlag, Transaction } from './types'
 import { accountLabel, adviseAll, autoAssign, moveAccount, shareKey, splitIncome } from './plan'
 import { SAMPLE_CONTACTS, buildSampleData } from './sampleData'
 import { applySettlement } from './finance'
@@ -58,6 +58,10 @@ interface State extends Data {
   toast: Toast | null
 
   setPage: (p: Page) => void
+  /** Something to scroll to and flash once its page opens, e.g. "loan:l_12". Not saved. */
+  focus: string | null
+  goTo: (p: Page, focus: string) => void
+  clearFocus: () => void
   setCurrency: (c: string) => void
   /** The currency amounts are shown in. Stored amounts stay in `currency`. */
   displayCurrency: string
@@ -90,6 +94,8 @@ interface State extends Data {
   settle: (fromId: string, toId: string, amount: number, note?: string, date?: string) => Settlement
 
   setNoteText: (text: string) => void
+  /** Saves a fix to how a note line was read. If the line is already a to-do, that loan follows. */
+  setNoteEdit: (fp: string, edit: NoteEdit | null) => void
   /** Turns note lines into to-dos. Pass fingerprints to import only some lines. */
   importNote: (only?: string[], source?: EntrySource) => { loans: number; repayments: number }
 
@@ -144,9 +150,10 @@ function sampleData(): Data {
 }
 
 /** What the note parser needs from the store: bucket names (for "Rewards owes Growth") and the second currency. */
-export function noteOptions(s: Pick<Data, 'plan' | 'fx'>): NoteOptions {
+export function noteOptions(s: Pick<Data, 'plan' | 'fx'> & { note?: NoteState }): NoteOptions & { edits?: Record<string, NoteEdit> } {
   return {
     fx: s.fx,
+    edits: s.note?.edits,
     buckets: s.plan?.buckets.filter((b) => b.accountIds[0]).map((b) => ({ name: b.name, accountId: b.accountIds[0] })) ?? [],
   }
 }
@@ -197,6 +204,9 @@ export const useStore = create<State>()(
       toast: null,
 
       setPage: (page) => set((s) => ({ page, lastPage: page === 'new' ? s.lastPage : page })),
+      focus: null,
+      goTo: (page, focus) => set((s) => ({ page, focus, lastPage: page === 'new' ? s.lastPage : page })),
+      clearFocus: () => set({ focus: null }),
       displayCurrency: 'USD',
       rates: { ...DEFAULT_RATES },
       setDisplayCurrency: (displayCurrency) => {
@@ -301,6 +311,20 @@ export const useStore = create<State>()(
       },
 
       setNoteText: (text) => set((s) => ({ note: { ...s.note, text, updatedAt: todayISO() } })),
+      setNoteEdit: (fp, edit) => {
+        const s = get()
+        s.checkpoint()
+        const edits = { ...(s.note.edits ?? {}) }
+        if (edit) edits[fp] = edit
+        else delete edits[fp]
+        const note = { ...s.note, edits }
+        // Keep an already-added loan in step with the corrected line.
+        const e = parseNote(note.text, s.accounts, noteOptions({ ...s, note })).find((x) => x.fingerprint === fp)
+        const loans = e?.kind === 'loan'
+          ? s.loans.map((l) => (l.noteFp === fp ? { ...l, date: e.date, lenderId: e.lenderId, borrowerId: e.borrowerId, amount: e.amount, reason: e.reason, contactId: e.contactId, original: e.original, status: l.repaid >= e.amount ? l.status : 'open' as const } : l))
+          : s.loans
+        set({ note, loans })
+      },
       importNote: (only, source = 'note') => {
         const s = get()
         const entries = parseNote(s.note.text, s.accounts, noteOptions(s)).filter(
@@ -315,12 +339,12 @@ export const useStore = create<State>()(
         let nRepay = 0
         for (const e of entries) {
           if (e.kind === 'loan') {
-            loans.push({ id: uid('l'), date: e.date, lenderId: e.lenderId, borrowerId: e.borrowerId, amount: e.amount, repaid: e.paid ? e.amount : 0, reason: e.reason, mode: e.mode, status: e.paid ? 'balanced' : 'open', ...(e.paid ? { balancedAt: e.date } : {}), ...(e.original ? { original: e.original } : {}), source })
+            loans.push({ id: uid('l'), date: e.date, lenderId: e.lenderId, borrowerId: e.borrowerId, amount: e.amount, repaid: e.paid ? e.amount : 0, reason: e.reason, mode: e.mode, status: e.paid ? 'balanced' : 'open', ...(e.paid ? { balancedAt: e.date } : {}), ...(e.original ? { original: e.original } : {}), ...(e.contactId ? { contactId: e.contactId } : {}), noteFp: e.fingerprint, source })
             nLoans++
           } else {
             const r = applySettlement(loans, e.fromId, e.toId, e.amount, e.date)
             loans = r.loans
-            settlements.push({ id: uid('s'), date: e.date, fromId: e.fromId, toId: e.toId, amount: e.amount, loanIds: r.loanIds, note: e.reason })
+            settlements.push({ id: uid('s'), date: e.date, fromId: e.fromId, toId: e.toId, amount: e.amount, loanIds: r.loanIds, note: e.reason, noteFp: e.fingerprint })
             nRepay++
           }
         }

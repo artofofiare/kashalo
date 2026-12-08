@@ -1,4 +1,4 @@
-import type { Account, ForeignAmount, FxSetting } from './types'
+import type { Account, ForeignAmount, FxSetting, NoteEdit } from './types'
 import { CURRENCIES, parseAmount, todayISO } from './format'
 
 export type NoteEntry =
@@ -15,6 +15,10 @@ export type NoteEntry =
       /** The line was ticked (✅), so the loan is already paid back. */
       paid?: boolean
       original?: ForeignAmount
+      /** The line gave a date; otherwise today is assumed and the page asks for one. */
+      dated?: boolean
+      contactId?: string
+      edited?: boolean
     }
   | {
       kind: 'repayment'
@@ -26,6 +30,8 @@ export type NoteEntry =
       amount: number
       reason: string
       original?: ForeignAmount
+      dated?: boolean
+      edited?: boolean
     }
   | { kind: 'unclear'; line: string; fingerprint: string; why: string }
 
@@ -125,6 +131,7 @@ export function parseNoteLine(raw: string, accountsIn: Account[], opts: NoteOpti
   body = body.replace(/\b([A-Za-z][\w&]*)\s*\(([^)]+)\)/g, (m, _bucket: string, inner: string) => (mentions(inner, accountsIn).length ? inner : m))
   let date = todayISO()
   const dm = body.match(DATE_RE)
+  const dated = !!dm
   if (dm) {
     date = parseDate(dm[1])
     body = body.slice(dm[0].length)
@@ -150,7 +157,7 @@ export function parseNoteLine(raw: string, accountsIn: Account[], opts: NoteOpti
   const lower = body.toLowerCase()
   const reason = reasonFrom(body, uniq)
 
-  const extra = { ...(original ? { original } : {}), ...(paid ? { paid } : {}) }
+  const extra = { dated, ...(original ? { original } : {}), ...(paid ? { paid } : {}) }
 
   // "X owes Y N for Z" — X is the borrower
   if (/\bowe[sd]?\b/.test(lower)) {
@@ -162,7 +169,7 @@ export function parseNoteLine(raw: string, accountsIn: Account[], opts: NoteOpti
 
   const isRepay = /\b(sent back|paid back|repaid|repay|returned|settled|refunded|sent)\b/.test(lower)
   if (isRepay) {
-    return { kind: 'repayment', line, fingerprint: fp, date, fromId: first.account.id, toId: second.account.id, amount, reason, ...(original ? { original } : {}) }
+    return { kind: 'repayment', line, fingerprint: fp, date, dated, fromId: first.account.id, toId: second.account.id, amount, reason, ...(original ? { original } : {}) }
   }
 
   // "X borrowed N from Y" — X is the borrower
@@ -187,11 +194,39 @@ export function parseNoteLine(raw: string, accountsIn: Account[], opts: NoteOpti
   return { kind: 'loan', line, fingerprint: fp, date, lenderId: first.account.id, borrowerId: second.account.id, amount, reason, mode: 'transfer', ...extra }
 }
 
-export function parseNote(text: string, accounts: Account[], opts: NoteOptions = {}) {
+export function parseNote(text: string, accounts: Account[], opts: NoteOptions & { edits?: Record<string, NoteEdit> } = {}) {
   return text
     .split('\n')
     .map((l) => parseNoteLine(l, accounts, opts))
     .filter((x): x is NoteEntry => x !== null)
+    .map((e) => (opts.edits?.[e.fingerprint] ? applyNoteEdit(e, opts.edits[e.fingerprint]) : e))
+}
+
+/** Lays a person's correction over what Kash read. An unclear line becomes readable once it has two accounts and an amount. */
+export function applyNoteEdit(e: NoteEntry, ed: NoteEdit): NoteEntry {
+  const base = e.kind === 'loan'
+    ? { from: e.lenderId, to: e.borrowerId }
+    : e.kind === 'repayment' ? { from: e.toId, to: e.fromId } : { from: '', to: '' }
+  const kind = ed.kind ?? (e.kind === 'unclear' ? 'loan' : e.kind)
+  const amount = ed.amount ?? (e.kind === 'unclear' ? 0 : e.amount)
+  // For a repayment the lender is the one being paid back (toId), the borrower is paying (fromId).
+  const lenderId = ed.lenderId ?? base.from
+  const borrowerId = ed.borrowerId ?? base.to
+  if (!(amount > 0) || !lenderId || !borrowerId || lenderId === borrowerId) {
+    return e.kind === 'unclear' ? e : { ...e, edited: true }
+  }
+  const date = ed.date ?? (e.kind === 'unclear' ? todayISO() : e.date)
+  const dated = !!ed.date || (e.kind !== 'unclear' && !!e.dated)
+  const reason = ed.reason ?? (e.kind === 'unclear' ? 'Note entry' : e.reason)
+  const original = ed.original ?? (ed.amount !== undefined ? undefined : e.kind === 'unclear' ? undefined : e.original)
+  const common = { line: e.line, fingerprint: e.fingerprint, date, dated, amount, reason, edited: true, ...(original ? { original } : {}) }
+  if (kind === 'repayment') return { kind: 'repayment', ...common, fromId: borrowerId, toId: lenderId }
+  return {
+    kind: 'loan', ...common, lenderId, borrowerId,
+    mode: e.kind === 'loan' ? e.mode : 'transfer',
+    ...(e.kind === 'loan' && e.paid ? { paid: true } : {}),
+    ...(ed.contactId ? { contactId: ed.contactId } : {}),
+  }
 }
 
 /** Adds one dated line to the end of the shared note, e.g. a voice note: "2026-12-08 Bills -> Everyday 20 for lunch". */

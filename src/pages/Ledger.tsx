@@ -304,12 +304,12 @@ export function Ledger() {
           hasFooter
           empty="No loans match these filters."
           columns={[
-            { id: 'date', header: 'Date', width: 132, edit: true, sort: (l) => l.date, cell: (l) => <Cell type="date" value={l.date} onCommit={(v) => v && editLoan(l.id, { date: v })} />, footer: `${loans.length} loans`, footerSpan: 3 },
+            { id: 'date', header: 'Borrowed', width: 132, edit: true, sort: (l) => l.date, cell: (l) => <Cell type="date" value={l.date} onCommit={(v) => v && editLoan(l.id, { date: v })} />, footer: `${loans.length} loans`, footerSpan: 3 },
             { id: 'between', header: 'Owed by → to', width: 260, sort: (l) => nameOf(l.borrowerId), cell: (l) => <span className="row" style={{ gap: 6, paddingLeft: 8, minWidth: 0 }}><AccountChip id={l.borrowerId} /> <ArrowRight size={12} className="faint" /> <AccountChip id={l.lenderId} /></span> },
             { id: 'reason', header: 'Reason', edit: true, sort: (l) => l.reason.toLowerCase(), cell: (l) => <Cell value={l.reason} onCommit={(v) => editLoan(l.id, { reason: v })} /> },
             { id: 'out', header: 'Outstanding', width: 120, align: 'right', sort: (l) => outstanding(l), cell: (l) => <span style={{ color: outstanding(l) > 0 ? 'var(--warn)' : 'var(--ink-3)' }}>{money(outstanding(l))}</span>, footer: money(loans.reduce((x, l) => x + outstanding(l), 0)) },
             {
-              id: 'status', header: 'Balanced', width: 130, sort: (l) => l.status,
+              id: 'status', header: 'Paid back', width: 150, sort: (l) => l.balancedAt ?? '',
               cell: (l) => (
                 <Checkbox
                   size="sm"
@@ -322,7 +322,7 @@ export function Ledger() {
                     } else s.reopenLoan(l.id)
                   }}
                 >
-                  <Chip variant="caption" color={l.status === 'balanced' ? 'lime' : 'yellow'}>{l.status === 'balanced' ? 'Balanced' : 'Open'}</Chip>
+                  <Chip variant="caption" color={l.status === 'balanced' ? 'lime' : 'yellow'}>{l.status === 'balanced' ? (l.balancedAt ? prettyDate(l.balancedAt) : 'Paid') : 'Open'}</Chip>
                 </Checkbox>
               ),
             },

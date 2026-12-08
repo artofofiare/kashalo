@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ArrowRight, Check, CheckCheck, ChevronDown } from 'lucide-react'
 import { AmountSheet } from '../components/forms'
 import { useStore } from '../lib/store'
@@ -6,6 +6,7 @@ import { openLoans, outstanding, pairwiseTransfers, simplifiedTransfers, type Tr
 import { daysBetween, money, prettyDate, todayISO } from '../lib/format'
 import { PageHeader } from '../components/PageHeader'
 import { Scale } from '../components/charts'
+import { LoanFlowChart } from '../components/viz/LoanFlow'
 import { KTable } from '../components/KTable'
 import { Checkbox } from '@/components/base/checkbox/checkbox'
 import { AccountChip, AskKash, Empty, Seg, SourceBadge, useAccountName } from '../components/ui'
@@ -68,6 +69,21 @@ export function Balance() {
   const today = todayISO()
   const todays = open.filter((l) => l.date === today)
   const oldest = open.reduce((m, l) => (l.date < m ? l.date : m), today)
+  // Arriving from a note to-do: scroll to that loan and flash it.
+  const focus = s.focus
+  useEffect(() => {
+    if (!focus?.startsWith('loan:')) return
+    const t = setTimeout(() => {
+      const el = document.querySelector(`[data-focus="${focus}"]`)
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+        el.classList.add('flash-focus')
+        setTimeout(() => el.classList.remove('flash-focus'), 1900)
+      }
+      useStore.getState().clearFocus()
+    }, 120)
+    return () => clearTimeout(t)
+  }, [focus])
   const recentRepay = [...s.settlements].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6)
 
   // How lopsided the scale looks: share owed to savings-type accounts vs the rest
@@ -170,7 +186,7 @@ export function Balance() {
           <div className="list" style={{ maxHeight: 520, overflowY: 'auto' }}>
             {open.length === 0 && <Empty title="Nothing to review" />}
             {[...open].sort((a, b) => b.date.localeCompare(a.date)).map((l) => (
-              <div className="list-row" key={l.id}>
+              <div className="list-row" key={l.id} data-focus={`loan:${l.id}`}>
                 <Checkbox
                   size="sm"
                   aria-label={`Mark ${l.reason} balanced`}
@@ -183,7 +199,7 @@ export function Balance() {
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontWeight: 500 }}>{l.reason}</div>
                   <div className="tiny faint row" style={{ gap: 5 }}>
-                    {prettyDate(l.date)} · <AccountChip id={l.borrowerId} muted /> owes <AccountChip id={l.lenderId} muted />
+                    Borrowed {prettyDate(l.date)} · <AccountChip id={l.borrowerId} muted /> owes <AccountChip id={l.lenderId} muted />
                   </div>
                 </div>
                 <SourceBadge source={l.source} />
@@ -193,6 +209,16 @@ export function Balance() {
           </div>
         </section>
       </div>
+
+      <section className="card section-gap">
+        <div className="card-head" style={{ alignItems: 'center' }}>
+          <h2 className="card-title">Borrowed and paid back</h2>
+          <span className="hint">last 8 weeks, by date borrowed and date paid</span>
+          <span className="spacer" />
+          <span className="legend-dots tiny faint"><i style={{ background: 'var(--series-2)' }} /> Borrowed <i style={{ background: 'var(--series-1)' }} /> Paid back</span>
+        </div>
+        <LoanFlowChart loans={s.loans} />
+      </section>
 
       <section className="card section-gap">
         <div className="card-head">

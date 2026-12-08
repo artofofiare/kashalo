@@ -546,3 +546,40 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
 .cur-pick .flag.sym { font-size: 12px; font-weight: 600; border-radius: 99px; background: var(--sunken); color: var(--ink-2); }
 .auth-forgot { display: flex; justify-content: flex-end; margin-top: -8px; }
 .plan-figure-k { font-size: 11px; letter-spacing: 0; color: var(--ink-3); font-weight: 400; margin-left: 6px; }
+
+/* ---------- Shared note: real paper ---------- */
+.paper-sheet {
+  --rule: 28px; --pad-top: 16px;
+  position: relative; border-radius: 14px; background-color: var(--surface);
+  background-image: linear-gradient(to right, transparent 46px, color-mix(in oklab, var(--bad) 22%, transparent) 46px 47px, transparent 47px),
+    repeating-linear-gradient(to bottom, transparent 0 calc(var(--rule) - 1px), var(--line) calc(var(--rule) - 1px) var(--rule));
+  background-position: 0 0, 0 var(--pad-top);
+  box-shadow: var(--soft-shadow); border: 1px solid var(--line);
+}
+.paper-sheet:focus-within { box-shadow: var(--soft-shadow), 0 0 0 3px var(--accent-soft); }
+.paper-mirror, .paper-input {
+  font-family: var(--font-mono); font-size: 13px; line-height: var(--rule); letter-spacing: 0;
+  padding: var(--pad-top) 20px calc(var(--rule) * 2) 58px; margin: 0; border: 0;
+  white-space: pre-wrap; overflow-wrap: anywhere; word-break: normal; tab-size: 2;
+}
+.paper-mirror { min-height: max(560px, 72vh); color: transparent; pointer-events: none; }
+.paper-mirror .struck { text-decoration: line-through; text-decoration-color: var(--ink-3); text-decoration-thickness: 1.5px; }
+.paper-input { position: absolute; inset: 0; width: 100%; height: 100%; resize: none; overflow: hidden; background: transparent; color: var(--ink); outline: none; caret-color: var(--accent); }
+.paper-input::placeholder { color: var(--ink-3); }
+.note-how summary { cursor: pointer; list-style: none; }
+.note-how summary::-webkit-details-marker { display: none; }
+.note-read { position: sticky; top: 12px; display: flex; flex-direction: column; max-height: calc(100vh - 140px); }
+.note-list { overflow-y: auto; min-height: 0; flex: 1; margin: 0 -6px; padding: 0 6px; }
+.note-row { align-items: flex-start !important; }
+.note-row.is-done .note-line { text-decoration: line-through; text-decoration-color: var(--ink-3); }
+.note-line { font-family: var(--font-mono); font-size: 12px; color: var(--ink-3); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.note-acts { display: flex; align-items: center; gap: 2px; flex: none; }
+.link-badge { border: 0; cursor: pointer; display: inline-flex; align-items: center; gap: 3px; font: inherit; }
+.link-badge:hover { filter: brightness(1.08); text-decoration: underline; }
+.date-ask { position: relative; display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 99px; border: 1px dashed var(--warn); color: var(--warn); cursor: pointer; }
+.date-ask input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
+.date-ask input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; cursor: pointer; }
+.sheet-code { font-family: var(--font-mono); font-size: 12px; overflow-wrap: anywhere; }
+.flash-focus { animation: flash-focus 1.8s var(--ease) both; border-radius: 10px; }
+@keyframes flash-focus { 0%, 30% { background: var(--accent-soft); box-shadow: 0 0 0 2px var(--accent); } 100% { background: transparent; box-shadow: 0 0 0 0 transparent; } }
+.legend-dots { display: inline-flex; align-items: center; gap: 6px; } .legend-dots i { width: 8px; height: 8px; border-radius: 3px; display: inline-block; margin-left: 6px; }
