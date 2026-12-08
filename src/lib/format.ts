@@ -9,14 +9,38 @@ export const CURRENCIES: Record<string, { symbol: string; locale: string; label:
   ZAR: { symbol: 'R', locale: 'en-ZA', label: 'South African rand' },
 }
 
+/** The four currencies you can switch the display to, with flags. */
+export const DISPLAY_CURRENCIES = [
+  { code: 'USD', flag: '🇺🇸' },
+  { code: 'NGN', flag: '🇳🇬' },
+  { code: 'EUR', flag: '🇪🇺' },
+  { code: 'GBP', flag: '🇬🇧' },
+] as const
+
+/** Rough starting rates, per 1 US dollar. Editable in Settings. */
+export const DEFAULT_RATES: Record<string, number> = { USD: 1, NGN: 1550, EUR: 0.92, GBP: 0.79 }
+
 let currentCurrency = 'USD'
-export const setFormatCurrency = (c: string) => {
+// Amounts are stored in the main currency; this converts them for display only.
+let factor = 1
+export const setFormatCurrency = (c: string, convert = 1) => {
   currentCurrency = CURRENCIES[c] ? c : 'USD'
+  factor = Number.isFinite(convert) && convert > 0 ? convert : 1
 }
 export const getFormatCurrency = () => currentCurrency
+/** Turns a stored amount into the currency on screen. */
+export const toDisplay = (n: number) => n * factor
+
+/** How many `to` per 1 `from`, using rates per US dollar. */
+export function rateBetween(rates: Record<string, number>, from: string, to: string) {
+  const a = rates[from] ?? DEFAULT_RATES[from]
+  const b = rates[to] ?? DEFAULT_RATES[to]
+  return a && b ? b / a : 1
+}
 
 export function money(n: number, opts: { compact?: boolean; sign?: boolean; cents?: boolean } = {}) {
   const c = CURRENCIES[currentCurrency]
+  n = n * factor
   const abs = Math.abs(n)
   let body: string
   if (opts.compact && abs >= 10_000) {

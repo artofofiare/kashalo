@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { FileUp, Sparkles, Check, X, ArrowDownToLine } from 'lucide-react'
 import { useStore } from '../lib/store'
+import { detectStatementAccount } from '../lib/banks'
+import { AccountLogo } from '../components/BankLogo'
 import { sampleStatementCSV } from '../lib/statement'
 import { money, prettyDate, todayISO } from '../lib/format'
 import { PageHeader } from '../components/PageHeader'
@@ -21,16 +23,22 @@ const FLAG_UI: Record<FlagKind, { label: string; chip: ChipColor }> = {
 export function Statements() {
   const s = useStore()
   const live = s.accounts.filter((a) => !a.archived)
-  const [accountId, setAccountId] = useState(s.statement?.accountId ?? live[0]?.id ?? '')
+  // '' = work it out from the file: last 4 digits, account name or bank.
+  const [accountId, setAccountId] = useState('')
+  const [unsure, setUnsure] = useState<{ name: string; text: string } | null>(null)
   const [paste, setPaste] = useState('')
   const [over, setOver] = useState(false)
   const st = s.statement
   const flagOf = (id: string) => st!.flags.find((x) => x.rowId === id)!
 
-  const load = (name: string, text: string) => {
-    const r = s.loadStatement(accountId, name, text)
+  const load = (name: string, text: string, forced?: string) => {
+    const id = forced || accountId || detectStatementAccount(name, text, s.accounts, s.banks)?.id
+    if (!id) return setUnsure({ name, text })
+    setUnsure(null)
+    const acc = s.accounts.find((a) => a.id === id)
+    const r = s.loadStatement(id, name, text)
     const n = r.flags.filter((f) => f.proposal).length
-    s.notify(r.rows.length ? `Read ${r.rows.length} lines · ${n} need balancing` : 'Couldn’t find any rows in that file')
+    s.notify(r.rows.length ? `${acc && !accountId && !forced ? `Matched to ${acc.name} · ` : ''}Read ${r.rows.length} lines · ${n} need balancing` : 'Couldn’t find any rows in that file')
   }
 
   const pending = st?.flags.filter((f) => f.proposal && !f.handled) ?? []
@@ -43,11 +51,25 @@ export function Statements() {
       {!st && (
         <div className="grid g-split" style={{ alignItems: 'start' }}>
           <section className="card stack">
-            <Field label="Which account is this statement for?">
-              <select className="select" value={accountId} onChange={(e) => setAccountId(e.target.value)}>
-                {live.map((a) => <option key={a.id} value={a.id}>{a.name} · {a.institution}</option>)}
+            <Field label="Account" help={accountId ? undefined : 'Kash reads the bank, account name or last 4 digits from the file.'}>
+              <select className="select" value={accountId} onChange={(e) => setAccountId(e.target.value)} aria-label="Statement account">
+                <option value="">Work it out from the file</option>
+                {live.map((a) => <option key={a.id} value={a.id}>{a.name}{a.institution ? ` · ${a.institution.split('·')[0].trim()}` : ''}{a.last4 ? ` ··${a.last4}` : ''}</option>)}
               </select>
             </Field>
+            {unsure && (
+              <div className="which-bank" role="alert">
+                <div style={{ fontWeight: 500 }}>Which bank is “{unsure.name}” from?</div>
+                <div className="small muted">Kash couldn’t tell from the file. Pick the account and it’ll read it.</div>
+                <div className="row wrap" style={{ gap: 6, marginTop: 8 }}>
+                  {live.map((a) => (
+                    <button key={a.id} className="plan-acct" onClick={() => load(unsure.name, unsure.text, a.id)}>
+                      <AccountLogo account={a} size={16} /> {a.name}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
             <label
               className={`drop ${over ? 'over' : ''}`}
               onDragOver={(e) => { e.preventDefault(); setOver(true) }}

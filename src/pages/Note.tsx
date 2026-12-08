@@ -1,6 +1,6 @@
 import { useRef } from 'react'
 import { ArrowRight, CheckCircle2, CircleHelp, FileUp, Copy, Plus, RotateCcw } from 'lucide-react'
-import { useStore } from '../lib/store'
+import { noteOptions, useStore } from '../lib/store'
 import { parseNote } from '../lib/noteParser'
 import { money, prettyDate } from '../lib/format'
 import { PageHeader } from '../components/PageHeader'
@@ -9,7 +9,7 @@ import { AccountChip, AskKash, Empty } from '../components/ui'
 export function Note() {
   const s = useStore()
   const fileRef = useRef<HTMLInputElement>(null)
-  const entries = parseNote(s.note.text, s.accounts)
+  const entries = parseNote(s.note.text, s.accounts, noteOptions(s))
   const fresh = entries.filter((e) => e.kind !== 'unclear' && !s.note.imported.includes(e.fingerprint))
 
   return (

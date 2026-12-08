@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
-import { ArrowRight, Bell, FileSearch, NotebookPen, Scale, Search, Sparkles, Wallet, Receipt, LayoutGrid } from 'lucide-react'
-import { useStore } from '../lib/store'
+import { ArrowRight, Bell, FileSearch, NotebookPen, Scale, Search, Sparkles, Wallet, Receipt, LayoutGrid, Users } from 'lucide-react'
+import { labelOf, noteOptions, useStore } from '../lib/store'
 import { useChat } from '../ai/chat'
 import { openLoans, outstanding } from '../lib/finance'
 import { parseNote } from '../lib/noteParser'
@@ -11,6 +11,7 @@ import type { Page } from '../lib/types'
 const PAGES: { id: Page; label: string; words: string }[] = [
   { id: 'overview', label: 'Home', words: 'home overview dashboard net worth' },
   { id: 'accounts', label: 'Accounts', words: 'accounts banks wallets' },
+  { id: 'contacts', label: 'Contacts', words: 'contacts people customers payees who' },
   { id: 'ledger', label: 'Ledger', words: 'ledger spreadsheet transactions spending' },
   { id: 'balance', label: 'Balance', words: 'balance loans transfers owe' },
   { id: 'note', label: 'Shared note', words: 'shared note to-dos' },
@@ -34,17 +35,21 @@ export function SearchBox() {
     const name = (id: string) => s.accounts.find((a) => a.id === id)?.name ?? ''
     const done = () => { setQ(''); pop.setOpen(false) }
     const accounts = s.accounts.filter((a) => !a.archived && has(a.name, a.institution, a.purpose)).slice(0, 4).map((a) => ({
-      key: a.id, icon: Wallet, title: a.name, sub: [a.institution, a.purpose].filter(Boolean).join(' · '),
+      key: a.id, icon: Wallet, title: labelOf(s, a.id), sub: [a.institution, a.purpose].filter(Boolean).join(' · '),
       go: () => { done(); s.setPage('accounts') },
     }))
-    const txs = [...s.transactions].filter((t) => has(t.description, t.category)).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5).map((t) => ({
+    const people = s.contacts.filter((c) => has(c.name, c.email, c.phone)).slice(0, 3).map((c) => ({
+      key: c.id, icon: Users, title: c.name, sub: [c.kind, c.email ?? c.phone].filter(Boolean).join(' · '),
+      go: () => { done(); s.setLedgerQuery(c.name); s.setPage('ledger') },
+    }))
+    const txs = [...s.transactions].filter((t) => has(t.description, t.category, s.contacts.find((c) => c.id === t.contactId)?.name)).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5).map((t) => ({
       key: t.id, icon: Receipt, title: t.description, sub: `${prettyDate(t.date)} · ${name(t.accountId)} · ${money(t.amount)}`,
       go: () => { done(); s.setLedgerQuery(t.description); s.setPage('ledger') },
     }))
     const pages = PAGES.filter((p) => has(p.label, p.words)).slice(0, 3).map((p) => ({
       key: p.id, icon: LayoutGrid, title: p.label, sub: 'Page', go: () => { done(); s.setPage(p.id) },
     }))
-    return [...pages, ...accounts, ...txs]
+    return [...pages, ...accounts, ...people, ...txs]
   }, [term, s, pop])
 
   const ask = () => {
@@ -97,7 +102,7 @@ export function useNotifications() {
   const s = useStore()
   const open = openLoans(s.loans)
   const owed = open.reduce((x, l) => x + outstanding(l), 0)
-  const lines = parseNote(s.note.text, s.accounts).filter((e) => e.kind !== 'unclear' && !s.note.imported.includes(e.fingerprint)).length
+  const lines = parseNote(s.note.text, s.accounts, noteOptions(s)).filter((e) => e.kind !== 'unclear' && !s.note.imported.includes(e.fingerprint)).length
   const flags = s.statement?.flags.filter((f) => f.proposal && !f.handled).length ?? 0
   const items: { key: string; icon: typeof Bell; title: string; sub: string; to: Page; count: number }[] = []
   if (open.length) items.push({ key: 'loans', icon: Scale, title: `${open.length} open loan${open.length === 1 ? '' : 's'} to balance`, sub: `${money(owed)} to send back between accounts`, to: 'balance', count: open.length })

@@ -1,4 +1,5 @@
-import type { Account, Loan, Settlement, Transaction } from './types'
+import { bankOfAccount } from './banks'
+import type { Account, Loan, Plan, Settlement, Transaction } from './types'
 import { addDays, monthKey, todayISO } from './format'
 
 export interface Ledger {
@@ -189,17 +190,31 @@ export function netWorthSeries(ledger: Ledger, days = 120, step = 3) {
 }
 
 /** Find an account from loose text: name, institution, alias or id. */
-export function findAccount(accounts: Account[], text: string | undefined | null): Account | undefined {
+export function findAccount(accounts: Account[], text: string | undefined | null, plan?: Plan | null): Account | undefined {
   if (!text) return undefined
   const q = text.trim().toLowerCase()
   if (!q) return undefined
   const live = accounts.filter((a) => !a.archived)
+  // "Rewards (Harbor)": the bank in brackets names the account.
+  const inner = q.match(/\(([^)]+)\)\s*$/)
+  if (inner) {
+    const hit = findAccount(accounts, inner[1], plan)
+    if (hit) return hit
+  }
+  // A bucket name on its own means the bucket's main account.
+  const bucket = plan?.buckets.find((b) => b.name.toLowerCase() === q && b.accountIds.length)
+  if (bucket) {
+    const main = live.find((a) => a.id === bucket.accountIds[0])
+    if (main) return main
+  }
   return (
     live.find((a) => a.id === text) ??
     live.find((a) => a.name.toLowerCase() === q) ??
     live.find((a) => a.aliases.some((al) => al.toLowerCase() === q)) ??
     live.find((a) => a.name.toLowerCase().includes(q) || q.includes(a.name.toLowerCase())) ??
-    live.find((a) => a.institution.toLowerCase() === q)
+    live.find((a) => a.institution.toLowerCase() === q) ??
+    live.find((a) => a.last4 === q.replace(/\D/g, '') && q.replace(/\D/g, '').length === 4) ??
+    live.find((a) => bankOfAccount(a)?.name.toLowerCase() === q)
   )
 }
 

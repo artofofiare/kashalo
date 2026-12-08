@@ -8,11 +8,15 @@ import { Toast } from './components/Toast'
 import { New } from './pages/New'
 import { Overview } from './pages/Overview'
 import { Accounts } from './pages/Accounts'
+import { Contacts } from './pages/Contacts'
 import { Ledger } from './pages/Ledger'
 import { Balance } from './pages/Balance'
 import { Note } from './pages/Note'
 import { Statements } from './pages/Statements'
 import { Settings } from './pages/Settings'
+import { PlanPage } from './pages/Plan'
+import { PlanSetup } from './components/PlanSetup'
+import { AuthScreens } from './components/Auth'
 
 // Agentation: click-to-annotate feedback toolbar for working with AI agents. Dev builds only.
 const Agentation = import.meta.env.DEV ? lazy(() => import('agentation').then((m) => ({ default: m.Agentation }))) : null
@@ -20,7 +24,9 @@ const Agentation = import.meta.env.DEV ? lazy(() => import('agentation').then((m
 const PAGES = {
   new: New,
   overview: Overview,
+  plan: PlanPage,
   accounts: Accounts,
+  contacts: Contacts,
   ledger: Ledger,
   balance: Balance,
   note: Note,
@@ -46,6 +52,8 @@ export default function App() {
   useTheme()
   const page = useStore((s) => s.page)
   const Page = PAGES[page] ?? Overview
+  // Redraw amounts when the display currency or its rate changes.
+  const fmt = useStore((s) => `${s.currency}:${s.displayCurrency}:${s.rates?.[s.displayCurrency]}:${s.rates?.[s.currency]}`)
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -83,15 +91,26 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
+  // First run: offer the plan chooser once, after the page settles.
+  useEffect(() => {
+    const t = setTimeout(() => {
+      const st = useStore.getState()
+      if (!st.plan && !st.planPrompted && st.accounts.length) st.setPlanSetup('choose')
+    }, 900)
+    return () => clearTimeout(t)
+  }, [])
+
   return (
     <div className="shell soft-on">
       <Nav />
       <main className="main soft-stage">
         <div className={`main-inner soft-panel ${page === 'new' ? 'full' : ''}`}>
-          <Page />
+          <Page key={fmt} />
         </div>
       </main>
       <Assistant hidden={page === 'new'} />
+      <PlanSetup />
+      <AuthScreens />
       <Toast />
       {Agentation && (
         <Suspense fallback={null}>

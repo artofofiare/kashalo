@@ -1,11 +1,14 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-import type { Account, EntrySource, LoadedStatement, Loan, NoteState, Page, Settlement, StatementFlag, Transaction } from './types'
-import { buildSampleData } from './sampleData'
+import type { Bank } from './banks'
+import { customBank } from './banks'
+import type { Account, Contact, EntrySource, ForeignAmount, FxSetting, Income, LoadedStatement, Loan, NoteState, Page, Plan, Settlement, ShareStatus, StatementFlag, Transaction } from './types'
+import { accountLabel, adviseAll, autoAssign, moveAccount, shareKey, splitIncome } from './plan'
+import { SAMPLE_CONTACTS, buildSampleData } from './sampleData'
 import { applySettlement } from './finance'
-import { parseNote, fingerprint, type NoteEntry } from './noteParser'
+import { parseNote, fingerprint, type NoteEntry, type NoteOptions } from './noteParser'
 import { buildStatement } from './statement'
-import { setFormatCurrency, todayISO, uid } from './format'
+import { DEFAULT_RATES, rateBetween, setFormatCurrency, todayISO, uid } from './format'
 
 interface Data {
   accounts: Account[]
@@ -14,6 +17,14 @@ interface Data {
   settlements: Settlement[]
   note: NoteState
   statement: LoadedStatement | null
+  /** The active percentage plan, or none yet. */
+  plan: Plan | null
+  incomes: Income[]
+  /** A second currency used in notes and income, with its rate. */
+  fx: FxSetting | null
+  contacts: Contact[]
+  /** Banks the user added because they weren't in the list. */
+  banks: Bank[]
 }
 
 export interface Toast {
@@ -48,6 +59,13 @@ interface State extends Data {
 
   setPage: (p: Page) => void
   setCurrency: (c: string) => void
+  /** The currency amounts are shown in. Stored amounts stay in `currency`. */
+  displayCurrency: string
+  setDisplayCurrency: (c: string) => void
+  /** Units of each currency per 1 US dollar. */
+  rates: Record<string, number>
+  /** Sets how many `code` make 1 of the main currency. */
+  setRate: (code: string, perMain: number) => void
   setTheme: (t: State['theme']) => void
   notify: (text: string, undoable?: boolean) => void
   dismissToast: () => void
@@ -55,7 +73,7 @@ interface State extends Data {
   /** Saves a snapshot so the next change can be undone. */
   checkpoint: () => void
 
-  addAccount: (a: Omit<Account, 'id'>) => Account
+  addAccount: (a: Omit<Account, 'id'>, bucketId?: string) => Account
   updateAccount: (id: string, patch: Partial<Account>) => void
   archiveAccount: (id: string) => void
 
@@ -79,6 +97,38 @@ interface State extends Data {
   resolveFlag: (rowId: string, action: 'record' | 'import' | 'ignore') => void
   clearStatement: () => void
 
+  setPlan: (p: Plan | null) => void
+  /** Which "choose your plan" view is open, if any. Not saved. */
+  planSetup: null | 'choose' | 'kash' | 'build'
+  /** The plan chooser has been offered once on first run. */
+  planPrompted: boolean
+  /** What they use Kashalo for, from onboarding. */
+  uses: string[]
+  setUses: (u: string[]) => void
+  /** The quiet "save your data" card was closed. */
+  saveNudgeDismissed: boolean
+  dismissSaveNudge: () => void
+  /** List or cards, remembered per section. */
+  views: Record<string, 'list' | 'cards'>
+  setView: (key: string, v: 'list' | 'cards') => void
+  setPlanSetup: (v: State['planSetup']) => void
+  addContact: (c: Omit<Contact, 'id'>) => Contact
+  updateContact: (id: string, patch: Partial<Contact>) => void
+  /** Removes a contact; entries that named them keep their amounts and lose the name. */
+  removeContact: (id: string) => void
+  /** Moves an account into one bucket of the plan (and out of any other). */
+  assignAccount: (accountId: string, bucketId: string) => void
+  addBank: (name: string) => Bank
+  setFx: (fx: FxSetting | null) => void
+  /** Records income in an account and splits it by the plan into shares to send. */
+  logIncome: (i: { amount: number; accountId: string; date?: string; original?: ForeignAmount; note?: string; contactId?: string; category?: string }) => Income | null
+  /**
+   * Updates one share. "sent" and "part" move `amount` (default: the advised send) from the
+   * receiving account to the bucket's account and close loans the send nets off.
+   */
+  markShare: (incomeId: string, bucketId: string, status: ShareStatus, opts?: { amount?: number; note?: string }) => void
+  deleteIncome: (id: string) => void
+
   resetToSample: () => void
   clearAll: () => void
   replaceData: (d: Partial<Data>) => void
@@ -90,8 +140,30 @@ function sampleData(): Data {
     .filter((e) => e.kind === 'loan')
     .slice(0, 3)
     .map((e) => e.fingerprint)
-  return { ...s, note: { ...s.note, imported: sampleLoaded }, statement: null }
+  return { ...s, note: { ...s.note, imported: sampleLoaded }, statement: null, plan: null, incomes: [], fx: null, contacts: SAMPLE_CONTACTS, banks: [] }
 }
+
+/** What the note parser needs from the store: bucket names (for "Rewards owes Growth") and the second currency. */
+export function noteOptions(s: Pick<Data, 'plan' | 'fx'>): NoteOptions {
+  return {
+    fx: s.fx,
+    buckets: s.plan?.buckets.filter((b) => b.accountIds[0]).map((b) => ({ name: b.name, accountId: b.accountIds[0] })) ?? [],
+  }
+}
+
+/** Money is grouped by plan bucket whenever there is a plan. */
+export const byPlan = (s: Pick<State, 'plan'>) => !!s.plan
+
+/** An account's display name: "Bucket (Bank)" once there is a plan, the bank's own name before. */
+export function labelOf(s: Pick<State, 'plan' | 'accounts'>, id: string) {
+  return accountLabel(s.plan, s.accounts.find((a) => a.id === id))
+}
+
+/** Point the formatter at the display currency, converting from the main one. */
+const applyFormat = (s: Pick<State, 'currency' | 'displayCurrency' | 'rates'>) => setFormatCurrency(s.displayCurrency || s.currency, rateBetween(s.rates ?? DEFAULT_RATES, s.currency, s.displayCurrency || s.currency))
+
+/** A plan with every live account in exactly one bucket. */
+const withAccounts = (plan: Plan, accounts: Account[]): Plan => ({ ...plan, buckets: autoAssign(plan.buckets, accounts) })
 
 const snapshot = (s: State): Data => ({
   accounts: s.accounts,
@@ -100,6 +172,11 @@ const snapshot = (s: State): Data => ({
   settlements: s.settlements,
   note: s.note,
   statement: s.statement,
+  plan: s.plan,
+  incomes: s.incomes,
+  fx: s.fx,
+  contacts: s.contacts,
+  banks: s.banks,
 })
 
 export const useStore = create<State>()(
@@ -120,9 +197,22 @@ export const useStore = create<State>()(
       toast: null,
 
       setPage: (page) => set((s) => ({ page, lastPage: page === 'new' ? s.lastPage : page })),
+      displayCurrency: 'USD',
+      rates: { ...DEFAULT_RATES },
+      setDisplayCurrency: (displayCurrency) => {
+        set({ displayCurrency })
+        applyFormat(get())
+      },
+      setRate: (code, perMain) => {
+        if (!(perMain > 0)) return
+        const s = get()
+        const main = s.rates[s.currency] ?? DEFAULT_RATES[s.currency] ?? 1
+        set({ rates: { ...s.rates, [code]: perMain * main }, fx: s.fx?.currency === code ? { ...s.fx, rate: perMain } : s.fx })
+        applyFormat(get())
+      },
       setCurrency: (currency) => {
-        setFormatCurrency(currency)
-        set({ currency })
+        set((s) => ({ currency, displayCurrency: s.displayCurrency === s.currency ? currency : s.displayCurrency }))
+        applyFormat(get())
       },
       setTheme: (theme) => set({ theme }),
       notify: (text, undoable = false) => set({ toast: { id: uid('toast'), text, undoable } }),
@@ -135,10 +225,16 @@ export const useStore = create<State>()(
         set({ ...last, history: h.slice(0, -1), toast: { id: uid('toast'), text: 'Undone' } })
       },
 
-      addAccount: (a) => {
+      addAccount: (a, bucketId) => {
         const acc = { ...a, id: uid('acc') }
         get().checkpoint()
-        set((s) => ({ accounts: [...s.accounts, acc] }))
+        set((s) => {
+          const accounts = [...s.accounts, acc]
+          if (!s.plan) return { accounts }
+          // Every account sits in a bucket: the one picked, or the best guess.
+          const buckets = bucketId ? s.plan.buckets.map((b) => (b.id === bucketId ? { ...b, accountIds: [...b.accountIds, acc.id] } : b)) : s.plan.buckets
+          return { accounts, plan: withAccounts({ ...s.plan, buckets }, accounts) }
+        })
         return acc
       },
       updateAccount: (id, patch) => set((s) => ({ accounts: s.accounts.map((a) => (a.id === id ? { ...a, ...patch } : a)) })),
@@ -207,7 +303,7 @@ export const useStore = create<State>()(
       setNoteText: (text) => set((s) => ({ note: { ...s.note, text, updatedAt: todayISO() } })),
       importNote: (only, source = 'note') => {
         const s = get()
-        const entries = parseNote(s.note.text, s.accounts).filter(
+        const entries = parseNote(s.note.text, s.accounts, noteOptions(s)).filter(
           (e): e is Exclude<NoteEntry, { kind: 'unclear' }> =>
             e.kind !== 'unclear' && !s.note.imported.includes(e.fingerprint) && (!only || only.includes(e.fingerprint)),
         )
@@ -219,7 +315,7 @@ export const useStore = create<State>()(
         let nRepay = 0
         for (const e of entries) {
           if (e.kind === 'loan') {
-            loans.push({ id: uid('l'), date: e.date, lenderId: e.lenderId, borrowerId: e.borrowerId, amount: e.amount, repaid: 0, reason: e.reason, mode: e.mode, status: 'open', source })
+            loans.push({ id: uid('l'), date: e.date, lenderId: e.lenderId, borrowerId: e.borrowerId, amount: e.amount, repaid: e.paid ? e.amount : 0, reason: e.reason, mode: e.mode, status: e.paid ? 'balanced' : 'open', ...(e.paid ? { balancedAt: e.date } : {}), ...(e.original ? { original: e.original } : {}), source })
             nLoans++
           } else {
             const r = applySettlement(loans, e.fromId, e.toId, e.amount, e.date)
@@ -265,13 +361,122 @@ export const useStore = create<State>()(
       },
       clearStatement: () => set({ statement: null }),
 
+      setPlan: (plan) => {
+        get().checkpoint()
+        set({ plan: plan ? withAccounts(plan, get().accounts) : null })
+      },
+      planSetup: null,
+      planPrompted: false,
+      uses: [],
+      setUses: (uses) => set({ uses }),
+      saveNudgeDismissed: false,
+      dismissSaveNudge: () => set({ saveNudgeDismissed: true }),
+      views: {},
+      setView: (key, v) => set((s) => ({ views: { ...s.views, [key]: v } })),
+      setPlanSetup: (planSetup) => set((s) => ({ planSetup, planPrompted: s.planPrompted || !!planSetup })),
+      setFx: (fx) => {
+        const s = get()
+        const main = s.rates[s.currency] ?? DEFAULT_RATES[s.currency] ?? 1
+        set({ fx, rates: fx ? { ...s.rates, [fx.currency]: fx.rate * main } : s.rates })
+        applyFormat(get())
+      },
+      addContact: (c) => {
+        const contact = { ...c, name: c.name.trim(), id: uid('ct') }
+        get().checkpoint()
+        set((s) => ({ contacts: [...s.contacts, contact] }))
+        return contact
+      },
+      updateContact: (id, patch) => {
+        get().checkpoint()
+        set((s) => ({ contacts: s.contacts.map((c) => (c.id === id ? { ...c, ...patch } : c)) }))
+      },
+      removeContact: (id) => {
+        get().checkpoint()
+        set((s) => ({
+          contacts: s.contacts.filter((c) => c.id !== id),
+          transactions: s.transactions.map((t) => (t.contactId === id ? { ...t, contactId: undefined } : t)),
+          incomes: s.incomes.map((i) => (i.contactId === id ? { ...i, contactId: undefined } : i)),
+        }))
+      },
+      assignAccount: (accountId, bucketId) => {
+        const plan = get().plan
+        if (!plan) return
+        // Open shares headed for this account follow the bucket, not the account.
+        set((s) => moveAccount(plan, s.incomes, accountId, bucketId))
+      },
+      addBank: (name) => {
+        const s = get()
+        const hit = s.banks.find((b) => b.name.toLowerCase() === name.trim().toLowerCase())
+        if (hit) return hit
+        const bank = customBank(uid('bank'), name, s.banks.length)
+        set({ banks: [...s.banks, bank] })
+        return bank
+      },
+      logIncome: ({ amount, accountId, date = todayISO(), original, note, contactId, category = 'Salary' }) => {
+        const s = get()
+        if (!s.plan || !(amount > 0)) return null
+        s.checkpoint()
+        const from = s.contacts.find((c) => c.id === contactId)?.name
+        const txn: Transaction = { id: uid('t'), date, accountId, amount: +amount.toFixed(2), description: from ? `From ${from}` : note?.split('\n')[0] || 'Income', category, kind: 'income', source: 'manual', contactId }
+        const income: Income = { id: uid('inc'), date, accountId, amount: txn.amount, original, note, contactId, planId: s.plan.id, shares: splitIncome(s.plan, txn.amount, accountId), txnIds: [txn.id] }
+        set((x) => ({ incomes: [...x.incomes, income], transactions: [...x.transactions, txn] }))
+        return income
+      },
+      markShare: (incomeId, bucketId, status, opts = {}) => {
+        const s = get()
+        const inc = s.incomes.find((i) => i.id === incomeId)
+        const share = inc?.shares.find((x) => x.bucketId === bucketId)
+        if (!inc || !share) return
+        s.checkpoint()
+        const date = todayISO()
+        let loans = s.loans
+        const txns: Transaction[] = []
+        let next = { ...share, note: opts.note ?? share.note }
+        if (status === 'sent' || status === 'part') {
+          const adv = adviseAll(s.incomes, s.loans).get(shareKey(inc.id, share.bucketId))
+          const cash = +(opts.amount ?? adv?.send ?? 0).toFixed(2)
+          // Netting closes loans between the two accounts without moving money twice:
+          // the cash transfer below is the only real movement.
+          const netted = adv?.netted ?? 0
+          if (status === 'sent' && netted > 0) loans = applySettlement(loans, share.toAccountId, inc.accountId, netted, date).loans
+          if (status === 'sent' && netted < 0) loans = applySettlement(loans, inc.accountId, share.toAccountId, -netted, date).loans
+          if (cash > 0) {
+            const label = s.plan?.buckets.find((b) => b.id === bucketId)?.name ?? 'Plan'
+            txns.push(
+              { id: uid('t'), date, accountId: inc.accountId, amount: -cash, description: `${label} share sent`, category: 'Transfer', kind: 'transfer', source: 'manual' },
+              { id: uid('t'), date, accountId: share.toAccountId, amount: cash, description: `${label} share received`, category: 'Transfer', kind: 'transfer', source: 'manual' },
+            )
+          }
+          const covered = cash + (status === 'sent' ? netted : 0)
+          const sent = +Math.min(share.amount, share.sent + covered).toFixed(2)
+          next = { ...next, sent, status: status === 'sent' || sent >= share.amount - 0.005 ? 'sent' : 'part', doneAt: date }
+        } else if (status === 'kept') {
+          next = { ...next, status: 'kept', doneAt: date }
+        } else {
+          next = { ...next, status: 'todo', sent: 0, doneAt: undefined }
+        }
+        set((x) => ({
+          loans,
+          transactions: [...x.transactions, ...txns],
+          incomes: x.incomes.map((i) => (i.id === incomeId ? { ...i, txnIds: [...(i.txnIds ?? []), ...txns.map((t) => t.id)], shares: i.shares.map((y) => (y.bucketId === bucketId ? next : y)) } : i)),
+        }))
+      },
+      deleteIncome: (id) => {
+        const s = get()
+        const inc = s.incomes.find((i) => i.id === id)
+        if (!inc) return
+        s.checkpoint()
+        const drop = new Set(inc.txnIds ?? [])
+        set((x) => ({ incomes: x.incomes.filter((i) => i.id !== id), transactions: x.transactions.filter((t) => !drop.has(t.id)) }))
+      },
+
       resetToSample: () => {
         get().checkpoint()
         set({ ...sampleData() })
       },
       clearAll: () => {
         get().checkpoint()
-        set({ accounts: [], transactions: [], loans: [], settlements: [], note: { text: '', imported: [], updatedAt: todayISO() }, statement: null })
+        set({ accounts: [], transactions: [], loans: [], settlements: [], note: { text: '', imported: [], updatedAt: todayISO() }, statement: null, plan: null, incomes: [], contacts: [], banks: [] })
       },
       replaceData: (d) => {
         get().checkpoint()
@@ -280,9 +485,17 @@ export const useStore = create<State>()(
     }),
     {
       name: 'kashalo:data:v1',
-      partialize: (s) => ({ ...snapshot(s), currency: s.currency, theme: s.theme, profile: s.profile, navCollapsed: s.navCollapsed }),
+      // Saves from before Contacts existed start with none, not the sample ones.
+      merge: (persisted, current) => {
+        if (!persisted) return current
+        const p = persisted as Partial<State>
+        return { ...current, ...p, contacts: p.contacts ?? [], banks: p.banks ?? [], displayCurrency: p.displayCurrency ?? p.currency ?? current.displayCurrency, rates: { ...DEFAULT_RATES, ...p.rates } }
+      },
+      partialize: (s) => ({ ...snapshot(s), currency: s.currency, displayCurrency: s.displayCurrency, rates: s.rates, theme: s.theme, profile: s.profile, navCollapsed: s.navCollapsed, planPrompted: s.planPrompted, views: s.views, uses: s.uses, saveNudgeDismissed: s.saveNudgeDismissed }),
       onRehydrateStorage: () => (s) => {
-        if (s) setFormatCurrency(s.currency)
+        if (s) applyFormat({ currency: s.currency, displayCurrency: s.displayCurrency ?? s.currency, rates: { ...DEFAULT_RATES, ...s.rates } })
+        // Older saves could leave accounts outside every bucket: sort them in.
+        if (s?.plan) queueMicrotask(() => useStore.setState((x) => (x.plan ? { plan: withAccounts(x.plan, x.accounts) } : {})))
       },
     },
   ),

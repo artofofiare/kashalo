@@ -1,14 +1,16 @@
+import { AccountLogo } from '../components/BankLogo'
 import { useMemo, useState } from 'react'
-import { ArrowRight, FileSearch, MoreHorizontal, NotebookPen, PieChart, Scale, Sparkles, Wallet } from 'lucide-react'
+import { FileSearch, MoreHorizontal, NotebookPen, PieChart, Scale, Sparkles, Wallet } from 'lucide-react'
 import { NotificationBell, SearchBox } from '../components/HomeTop'
 import { Composer } from '../components/Composer'
 import { sendWithFiles } from '../ai/sendWithFiles'
 import { smoothly } from '../lib/transition'
-import { useStore } from '../lib/store'
+import { byPlan, labelOf, useStore } from '../lib/store'
+import { bucketSummary } from '../lib/plan'
 import { useChat } from '../ai/chat'
-import { balances, cumulativeSpending, dailySpending, moneyFlow, monthlyCashflow, netWorth, netWorthSeries, openLoans, outstanding, pairwiseTransfers, spendingByCategory, weekdaySpending } from '../lib/finance'
+import { balances, cumulativeSpending, dailySpending, moneyFlow, monthlyCashflow, netWorth, netWorthSeries, spendingByCategory, weekdaySpending } from '../lib/finance'
 import { addDays, monthKey, money, monthLabel, prettyDate, todayISO } from '../lib/format'
-import { AccountChip, AskKash, Empty } from '../components/ui'
+import { AskKash, Empty } from '../components/ui'
 import { CategoryGlyph, CategoryIcon, categoryColor } from '../components/categoryIcon'
 import { CardTitle, ChartHead, Period, StatTiles, pct } from '../components/viz/kit'
 import { LineChartViz } from '../components/viz/LineChartCard'
@@ -18,8 +20,8 @@ import { RadialRings } from '../components/viz/RadialRings'
 import { StageBars } from '../components/viz/StageBars'
 import { Heatmap } from '../components/viz/Heatmap'
 import { Sankey, type FlowNode } from '../components/viz/Sankey'
-import { Gauge } from '../components/viz/Gauge'
 import { KTable } from '../components/KTable'
+import { ToSendCard, useSendItems } from './Plan'
 import { Chip } from '@/components/base/badges/chip'
 import type { Page } from '../lib/types'
 
@@ -57,6 +59,7 @@ function NetWorthCard() {
   const assetTotal = assets.reduce((x, a) => x + bal[a.id], 0)
   const liabTotal = liabilities.reduce((x, a) => x + -bal[a.id], 0)
   const rows = side === 'assets' ? assets : liabilities
+  const grouped = byPlan(s)
 
   return (
     <section className="card" style={{ paddingBottom: 12 }}>
@@ -84,6 +87,25 @@ function NetWorthCard() {
       </div>
       {rows.length === 0 ? (
         <Empty title={side === 'assets' ? 'No assets yet' : 'No liabilities'}>{side === 'liabilities' ? 'No account is below zero.' : null}</Empty>
+      ) : grouped && s.plan ? (
+        <StageBars
+          key={side + 'plan'}
+          onOpen={() => s.setPage('accounts')}
+          rows={bucketSummary(s.plan, rows, bal, s.incomes)
+            .filter((g) => g.accounts.length)
+            .map((g) => ({
+              id: g.bucket.id,
+              label: g.bucket.name,
+              sub: `This month ${money(g.thisMonth, { cents: false })} · Total ${money(g.total, { cents: false })}`,
+              value: Math.abs(g.total),
+              color: g.color,
+              icon: <span className="dot" style={{ background: g.color, width: 8, height: 8 }} />,
+              items: [
+                { id: 'month', label: 'This month, from income', value: g.thisMonth, color: 'transparent' },
+                ...g.accounts.map((a) => ({ id: a.id, label: `${a.name}${a.institution ? ` · ${a.institution.split('·')[0].trim()}` : ''}`, value: Math.abs(bal[a.id]), color: `var(--series-${a.colorSlot})`, icon: <AccountLogo account={a} size={16} /> })),
+              ],
+            }))}
+        />
       ) : (
         <StageBars
           key={side}
@@ -94,7 +116,7 @@ function NetWorthCard() {
             sub: [a.institution, a.purpose].filter(Boolean).join(' · '),
             value: Math.abs(bal[a.id]),
             color: `var(--series-${a.colorSlot})`,
-            icon: <span className="dot" style={{ background: `var(--series-${a.colorSlot})`, width: 8, height: 8 }} />,
+            icon: <AccountLogo account={a} size={16} />,
           }))}
         />
       )}
@@ -194,70 +216,6 @@ function SpendCalendarCard() {
             ))}
           </div>
         )
-      )}
-    </section>
-  )
-}
-
-function ToBalanceCard() {
-  const s = useStore()
-  const [focus, setFocus] = useState<string | null>(null)
-  const transfers = pairwiseTransfers(s.loans).filter((t) => t.amount > 0)
-  const open = s.loans.reduce((x, l) => x + outstanding(l), 0)
-  const settled = s.loans.reduce((x, l) => x + Math.min(l.amount, l.repaid), 0)
-  const all = open + settled
-  const share = all ? (settled / all) * 100 : 100
-  return (
-    <section className="card">
-      <div className="card-head">
-        <CardTitle to="balance">To balance</CardTitle>
-        <span className="spacer" />
-        <button className="plus-btn" title="Ask Kash for a plan" aria-label="Ask Kash for a plan" onClick={() => useChat.getState().send('What do I need to send today to balance everything?')}>
-          <Sparkles size={13} strokeWidth={1.7} />
-        </button>
-      </div>
-      {all > 0 && (
-        <>
-          <Gauge
-            active={focus}
-            onActive={setFocus}
-            parts={[
-              { id: 'settled', label: 'Settled', value: settled, color: 'var(--good)' },
-              { id: 'open', label: 'Still open', value: open, color: 'var(--warn)' },
-            ]}
-            center={<><div className="v num">{share.toFixed(0)}%</div><div className="k">of borrowed money is back</div></>}
-          />
-          <StatTiles
-            active={focus}
-            onActive={setFocus}
-            tiles={[
-              { id: 'settled', label: 'Settled', value: money(settled, { cents: false }), color: 'var(--good)' },
-              { id: 'open', label: 'Still open', value: money(open, { cents: false }), color: 'var(--warn)' },
-            ]}
-          />
-        </>
-      )}
-      {transfers.length === 0 ? (
-        <Empty title="All square">Every account is balanced.</Empty>
-      ) : (
-        <div className="list" style={{ marginTop: 8 }}>
-          {transfers.slice(0, 4).map((t) => (
-            <div className="list-row" key={t.fromId + t.toId} style={{ alignItems: 'flex-start' }}>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div className="row small" style={{ gap: 5, flexWrap: 'wrap' }}>
-                  <AccountChip id={t.fromId} /> <ArrowRight size={12} className="faint" /> <AccountChip id={t.toId} />
-                </div>
-                <div className="tiny faint">{t.loanIds.length} loan{t.loanIds.length === 1 ? '' : 's'}</div>
-              </div>
-              <div style={{ textAlign: 'right' }}>
-                <div className="num">{money(t.amount)}</div>
-                <button className="btn sm ghost" style={{ height: 22, padding: '0 6px', marginRight: -6, fontSize: 12 }} title="Mark as sent" onClick={() => { s.settle(t.fromId, t.toId, t.amount); s.notify(`Marked ${money(t.amount)} as sent`, true) }}>
-                  Mark sent
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
       )}
     </section>
   )
@@ -451,7 +409,7 @@ function MoneyFlowCard() {
   const s = useStore()
   const [months, setMonths] = useState<'1' | '3' | '6'>('3')
   const links = useMemo(() => moneyFlow(s, Number(months)), [s, months])
-  const accName = (id: string) => s.accounts.find((a) => a.id === id)?.name ?? 'Unknown'
+  const accName = (id: string) => labelOf(s, id)
   const ids = [...new Set(links.flatMap((l) => [l.source, l.target]))]
   const incomeColors = ['var(--series-3)', 'var(--series-1)', 'var(--series-5)', 'var(--series-4)']
   let ic = 0
@@ -567,9 +525,7 @@ function SoftHome() {
   const nw = netWorth(s)
   const nw90 = netWorth(s, addDays(todayISO(), -90))
   const pct = nw90 ? ((nw - nw90) / Math.abs(nw90)) * 100 : 0
-  const open = openLoans(s.loans)
-  const transfers = pairwiseTransfers(s.loans).filter((t) => t.amount > 0)
-  const owed = transfers.reduce((x, t) => x + t.amount, 0)
+  const sends = useSendItems()
   const { data, prevKey } = cumulativeSpending(s)
   const spent = [...data].reverse().find((d) => d.current !== undefined)?.current ?? 0
   const prevSame = data[Number(todayISO().slice(8, 10)) - 1]?.previous ?? 0
@@ -578,13 +534,13 @@ function SoftHome() {
   const tiles = [
     {
       icon: Wallet, c: 'var(--series-1)', to: 'accounts' as Page, label: 'Net worth',
-      body: <><b>{money(nw, { cents: false })}</b> across {live} accounts, {pct >= 0 ? 'up' : 'down'} {Math.abs(pct).toFixed(1)}% in the last three months.</>,
+      body: <><b>{money(nw, { cents: false })}</b> across {s.plan ? `${s.plan.buckets.length} buckets` : `${live} accounts`}, {pct >= 0 ? 'up' : 'down'} {Math.abs(pct).toFixed(1)}% in the last three months.</>,
     },
     {
-      icon: Scale, c: 'var(--series-2)', to: 'balance' as Page, label: 'To balance',
-      body: open.length
-        ? <>Send <b>{money(owed, { cents: false })}</b> back in {transfers.length} transfer{transfers.length === 1 ? '' : 's'} to square every account.</>
-        : <>Every account is square. Nothing to send back today.</>,
+      icon: Scale, c: 'var(--series-2)', to: (s.plan ? 'plan' : 'balance') as Page, label: 'To send',
+      body: sends.count
+        ? <>Send <b>{money(sends.total, { cents: false })}</b> in {sends.count} transfer{sends.count === 1 ? '' : 's'} to put every share and loan in place.</>
+        : <>Everything is in place. Nothing to send today.</>,
     },
     {
       icon: PieChart, c: 'var(--series-3)', to: 'ledger' as Page, label: 'Spending',
@@ -639,7 +595,7 @@ function SoftHome() {
           <CategoryCard horizontal />
         </div>
         <div className="stack" style={{ gap: 16, minWidth: 0 }}>
-          <ToBalanceCard />
+          <ToSendCard />
           <SpendingCard />
           <WeekdayCard />
         </div>

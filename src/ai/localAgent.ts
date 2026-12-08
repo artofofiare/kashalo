@@ -1,12 +1,14 @@
 import type { AgentHooks, AgentResult, ActionRecord } from './providers'
-import { useStore } from '../lib/store'
-import { parseNoteLine } from '../lib/noteParser'
+import { labelOf, noteOptions, useStore } from '../lib/store'
+import { fxPrefixes, parseNoteLine } from '../lib/noteParser'
 import { findAccount } from '../lib/finance'
 import { money, parseAmount } from '../lib/format'
 
 type Exec = (name: string, input: Record<string, unknown>, hooks: AgentHooks, actions: ActionRecord[]) => { content: string; isError: boolean }
 
 const HELP = `I’m Kash, running in local mode (no AI model connected), so I understand short commands like:
+• “$500 came into Everyday from Northwind” (splits it by your plan)
+• “What’s left to send?” · “Recommend a plan”
 • “What do I need to send?”
 • “Emergency Fund lent Everyday 50 for lunch”
 • “Sent 120 from Everyday to Bills”
@@ -33,9 +35,43 @@ export async function runLocalAgent(text: string, hooks: AgentHooks, exec: Exec)
   try {
     if (!q || /^(help|hi|hello|hey|what can you do)/.test(q)) return { text: HELP, actions }
 
+    // Income plan: "$500 came into Everyday", "received 2,000 in Bills"
+    const income = q.match(/^(?:i\s+)?(?:got|received|income(?: of)?)?\s*(.+?)\s+(?:came into|landed in|arrived in|hit|into|in)\s+(.+?)[.!]?$/)
+    if (income && parseAmount(income[1]) && /\b(came|landed|arrived|hit|got|received|income|salary|paid me)\b/.test(q)) {
+      const fromM = income[2].match(/^(.+?)\s+from\s+(.+)$/)
+      const accName = (fromM ? fromM[1] : income[2]).replace(/\s+(today|yesterday)$/, '')
+      const from = fromM?.[2].replace(/\s+(today|yesterday)$/, '')
+      const acc = findAccount(s.accounts, accName, s.plan)
+      if (!acc) return { text: `Which account did it come into? I don’t know “${accName}”.`, actions }
+      if (!s.plan) return { text: 'Pick a plan first, then I can split income for you.', actions, navigateTo: 'plan' }
+      const amt = income[1].trim()
+      const foreign = s.fx && fxPrefixes(s.fx).some((p) => amt.toUpperCase().startsWith(p.toUpperCase()) || amt.toUpperCase().endsWith(p.toUpperCase()))
+      const r = call('log_income', { amount: parseAmount(amt), account: acc.name, from, ...(foreign ? { currency: s.fx!.currency, rate: s.fx!.rate } : {}) }) as {
+        amount: number
+        shares: { bucket: string; amount: number; status: string; send_to: string; send_now: number; netted_against_loans: number }[]
+      }
+      const lines = r.shares.map((x) =>
+        x.status === 'kept'
+          ? `• ${x.bucket}: ${money(x.amount)} stays in ${labelOf(s, acc.id)}`
+          : `• ${x.bucket}: send ${money(x.send_now)} to ${x.send_to}${x.netted_against_loans ? ` (${x.netted_against_loans > 0 ? 'less' : 'plus'} ${money(Math.abs(x.netted_against_loans))} for loans)` : ''}`,
+      )
+      return { text: `Logged ${money(r.amount)} into ${labelOf(s, acc.id)} and split it:\n${lines.join('\n')}\n\nMark each one sent on the Plan page.`, actions, navigateTo: 'plan' }
+    }
+
+    if (/\b(plan|percent|split|budget)\b/.test(q) && /\b(recommend|suggest|make|create|build|new|choose|pick|help)\b/.test(q)) {
+      useStore.getState().setPlanSetup(/\b(recommend|suggest|help)\b/.test(q) ? 'kash' : 'choose')
+      return { text: 'Opened the plan setup. Answer four quick questions and I’ll suggest the percentages, or pick a preset.', actions, navigateTo: 'plan' }
+    }
+
+    if (s.plan && /\b(left to send|still (?:need )?to send|to send|unsent|shares?)\b/.test(q) && !/\bfrom\b/.test(q)) {
+      const r = call('get_plan') as { to_send: { kind: string; bucket?: string; from: string; to: string; send_now: number }[] }
+      if (!r.to_send.length) return { text: 'Nothing left to send. Every share and loan is in place.', actions }
+      return { text: `Still to send:\n${r.to_send.map((x) => `• ${money(x.send_now)} from ${x.from} to ${x.to} (${x.bucket ? `${x.bucket} share` : 'loan payback'})`).join('\n')}`, actions, navigateTo: 'plan' }
+    }
+
     // "sent 120 from Everyday to Bills" / "paid back 50 Everyday -> Savings"
     if (/\b(sent|repaid|paid back|returned|transferred)\b/.test(q)) {
-      const entry = parseNoteLine(text, s.accounts)
+      const entry = parseNoteLine(text, s.accounts, noteOptions(s))
       if (entry && entry.kind === 'repayment') {
         const from = s.accounts.find((a) => a.id === entry.fromId)!.name
         const to = s.accounts.find((a) => a.id === entry.toId)!.name
@@ -81,24 +117,24 @@ export async function runLocalAgent(text: string, hooks: AgentHooks, exec: Exec)
     }
 
     if ((/\b(lent|borrowed|took|covered|paid|loan|from)\b/.test(q) || /->|→/.test(q)) && parseAmount(q)) {
-      const entry = parseNoteLine(text, s.accounts)
+      const entry = parseNoteLine(text, s.accounts, noteOptions(s))
       if (entry && entry.kind === 'loan') {
         const lender = s.accounts.find((a) => a.id === entry.lenderId)!.name
         const borrower = s.accounts.find((a) => a.id === entry.borrowerId)!.name
         call('record_loan', { lender, borrower, amount: entry.amount, reason: entry.reason, date: entry.date, mode: entry.mode })
-        return { text: `Recorded. ${borrower} owes ${lender} ${money(entry.amount)} for “${entry.reason}”. It’s on your balancing list.`, actions }
+        return { text: `Recorded. ${labelOf(s, entry.borrowerId)} owes ${labelOf(s, entry.lenderId)} ${money(entry.amount)} for “${entry.reason}”. It’s on your balancing list.`, actions }
       }
       if (entry?.kind === 'unclear') return { text: `I couldn’t read that one: ${entry.why.toLowerCase()}. Try “Bills → Everyday 50 for lunch”, using your account names.`, actions }
     }
 
-    const acc = findAccount(s.accounts, q.replace(/^(show|open|what is|what's)\s+/, '').replace(/\?$/, ''))
+    const acc = findAccount(s.accounts, q.replace(/^(show|open|what is|what's)\s+/, '').replace(/\?$/, ''), s.plan)
     if (acc) {
       const r = call('list_accounts') as { name: string; balance: number; owed_to_it: number; it_owes: number; held_at: string; purpose: string }[]
       const a = r.find((x) => x.name === acc.name)!
-      return { text: `${a.name} at ${a.held_at}: ${money(a.balance)}. ${a.purpose}${a.it_owes ? ` It owes ${money(a.it_owes)}.` : ''}${a.owed_to_it ? ` It’s owed ${money(a.owed_to_it)}.` : ''}`, actions }
+      return { text: `${labelOf(s, acc.id)} at ${a.held_at}: ${money(a.balance)}. ${a.purpose}${a.it_owes ? ` It owes ${money(a.it_owes)}.` : ''}${a.owed_to_it ? ` It’s owed ${money(a.owed_to_it)}.` : ''}`, actions }
     }
 
-    const pages: [RegExp, string][] = [[/account/, 'accounts'], [/ledger|spreadsheet|sheet/, 'ledger'], [/setting/, 'settings'], [/dashboard|home|overview/, 'overview']]
+    const pages: [RegExp, string][] = [[/\bplan\b/, 'plan'], [/account/, 'accounts'], [/ledger|spreadsheet|sheet/, 'ledger'], [/setting/, 'settings'], [/dashboard|home|overview/, 'overview']]
     for (const [re, page] of pages) if (re.test(q)) return { text: `Opened ${page}.`, actions, navigateTo: page }
 
     return { text: `I didn’t catch that in local mode.\n\n${HELP}`, actions }

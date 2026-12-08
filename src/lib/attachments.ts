@@ -1,4 +1,5 @@
 import type { Account } from './types'
+import { detectStatementAccount } from './banks'
 
 export interface AttachmentInfo {
   name: string
@@ -20,10 +21,7 @@ export function formatSize(bytes: number) {
 
 /** Which account a statement file belongs to, from its name (e.g. "chase-everyday-dec.csv"). */
 export function guessAccount(fileName: string, accounts: Account[]): Account | undefined {
-  const name = fileName.toLowerCase().replace(/[_\-.]+/g, ' ')
-  const live = accounts.filter((a) => !a.archived)
-  const words = (a: Account) => [a.name, ...(a.aliases ?? [])].map((w) => w.toLowerCase()).filter(Boolean)
-  return live.find((a) => words(a).some((w) => name.includes(w))) ?? live.find((a) => a.institution && name.includes(a.institution.toLowerCase()))
+  return detectStatementAccount(fileName, '', accounts)
 }
 
 /** The line added to a message so Kash knows what was attached. File contents are never sent. */
