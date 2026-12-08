@@ -72,83 +72,121 @@ export function Bank() {
 
   return (
     <>
-      <PageHeader
-        title={<span className="row" style={{ gap: 8, alignItems: 'center', display: 'inline-flex' }}>Connect your bank <span className="badge brass">Beta</span></span>}
-        sub="Bring money in and out without typing it. Kash reads what your bank already sends you, on this device."
-      />
+      <PageHeader title="Connect bank" sub="Bring money in and out without typing it." />
 
-      <div className="grid g-hero" style={{ alignItems: 'start' }}>
-        <div className="stack">
-          <section className="card">
-            <div className="card-head">
-              <h2 className="card-title"><Inbox size={15} className="title-ic" />To review</h2>
-              <span className="hint">{review.length ? `${review.length} waiting` : 'Nothing waiting'}</span>
-              <span className="spacer" />
-              {ready.length > 1 && <button className="btn sm primary" onClick={() => { const n = s.acceptBankItems(ready.map((x) => x.id)); s.notify(`Added ${n} to the ledger`, true) }}><Check size={13} /> Add {ready.length}</button>}
-            </div>
-            {review.length === 0 ? (
-              <Empty title="All caught up">Paste bank alerts below and they’ll wait here for a yes before reaching your ledger.</Empty>
-            ) : (
-              <div className="bank-list">{review.map((x) => <ReviewRow key={x.id} x={x} />)}</div>
-            )}
-          </section>
-
-          <section className="card stack">
-            <div className="card-head">
-              <h2 className="card-title"><ClipboardPaste size={15} className="title-ic" />Paste bank alerts</h2>
-              <span className="spacer" />
-              {!text && <button className="btn sm ghost" onClick={() => setText(EXAMPLE)}>Try an example</button>}
-            </div>
-            <textarea className="textarea bank-paste" rows={7} value={text} onChange={(e) => setText(e.target.value)} placeholder="Paste one or many SMS or email alerts. Debit and credit, any bank, any currency." />
-            <div className="row wrap" style={{ gap: 10, alignItems: 'center' }}>
-              <label className="small muted" htmlFor="bank-default">When it’s not clear, use</label>
-              <select id="bank-default" className="select sm" style={{ width: 'auto' }} value={s.bankDefaultAccount ?? ''} onChange={(e) => s.setBankDefaultAccount(e.target.value)}>
-                <option value="">Ask me each time</option>
-                {accounts.map((a) => <option key={a.id} value={a.id}>{labelOf(s, a.id)}</option>)}
-              </select>
-              <span className="spacer" />
-              <button className="btn primary" disabled={!text.trim()} onClick={read}>Read alerts</button>
-            </div>
-            <div className="tiny faint">Kash matches the account from the last digits or the bank’s name in the alert. Add the last 4 digits to an account to help it.</div>
-          </section>
+      <section className="card bank-banner">
+        <div className="bb-copy">
+          <span className="badge bb-beta">Beta</span>
+          <h2 className="bb-title">Bring your bank activity in</h2>
+          <ul className="bb-ticks">
+            <li><Check size={14} /> Paste the alerts your bank already sends you</li>
+            <li><Check size={14} /> Kash matches each one to the right account</li>
+            <li><Check size={14} /> Nothing reaches your ledger until you say yes</li>
+          </ul>
+          <div className="bb-trust"><ShieldCheck size={14} /> Kashalo never asks for your bank password. Your data stays on this device.</div>
         </div>
+        <OrbitArt />
+      </section>
 
-        <div className="stack">
-          <section className="card bank-safe">
-            <ShieldCheck size={18} />
-            <div>
-              <div className="bk-title">Your bank login stays yours</div>
-              <div className="small muted">Kash never asks for bank passwords or PINs and never signs in to your bank apps. Bank links, when they arrive, are read-only and go through your bank’s own consent screen.</div>
-            </div>
-          </section>
+      <div className="grid g-split bank-cols" style={{ alignItems: 'start' }}>
+        <section className="card stack">
+          <div className="card-head">
+            <h2 className="card-title"><ClipboardPaste size={15} className="title-ic" />Paste bank alerts</h2>
+          </div>
+          <textarea className="textarea bank-paste" rows={7} value={text} onChange={(e) => setText(e.target.value)} placeholder="Paste one or many SMS or email alerts. Debit and credit, any bank, any currency." />
+          <div className="row wrap" style={{ gap: 8, alignItems: 'center' }}>
+            <label className="small muted" htmlFor="bank-default">If the account isn’t clear, use</label>
+            <select id="bank-default" className="select sm" value={s.bankDefaultAccount ?? ''} onChange={(e) => s.setBankDefaultAccount(e.target.value)}>
+              <option value="">Ask me each time</option>
+              {accounts.map((a) => <option key={a.id} value={a.id}>{labelOf(s, a.id)}</option>)}
+            </select>
+          </div>
+          <div className="row" style={{ gap: 12, alignItems: 'center' }}>
+            <button className="btn primary" disabled={!text.trim()} onClick={read}>Read alerts</button>
+            {!text && <button className="link small" onClick={() => setText(EXAMPLE)}>Try an example</button>}
+          </div>
+        </section>
 
-          <section className="card">
-            <div className="card-head">
-              <h2 className="card-title">Ways in</h2>
-              <span className="spacer" />
-              <span className="tiny muted">{s.bankSyncedAt ? `Checked ${ago(s.bankSyncedAt)}` : 'Not checked yet'}</span>
-              <button className="icon-btn" aria-label="Check now" title="Check now" onClick={() => { setSyncing(true); const n = s.syncBank(); setTimeout(() => setSyncing(false), 400); s.notify(n ? `${n} new to review` : 'Nothing new') }}><RefreshCw size={14} className={syncing ? 'spin' : ''} /></button>
-            </div>
-            <div className="provider-list">
-              {PROVIDERS.map((p) => (
-                <div key={p.id} className={`provider-row ${p.status}`}>
-                  <p.icon size={16} className="bk-ic" />
+        <section className="card">
+          <div className="card-head">
+            <h2 className="card-title">Ways in</h2>
+            <span className="spacer" />
+            <span className="tiny faint">{s.bankSyncedAt ? `Checked ${ago(s.bankSyncedAt)}` : 'Not checked yet'}</span>
+            <button className="icon-btn" aria-label="Check now" title="Check now" onClick={() => { setSyncing(true); const n = s.syncBank(); setTimeout(() => setSyncing(false), 400); s.notify(n ? `${n} new to review` : 'Nothing new') }}><RefreshCw size={14} className={syncing ? 'spin' : ''} /></button>
+          </div>
+          <div className="provider-list">
+            {PROVIDERS.map((p) => {
+              const open = p.id === 'statement' ? () => s.setPage('statements') : undefined
+              const Row = open ? 'button' : 'div'
+              return (
+                <Row key={p.id} className={`provider-row ${p.status} ${open ? 'tap' : ''}`} onClick={open}>
+                  <span className="bk-ic-wrap"><p.icon size={16} /></span>
                   <div className="bk-text">
                     <div className="bk-title">{p.name} <span className="tiny faint">· {p.where}</span></div>
                     <div className="tiny muted">{p.how}</div>
                   </div>
-                  {p.status === 'works' ? (
-                    p.id === 'statement' ? <button className="btn sm" onClick={() => s.setPage('statements')}>Open</button> : <span className="badge good">Works now</span>
-                  ) : (
-                    <span className="badge" title="Needs a Kashalo server, which isn’t live yet">Coming soon</span>
-                  )}
-                </div>
-              ))}
-            </div>
-            <div className="tiny faint" style={{ marginTop: 10 }}>Kash checks for new items every 30 minutes while Kashalo is open. Bank links need a server, so they come later.</div>
-          </section>
-        </div>
+                  {p.status === 'works' ? <span className="badge good">Ready</span> : <span className="badge" title="Needs a Kashalo server, which isn’t live yet">Coming soon</span>}
+                </Row>
+              )
+            })}
+          </div>
+        </section>
       </div>
+
+      <section className="card">
+        <div className="card-head">
+          <h2 className="card-title"><Inbox size={15} className="title-ic" />To review</h2>
+          <span className="hint">{review.length ? `${review.length} waiting` : 'Nothing waiting'}</span>
+          <span className="spacer" />
+          {ready.length > 1 && <button className="btn sm primary" onClick={() => { const n = s.acceptBankItems(ready.map((x) => x.id)); s.notify(`Added ${n} to the ledger`, true) }}><Check size={13} /> Add {ready.length}</button>}
+        </div>
+        {review.length === 0 ? (
+          <Empty title="All caught up">Read some alerts and they wait here for a yes before reaching your ledger.</Empty>
+        ) : (
+          <div className="bank-list">{review.map((x) => <ReviewRow key={x.id} x={x} />)}</div>
+        )}
+      </section>
     </>
+  )
+}
+
+/** Generic bank tiles circling the Kashalo mark. Flat fills only, no real bank marks. */
+function OrbitArt() {
+  const tiles = [
+    { a: -150, r: 92, c: 'var(--accent)' },
+    { a: -60, r: 92, c: 'var(--good)' },
+    { a: 20, r: 92, c: 'var(--warn)' },
+    { a: 110, r: 92, c: 'var(--ink-2)' },
+    { a: -105, r: 56, c: 'var(--ink-3)' },
+    { a: 70, r: 56, c: 'var(--accent)' },
+  ]
+  return (
+    <svg className="bb-art" viewBox="-130 -110 260 220" role="img" aria-label="Bank accounts linked around Kashalo">
+      <circle r="92" fill="none" stroke="var(--line-strong)" strokeDasharray="3 5" />
+      <circle r="56" fill="none" stroke="var(--line)" />
+      <g className="bb-orbit">
+        {tiles.map((t, i) => {
+          const x = Math.cos((t.a * Math.PI) / 180) * t.r
+          const y = Math.sin((t.a * Math.PI) / 180) * t.r
+          const sz = t.r > 60 ? 30 : 24
+          return (
+            <g key={i} transform={`translate(${x} ${y})`}>
+              <g className="bb-tile">
+                <rect x={-sz / 2} y={-sz / 2} width={sz} height={sz} rx={sz * 0.3} fill="var(--sunken)" stroke="var(--line-strong)" />
+                <g fill={t.c} transform={`scale(${sz / 30})`}>
+                  <path d="M0 -8 L8 -3.5 H-8 Z" />
+                  <rect x="-6.5" y="-2.5" width="2.4" height="7" rx=".6" />
+                  <rect x="-1.2" y="-2.5" width="2.4" height="7" rx=".6" />
+                  <rect x="4.1" y="-2.5" width="2.4" height="7" rx=".6" />
+                  <rect x="-8" y="5.5" width="16" height="2.4" rx=".8" />
+                </g>
+              </g>
+            </g>
+          )
+        })}
+      </g>
+      <rect x="-24" y="-24" width="48" height="48" rx="14" fill="var(--ink)" />
+      <text x="0" y="1" textAnchor="middle" dominantBaseline="central" fontSize="22" fontWeight="700" fill="var(--surface)">K</text>
+    </svg>
   )
 }

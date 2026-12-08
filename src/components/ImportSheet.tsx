@@ -55,7 +55,7 @@ export function ImportSheet({ accountId, onClose }: { accountId?: string; onClos
     <Modal title="Import entries" sub="From a CSV or Excel file. You check the columns before anything is added." onClose={onClose}>
       <div className="stack" style={{ gap: 16 }}>
         <label
-          className={`drop ${drag ? 'over' : ''} ${grid ? 'done' : ''}`}
+          className={`drop-row ${drag ? 'over' : ''} ${grid ? 'done' : ''}`}
           onDragOver={(e) => { e.preventDefault(); setDrag(true) }}
           onDragLeave={() => setDrag(false)}
           onDrop={(e) => { e.preventDefault(); setDrag(false); const f = e.dataTransfer.files[0]; if (f) load(f) }}

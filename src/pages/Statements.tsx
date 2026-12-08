@@ -6,7 +6,7 @@ import { AccountLogo } from '../components/BankLogo'
 import { sampleStatementCSV } from '../lib/statement'
 import { money, prettyDate, todayISO } from '../lib/format'
 import { PageHeader } from '../components/PageHeader'
-import { AccountChip, AskKash, Empty, Field } from '../components/ui'
+import { AccountChip, AskKash, Empty } from '../components/ui'
 import type { FlagKind } from '../lib/types'
 import { KTable } from '../components/KTable'
 import { Chip, type ChipColor } from '@/components/base/badges/chip'
@@ -49,18 +49,23 @@ export function Statements() {
       <PageHeader title="Statements" sub="Load a statement and Kash spots where balancing is needed, and how much." />
 
       {!st && (
-        <div className="grid g-split" style={{ alignItems: 'start' }}>
-          <section className="card stack">
-            <Field label="Account" help={accountId ? undefined : 'Kash reads the bank, account name or last 4 digits from the file.'}>
-              <select className="select" value={accountId} onChange={(e) => setAccountId(e.target.value)} aria-label="Statement account">
-                <option value="">Work it out from the file</option>
-                {live.map((a) => <option key={a.id} value={a.id}>{a.name}{a.institution ? ` · ${a.institution.split('·')[0].trim()}` : ''}{a.last4 ? ` ··${a.last4}` : ''}</option>)}
-              </select>
-            </Field>
+        <section className="card">
+          <div className="stmt-form">
+            <div className="stmt-step">
+              <div className="stmt-step-head"><span className="stmt-n">1</span><label className="stmt-label" htmlFor="stmt-account">Account</label></div>
+              <div className="stmt-help">Leave it on “Work it out” and Kash reads the bank, account name or last 4 digits from the file.</div>
+              <div className="stmt-body">
+                <select id="stmt-account" className="select" value={accountId} onChange={(e) => setAccountId(e.target.value)}>
+                  <option value="">Work it out from the file</option>
+                  {live.map((a) => <option key={a.id} value={a.id}>{a.name}{a.institution ? ` · ${a.institution.split('·')[0].trim()}` : ''}{a.last4 ? ` ··${a.last4}` : ''}</option>)}
+                </select>
+              </div>
+            </div>
+
             {unsure && (
-              <div className="which-bank" role="alert">
-                <div style={{ fontWeight: 500 }}>Which bank is “{unsure.name}” from?</div>
-                <div className="small muted">Kash couldn’t tell from the file. Pick the account and it’ll read it.</div>
+              <div className="which-bank stmt-body" role="alert">
+                <div style={{ fontWeight: 500 }}>Which account is “{unsure.name}” from?</div>
+                <div className="small muted">Kash couldn’t tell from the file. Pick one and it reads it straight away.</div>
                 <div className="row wrap" style={{ gap: 6, marginTop: 8 }}>
                   {live.map((a) => (
                     <button key={a.id} className="plan-acct" onClick={() => load(unsure.name, unsure.text, a.id)}>
@@ -70,42 +75,50 @@ export function Statements() {
                 </div>
               </div>
             )}
-            <label
-              className={`drop ${over ? 'over' : ''}`}
-              onDragOver={(e) => { e.preventDefault(); setOver(true) }}
-              onDragLeave={() => setOver(false)}
-              onDrop={async (e) => {
-                e.preventDefault()
-                setOver(false)
-                const f = e.dataTransfer.files[0]
-                if (f) load(f.name, await f.text())
-              }}
-            >
-              <FileUp size={26} color="var(--ink-3)" />
-              <div style={{ fontWeight: 500, marginTop: 8 }}>Drop a CSV export here</div>
-              <div className="small faint">or click to choose a file. Most banks and apps can export CSV.</div>
-              <input type="file" accept=".csv,text/csv,.txt" hidden onChange={async (e) => { const f = e.target.files?.[0]; if (f) load(f.name, await f.text()) }} />
-            </label>
-            <div className="row">
-              <span className="small faint">No statement handy?</span>
-              <button className="btn sm" onClick={() => { setAccountId('acc_everyday'); s.loadStatement('acc_everyday', 'sample-everyday.csv', sampleStatementCSV(todayISO())); s.notify('Loaded a sample Everyday statement') }} disabled={!live.some((a) => a.id === 'acc_everyday')}>
-                Try a sample statement
-              </button>
+
+            <div className="stmt-step">
+              <div className="stmt-step-head"><span className="stmt-n">2</span><span className="stmt-label">Upload the statement</span></div>
+              <div className="stmt-help">A CSV export. Most banks and money apps can make one. It’s read as soon as you drop it.</div>
+              <div className="stmt-body">
+                <label
+                  className={`stmt-drop ${over ? 'over' : ''}`}
+                  onDragOver={(e) => { e.preventDefault(); setOver(true) }}
+                  onDragLeave={() => setOver(false)}
+                  onDrop={async (e) => {
+                    e.preventDefault()
+                    setOver(false)
+                    const f = e.dataTransfer.files[0]
+                    if (f) load(f.name, await f.text())
+                  }}
+                >
+                  <FileUp size={22} />
+                  <span style={{ fontWeight: 550 }}>Drop a CSV here, or choose a file</span>
+                  <span className="tiny faint">.csv or .txt</span>
+                  <input type="file" accept=".csv,text/csv,.txt" hidden onChange={async (e) => { const f = e.target.files?.[0]; if (f) load(f.name, await f.text()) }} />
+                </label>
+              </div>
             </div>
-          </section>
-          <section className="card stack">
-            <Field label="…or paste lines" help="One per line: date, description, amount. Negative amounts are money out.">
-              <textarea className="textarea" rows={9} value={paste} onChange={(e) => setPaste(e.target.value)} placeholder={'2026-12-03, Transfer to Ally savings, -200\n2026-12-03, Whole Foods, -64.20'} style={{ fontFamily: 'ui-monospace, Menlo, monospace', fontSize: 12.5 }} />
-            </Field>
-            <div className="row">
-              <span className="spacer" />
+
+            <div className="stmt-or">or</div>
+
+            <div className="stmt-step">
+              <div className="stmt-step-head"><span className="stmt-n">3</span><label className="stmt-label" htmlFor="stmt-paste">Paste lines</label></div>
+              <div className="stmt-help">One per line: date, description, amount. Negative amounts are money out.</div>
+              <div className="stmt-body">
+                <textarea id="stmt-paste" className="textarea" rows={6} value={paste} onChange={(e) => setPaste(e.target.value)} placeholder={'2026-12-03, Transfer to savings, -200\n2026-12-03, Groceries, -64.20'} style={{ fontFamily: 'var(--font-mono)', fontSize: 12.5, width: '100%' }} />
+              </div>
+            </div>
+
+            <div className="stmt-actions">
               <button className="btn primary" disabled={!paste.trim()} onClick={() => load('Pasted lines', paste)}>Read lines</button>
+              {live.some((a) => a.id === 'acc_everyday') && (
+                <button className="link small" onClick={() => { setAccountId('acc_everyday'); s.loadStatement('acc_everyday', 'sample-everyday.csv', sampleStatementCSV(todayISO())); s.notify('Loaded a sample Everyday statement') }}>Try a sample statement</button>
+              )}
+              <span className="spacer" />
+              <span className="tiny faint">Read on this device. Nothing is uploaded.</span>
             </div>
-            <div className="small faint">
-              PDF statements and direct bank connections come later. For now, CSV or your shared note keep things private: nothing leaves this device unless you ask an online AI model.
-            </div>
-          </section>
-        </div>
+          </div>
+        </section>
       )}
 
       {st && (
