@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ArrowLeft, Plus, Sparkles, Trash2, Wand2 } from 'lucide-react'
 import { useStore } from '../lib/store'
-import { PRESETS, essentialsBaseline, makePlan, planTotal, recommendPlan, type BucketDraft, type Goal } from '../lib/plan'
+import { PRESETS, autoAssign, essentialsBaseline, makePlan, planTotal, recommendPlan, type BucketDraft, type Goal } from '../lib/plan'
 import { monthlyCashflow } from '../lib/finance'
 import { money } from '../lib/format'
 import { Field, Modal } from './ui'
@@ -27,7 +27,7 @@ function PlanSetupDialog() {
   const usePreset = (id: string) => {
     const p = PRESETS.find((x) => x.id === id)!
     setName(p.name.split(' · ')[0])
-    setDrafts(p.buckets.map((b) => ({ ...b, accountIds: [] })))
+    setDrafts(autoAssign(p.buckets.map((b) => ({ ...b, accountIds: [] })), s.accounts))
     go('build')
   }
   const title = view === 'choose' ? 'Choose your plan' : view === 'kash' ? 'Let Kash suggest a plan' : s.plan ? 'Edit your plan' : 'Set up your plan'
@@ -52,7 +52,7 @@ function PlanSetupDialog() {
           </div>
         </div>
       )}
-      {view === 'kash' && <KashQuestions onBack={() => go('choose')} onDone={(d) => { setName('Kash’s plan'); setDrafts(d); go('build') }} />}
+      {view === 'kash' && <KashQuestions onBack={() => go('choose')} onDone={(d) => { setName('Kash’s plan'); setDrafts(autoAssign(d, s.accounts)); go('build') }} />}
       {view === 'build' && <PlanEditor name={name} setName={setName} drafts={drafts} setDrafts={setDrafts} onBack={() => go('choose')} onSave={close} />}
     </Modal>
   )
@@ -139,6 +139,7 @@ function PlanEditor({ name, setName, drafts, setDrafts, onBack, onSave }: { name
         <span className="plan-left-bar" aria-hidden>{drafts.map((d, i) => <i key={i} style={{ width: `${Math.max(0, d.percent)}%`, background: `var(--series-${(i % 6) + 1})` }} />)}</span>
         <span className="small">{Math.abs(left) < 0.01 ? 'Adds up to 100%' : left > 0 ? `${left}% left to give out` : `${-left}% too much`}</span>
       </div>
+      <p className="tiny faint" style={{ margin: 0 }}>Each account sits in one bucket, so your balances are already sorted. Tap a bank to move it.</p>
       {drafts.map((d, i) => (
         <div key={i} className="plan-edit">
           <div className="row" style={{ gap: 8 }}>
@@ -159,7 +160,7 @@ function PlanEditor({ name, setName, drafts, setDrafts, onBack, onSave }: { name
             {live.map((a) => {
               const on = (d.accountIds ?? []).includes(a.id)
               return (
-                <button key={a.id} type="button" className={`plan-acct ${on ? 'on' : ''}`} aria-pressed={on} onClick={() => up(i, { accountIds: on ? (d.accountIds ?? []).filter((x) => x !== a.id) : [...(d.accountIds ?? []), a.id] })}>
+                <button key={a.id} type="button" className={`plan-acct ${on ? 'on' : ''}`} aria-pressed={on} onClick={() => !on && setDrafts((all) => all.map((x, j) => ({ ...x, accountIds: j === i ? [...(x.accountIds ?? []), a.id] : (x.accountIds ?? []).filter((id) => id !== a.id) })))}>
                   <i className="dot" style={{ background: `var(--series-${a.colorSlot})` }} />{a.name}{on && (d.accountIds ?? [])[0] === a.id && (d.accountIds ?? []).length > 1 ? ' · main' : ''}
                 </button>
               )

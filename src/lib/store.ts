@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import type { Account, EntrySource, ForeignAmount, FxSetting, Income, LoadedStatement, Loan, NoteState, Page, Plan, Settlement, ShareStatus, StatementFlag, Transaction } from './types'
-import { accountLabel, adviseAll, shareKey, splitIncome } from './plan'
+import { accountLabel, adviseAll, autoAssign, shareKey, splitIncome } from './plan'
 import { buildSampleData } from './sampleData'
 import { applySettlement } from './finance'
 import { parseNote, fingerprint, type NoteEntry, type NoteOptions } from './noteParser'
@@ -61,7 +61,7 @@ interface State extends Data {
   /** Saves a snapshot so the next change can be undone. */
   checkpoint: () => void
 
-  addAccount: (a: Omit<Account, 'id'>) => Account
+  addAccount: (a: Omit<Account, 'id'>, bucketId?: string) => Account
   updateAccount: (id: string, patch: Partial<Account>) => void
   archiveAccount: (id: string) => void
 
@@ -91,9 +91,8 @@ interface State extends Data {
   /** The plan chooser has been offered once on first run. */
   planPrompted: boolean
   setPlanSetup: (v: State['planSetup']) => void
-  /** Group money by the plan's buckets (banks nested inside) or show banks on their own. Saved. */
-  groupBy: 'plan' | 'bank'
-  setGroupBy: (g: 'plan' | 'bank') => void
+  /** Moves an account into one bucket of the plan (and out of any other). */
+  assignAccount: (accountId: string, bucketId: string) => void
   setFx: (fx: FxSetting | null) => void
   /** Records income in an account and splits it by the plan into shares to send. */
   logIncome: (i: { amount: number; accountId: string; date?: string; original?: ForeignAmount; note?: string; category?: string }) => Income | null
@@ -126,13 +125,16 @@ export function noteOptions(s: Pick<Data, 'plan' | 'fx'>): NoteOptions {
   }
 }
 
-/** True when money should be shown by plan bucket: there is a plan and the person hasn't switched to banks. */
-export const byPlan = (s: Pick<State, 'plan' | 'groupBy'>) => !!s.plan && s.groupBy !== 'bank'
+/** Money is grouped by plan bucket whenever there is a plan. */
+export const byPlan = (s: Pick<State, 'plan'>) => !!s.plan
 
-/** An account's display name: "Bucket (Bank)" when grouping by plan, the bank's own name otherwise. */
-export function labelOf(s: Pick<State, 'plan' | 'groupBy' | 'accounts'>, id: string) {
-  return accountLabel(s.plan, s.accounts.find((a) => a.id === id), byPlan(s))
+/** An account's display name: "Bucket (Bank)" once there is a plan, the bank's own name before. */
+export function labelOf(s: Pick<State, 'plan' | 'accounts'>, id: string) {
+  return accountLabel(s.plan, s.accounts.find((a) => a.id === id))
 }
+
+/** A plan with every live account in exactly one bucket. */
+const withAccounts = (plan: Plan, accounts: Account[]): Plan => ({ ...plan, buckets: autoAssign(plan.buckets, accounts) })
 
 const snapshot = (s: State): Data => ({
   accounts: s.accounts,
@@ -179,10 +181,16 @@ export const useStore = create<State>()(
         set({ ...last, history: h.slice(0, -1), toast: { id: uid('toast'), text: 'Undone' } })
       },
 
-      addAccount: (a) => {
+      addAccount: (a, bucketId) => {
         const acc = { ...a, id: uid('acc') }
         get().checkpoint()
-        set((s) => ({ accounts: [...s.accounts, acc] }))
+        set((s) => {
+          const accounts = [...s.accounts, acc]
+          if (!s.plan) return { accounts }
+          // Every account sits in a bucket: the one picked, or the best guess.
+          const buckets = bucketId ? s.plan.buckets.map((b) => (b.id === bucketId ? { ...b, accountIds: [...b.accountIds, acc.id] } : b)) : s.plan.buckets
+          return { accounts, plan: withAccounts({ ...s.plan, buckets }, accounts) }
+        })
         return acc
       },
       updateAccount: (id, patch) => set((s) => ({ accounts: s.accounts.map((a) => (a.id === id ? { ...a, ...patch } : a)) })),
@@ -311,14 +319,17 @@ export const useStore = create<State>()(
 
       setPlan: (plan) => {
         get().checkpoint()
-        set({ plan })
+        set({ plan: plan ? withAccounts(plan, get().accounts) : null })
       },
       planSetup: null,
       planPrompted: false,
       setPlanSetup: (planSetup) => set((s) => ({ planSetup, planPrompted: s.planPrompted || !!planSetup })),
       setFx: (fx) => set({ fx }),
-      groupBy: 'plan',
-      setGroupBy: (groupBy) => set({ groupBy }),
+      assignAccount: (accountId, bucketId) => {
+        const plan = get().plan
+        if (!plan) return
+        set({ plan: { ...plan, buckets: plan.buckets.map((b) => ({ ...b, accountIds: b.id === bucketId ? (b.accountIds.includes(accountId) ? b.accountIds : [...b.accountIds, accountId]) : b.accountIds.filter((x) => x !== accountId) })) } })
+      },
       logIncome: ({ amount, accountId, date = todayISO(), original, note, category = 'Salary' }) => {
         const s = get()
         if (!s.plan || !(amount > 0)) return null
@@ -391,9 +402,11 @@ export const useStore = create<State>()(
     }),
     {
       name: 'kashalo:data:v1',
-      partialize: (s) => ({ ...snapshot(s), currency: s.currency, theme: s.theme, profile: s.profile, navCollapsed: s.navCollapsed, planPrompted: s.planPrompted, groupBy: s.groupBy }),
+      partialize: (s) => ({ ...snapshot(s), currency: s.currency, theme: s.theme, profile: s.profile, navCollapsed: s.navCollapsed, planPrompted: s.planPrompted }),
       onRehydrateStorage: () => (s) => {
         if (s) setFormatCurrency(s.currency)
+        // Older saves could leave accounts outside every bucket: sort them in.
+        if (s?.plan) queueMicrotask(() => useStore.setState((x) => (x.plan ? { plan: withAccounts(x.plan, x.accounts) } : {})))
       },
     },
   ),

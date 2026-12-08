@@ -12,7 +12,7 @@ import {
   spendingByCategory,
 } from '../lib/finance'
 import { parseNote } from '../lib/noteParser'
-import { bucketDebts, bucketPeriod, floorStatus, makePlan, openShares, recommendPlan, adviseAll, bucketOfAccount, shareKey, type Goal } from '../lib/plan'
+import { bucketSummary, floorStatus, makePlan, openShares, pendingPaybacks, recommendPlan, adviseAll, bucketOfAccount, shareKey, type Goal } from '../lib/plan'
 import { money, monthKey, todayISO } from '../lib/format'
 import { CATEGORIES, guessCategory } from '../lib/categories'
 import type { Page } from '../lib/types'
@@ -134,8 +134,15 @@ export const TOOLS: ToolDef[] = [
   },
   {
     name: 'get_plan',
-    description: 'The person’s percentage plan (buckets, percents, what each is for, which accounts hold it), this month’s share per bucket, shares still to send, and loans netted between buckets.',
+    description:
+      'The person’s plan. Every account sits in exactly one bucket. Per bucket: percent, purpose, its banks, "this_month" (its share of income logged this month, how much is placed) and "total" (the balance of all its banks). Also everything still to send: income shares (already netted against loans) and loan paybacks.',
     parameters: obj({}),
+  },
+  {
+    name: 'move_account',
+    description: 'Move an account into another bucket of the plan. Every account sits in exactly one bucket.',
+    parameters: obj({ account: str('Account name or id.'), bucket: str('Bucket name.') }, ['account', 'bucket']),
+    mutates: true,
   },
   {
     name: 'recommend_plan',
@@ -166,7 +173,7 @@ export const TOOLS: ToolDef[] = [
               percent: num('Percent of each income.'),
               purpose: str('What it is for.'),
               used_for: { type: 'array', items: { type: 'string' } },
-              accounts: { type: 'array', items: { type: 'string' } },
+              accounts: { type: 'array', items: { type: 'string' }, description: 'Optional. Accounts left out are sorted into their best-guess bucket.' },
               floor_months: num('Optional: keep at least this many months of essentials in it.'),
             },
             required: ['name', 'percent'],
@@ -368,20 +375,35 @@ export function runTool(tool: string, input: Record<string, unknown>): ToolOutco
       const plan = s.plan
       const todos = openShares(s.incomes)
       const advice = adviseAll(s.incomes, s.loans)
+      const paybacks = pendingPaybacks(pairwiseTransfers(s.loans).filter((t) => t.amount > 0), s.incomes, s.loans)
       return {
         result: {
           name: plan.name,
-          buckets: plan.buckets.map((b) => ({ name: b.name, percent: b.percent, purpose: b.purpose, used_for: b.usedFor, accounts: b.accountIds.map(name), floor_months: b.floorMonths ?? null, floor: floorStatus(b, s) })),
-          this_month: bucketPeriod(plan, s.incomes).map((r) => ({ bucket: r.bucket.name, share: r.share, placed: r.done, to_send: r.toSend })),
-          to_send: todos.map(({ income, share }) => {
-            const adv = advice.get(shareKey(income.id, share.bucketId))
-            return { income_id: income.id, date: income.date, bucket: plan.buckets.find((b) => b.id === share.bucketId)?.name, from: name(income.accountId), to: name(share.toAccountId), send_now: adv?.send, netted_against_loans: adv?.netted }
-          }),
-          between_buckets: bucketDebts(plan, s.loans),
+          buckets: bucketSummary(plan, s.accounts, balances(s), s.incomes).map((r) => ({
+            name: r.bucket.name, percent: r.bucket.percent, purpose: r.bucket.purpose, used_for: r.bucket.usedFor, banks: r.accounts.map((a) => a.name),
+            this_month: r.thisMonth, placed_this_month: r.placed, still_to_send_this_month: r.toSend, total: r.total,
+            floor_months: r.bucket.floorMonths ?? null, floor: floorStatus(r.bucket, s),
+          })),
+          to_send: [
+            ...todos.map(({ income, share }) => {
+              const adv = advice.get(shareKey(income.id, share.bucketId))
+              return { kind: 'income share', income_id: income.id, date: income.date, bucket: plan.buckets.find((b) => b.id === share.bucketId)?.name, from: name(income.accountId), to: name(share.toAccountId), send_now: adv?.send, netted_against_loans: adv?.netted }
+            }),
+            ...paybacks.map((t) => ({ kind: 'loan payback', from: name(t.fromId), to: name(t.toId), send_now: t.amount, loans: t.loanIds.length })),
+          ],
         },
         summary: `Read your plan · ${todos.length} share${todos.length === 1 ? '' : 's'} to send`,
         mutated: false,
       }
+    }
+    case 'move_account': {
+      if (!s.plan) throw new Error('There is no plan yet, so there are no buckets.')
+      const acc = need(findAccount(s.accounts, input.account as string, s.plan), input.account)
+      const b = s.plan.buckets.find((x) => x.name.toLowerCase() === String(input.bucket).trim().toLowerCase())
+      if (!b) throw new Error(`No bucket called “${input.bucket}”. Buckets: ${s.plan.buckets.map((x) => x.name).join(', ')}.`)
+      s.checkpoint()
+      s.assignAccount(acc.id, b.id)
+      return { result: { ok: true }, summary: `Moved ${acc.name} into ${b.name}`, mutated: true }
     }
     case 'recommend_plan': {
       const buckets = recommendPlan({ monthlyIncome: Number(input.monthly_income), essentials: Number(input.essentials), goal: (input.goal as Goal) ?? 'grow', bufferMonths: Number(input.buffer_months) || 3 })

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { PRESETS, accountLabel, adviseAll, groupAccounts, bucketDebts, bucketPeriod, floorStatus, makePlan, owedBetween, planTotal, recommendPlan, sendAdvice, shareKey, splitIncome } from '../plan'
+import { PRESETS, accountLabel, adviseAll, autoAssign, bucketSummary, groupAccounts, pendingPaybacks, bucketDebts, bucketPeriod, floorStatus, makePlan, owedBetween, planTotal, recommendPlan, sendAdvice, shareKey, splitIncome } from '../plan'
 import type { Account, Income, Loan } from '../types'
 import { findAccount } from '../finance'
 
@@ -136,5 +136,56 @@ describe('grouping accounts by bucket', () => {
     expect(accountLabel(plan, accs[3])).toBe('Cove')
     expect(findAccount(accs, 'Growth (Summit)', plan)?.id).toBe('summit')
     expect(findAccount(accs, 'essentials', plan)?.id).toBe('maple')
+  })
+})
+
+describe('every account in one bucket', () => {
+  const acc = (id: string, name: string, kind: string, purpose: string, categories: string[] = []) =>
+    ({ id, name, institution: '', kind, purpose, categories, openingBalance: 0, aliases: [], colorSlot: 1 }) as unknown as Account
+  const accounts = [
+    acc('daily', 'Daily', 'checking', 'Groceries and transport', ['Groceries']),
+    acc('nest', 'Nest Egg', 'savings', 'Emergency savings'),
+    acc('stocks', 'Stocks', 'investment', 'Index funds'),
+    acc('trips', 'Trips', 'savings', 'Travel and gifts'),
+    acc('misc', 'Misc', 'checking', ''),
+  ]
+  const growthFirst = PRESETS.find((p) => p.id === 'growth-first')!
+
+  it('guesses a bucket for each account and leaves none out', () => {
+    const buckets = autoAssign(growthFirst.buckets.map((b) => ({ ...b, accountIds: [] as string[] })), accounts)
+    const where = Object.fromEntries(accounts.map((a) => [a.id, buckets.find((b) => b.accountIds.includes(a.id))?.name]))
+    expect(where).toEqual({ daily: 'Essentials', nest: 'Stability', stocks: 'Growth', trips: 'Rewards', misc: 'Essentials' })
+    expect(buckets.flatMap((b) => b.accountIds).sort()).toEqual(accounts.map((a) => a.id).sort())
+  })
+
+  it('keeps a choice already made and drops duplicates', () => {
+    const buckets = autoAssign(growthFirst.buckets.map((b, i) => ({ ...b, accountIds: i === 0 ? ['trips'] : i === 3 ? ['trips'] : [] })), accounts)
+    expect(buckets[0].accountIds).toContain('trips')
+    expect(buckets[3].accountIds).not.toContain('trips')
+  })
+
+  it('gives each bucket "this month" from income and "total" from balances', () => {
+    const plan = makePlan('Test', autoAssign(growthFirst.buckets.map((b) => ({ ...b, accountIds: [] as string[] })), accounts))
+    const bal = { daily: 400, nest: 1000, stocks: 2500, trips: 150, misc: 50 }
+    const incomes: Income[] = [
+      { id: 'i1', date: '2026-03-04', accountId: 'daily', amount: 1000, planId: plan.id, shares: splitIncome(plan, 1000, 'daily') },
+      { id: 'i0', date: '2026-02-20', accountId: 'daily', amount: 600, planId: plan.id, shares: splitIncome(plan, 600, 'daily') },
+    ]
+    const sum = bucketSummary(plan, accounts, bal, incomes, '2026-03')
+    const by = Object.fromEntries(sum.map((r) => [r.bucket.name, r]))
+    expect(by.Growth.thisMonth).toBe(500)
+    expect(by.Growth.total).toBe(2500)
+    expect(by.Essentials.thisMonth).toBe(200)
+    expect(by.Essentials.placed).toBe(200) // received in Daily, an Essentials account: kept
+    expect(by.Essentials.total).toBe(450)
+    expect(sum.reduce((x, r) => x + r.total, 0)).toBe(4100)
+  })
+
+  it('does not list a loan payback that an income share already nets', () => {
+    const plan = makePlan('Test', [{ name: 'Safe', percent: 100, purpose: '', usedFor: [], accountIds: ['nest'] }])
+    const loans = [{ id: 'l1', date: '2026-01-01', lenderId: 'daily', borrowerId: 'nest', amount: 300, repaid: 0, reason: '', mode: 'transfer', status: 'open', source: 'manual' }] as Loan[]
+    const incomes: Income[] = [{ id: 'i', date: '2026-01-02', accountId: 'daily', amount: 200, planId: plan.id, shares: splitIncome(plan, 200, 'daily') }]
+    const left = pendingPaybacks([{ fromId: 'nest', toId: 'daily', amount: 300, loanIds: ['l1'] }], incomes, loans)
+    expect(left).toEqual([{ fromId: 'nest', toId: 'daily', amount: 100, loanIds: ['l1'] }])
   })
 })

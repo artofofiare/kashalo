@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import { ArrowRight, Check, CircleDollarSign, Pencil, Sparkles, TriangleAlert, Undo2 } from 'lucide-react'
 import { labelOf, useStore } from '../lib/store'
-import { accountNames, bucketDebts, bucketPeriod, floorStatus, openShares, adviseAll, shareKey, splitIncome } from '../lib/plan'
-import { CURRENCIES, money, monthKey, prettyDate, todayISO } from '../lib/format'
+import { bucketSummary, floorStatus, openShares, adviseAll, pendingPaybacks, shareKey, splitIncome } from '../lib/plan'
+import { balances, outstanding, pairwiseTransfers } from '../lib/finance'
+import { CURRENCIES, money, prettyDate, todayISO } from '../lib/format'
 import { PageHeader } from '../components/PageHeader'
-import { AccountChip, AskKash, Empty, Field, Modal } from '../components/ui'
-import { Chip } from '@/components/base/badges/chip'
+import { AccountChip, Empty, Field, Modal } from '../components/ui'
 import type { Income, Share } from '../lib/types'
 
 /** The Plan page: buckets for this month, the shares still to send, and what buckets owe each other. */
@@ -29,105 +29,121 @@ export function PlanPage() {
       </>
     )
   }
-  const month = monthKey(todayISO())
-  const rows = bucketPeriod(plan, s.incomes, month)
-  const todos = openShares(s.incomes)
-  const debts = bucketDebts(plan, s.loans)
-  const monthIncome = s.incomes.filter((i) => monthKey(i.date) === month).reduce((x, i) => x + i.amount, 0)
+  const rows = bucketSummary(plan, s.accounts, balances(s), s.incomes)
+  const thisMonth = rows.reduce((x, r) => x + r.thisMonth, 0)
+  const total = rows.reduce((x, r) => x + r.total, 0)
   return (
     <>
       <PageHeader
         title={plan.name}
-        sub={`${plan.buckets.map((b) => `${b.name} ${b.percent}%`).join(' · ')}${monthIncome ? ` · ${money(monthIncome, { cents: false })} in this month` : ''}`}
+        sub={`This month ${money(thisMonth, { cents: false })} · Total ${money(total, { cents: false })}`}
         actions={
           <>
-            <button className="btn sm" onClick={() => s.setPlanSetup('build')}><Pencil size={13} /> Edit plan</button>
+            <button className="icon-btn" aria-label="Edit plan" title="Edit plan" onClick={() => s.setPlanSetup('build')}><Pencil size={15} /></button>
             <button className="btn sm primary" onClick={() => setLogging(true)}><CircleDollarSign size={14} /> Log income</button>
           </>
         }
       />
 
       <div className="plan-buckets">
-        {rows.map(({ bucket: b, share, done, toSend }, i) => {
+        {rows.map(({ bucket: b, color, accounts, thisMonth, placed, toSend, total }) => {
           const floor = floorStatus(b, s)
           return (
-            <section key={b.id} className="card plan-bucket" style={{ ['--c' as string]: `var(--series-${(i % 6) + 1})` }}>
+            <section key={b.id} className="card plan-bucket" style={{ ['--c' as string]: color }}>
               <div className="row" style={{ gap: 8 }}>
                 <i className="vz-swatch" style={{ background: 'var(--c)' }} />
                 <b>{b.name}</b>
                 <span className="spacer" />
                 <span className="plan-pct-tag num">{b.percent}%</span>
               </div>
-              <div className="tiny faint plan-for" title={[b.purpose, ...b.usedFor].filter(Boolean).join(' · ')}>{b.usedFor.length ? b.usedFor.join(', ') : b.purpose || 'No purpose yet'}</div>
-              <div className="plan-figure num">{money(share, { cents: false })}</div>
-              <div className="plan-meter" aria-label={`${money(done)} placed of ${money(share)}`}><span style={{ width: `${share ? Math.min(100, (done / share) * 100) : 0}%` }} /></div>
-              <div className="row tiny" style={{ gap: 6 }}>
-                <span className="faint">{share ? `${money(done, { cents: false })} placed` : 'No income yet this month'}</span>
-                <span className="spacer" />
-                {toSend > 0 && <span style={{ color: 'var(--warn)' }}>{money(toSend, { cents: false })} to send</span>}
+              <div className="tiny faint plan-for" title={[b.purpose, ...b.usedFor].filter(Boolean).join(' · ')}>{b.purpose || b.usedFor.join(', ') || 'No purpose yet'}</div>
+              <div className="plan-figs">
+                <div><span className="k">This month</span><span className="num">{money(thisMonth, { cents: false })}</span></div>
+                <div><span className="k">Total</span><span className="num">{money(total, { cents: false })}</span></div>
               </div>
-              {b.split && share > 0 && <div className="tiny faint">{b.split.map((x) => `${x.label} ${money((share * x.percent) / 100, { cents: false })}`).join(' · ')}</div>}
-              <div className="tiny faint">{b.accountIds.length ? accountNames(s.accounts, b.accountIds) : <button className="link" onClick={() => s.setPlanSetup('build')}>Pick its account</button>}</div>
+              {thisMonth > 0 && (
+                <>
+                  <div className="plan-meter" aria-label={`${money(placed)} placed of ${money(thisMonth)}`}><span style={{ width: `${Math.min(100, (placed / thisMonth) * 100)}%` }} /></div>
+                  <div className="row tiny" style={{ gap: 6 }}>
+                    <span className="faint">{money(placed, { cents: false })} placed</span>
+                    <span className="spacer" />
+                    {toSend > 0 && <span style={{ color: 'var(--warn)' }}>{money(toSend, { cents: false })} to send</span>}
+                  </div>
+                </>
+              )}
+              <div className="tiny faint">{accounts.length ? accounts.map((a) => a.name).join(', ') : 'No account yet'}</div>
               {floor && !floor.ok && (
-                <div className="plan-warn tiny"><TriangleAlert size={12} /> {money(floor.have, { cents: false })} is under {b.floorMonths} months of essentials ({money(floor.need, { cents: false })})</div>
+                <div className="plan-warn tiny"><TriangleAlert size={12} /> Under {b.floorMonths} months of essentials ({money(floor.need, { cents: false })})</div>
               )}
             </section>
           )
         })}
       </div>
 
-      <div className="grid g-home" style={{ marginTop: 16 }}>
-        <section className="card">
-          <div className="card-head">
-            <h2 className="card-title">To send</h2>
-            <span className="hint">{todos.length ? `${todos.length} share${todos.length === 1 ? '' : 's'} waiting` : 'All placed'}</span>
-          </div>
-          {todos.length === 0 ? (
-            <Empty title={s.incomes.length ? 'Every share is where it belongs' : 'No income logged yet'}>{s.incomes.length ? null : 'Log income and Kashalo splits it by your plan.'}</Empty>
-          ) : (
-            <div className="list">{todos.map(({ income, share }) => <SendRow key={income.id + share.bucketId} income={income} share={share} />)}</div>
-          )}
-          <RecentIncome />
-        </section>
-
-        <div className="stack" style={{ gap: 16 }}>
-          <section className="card">
-            <div className="card-head">
-              <h2 className="card-title">Between buckets</h2>
-              <span className="hint">Loans, netted per pair</span>
-            </div>
-            {debts.length === 0 ? (
-              <Empty title="No bucket owes another">Loans between accounts in different buckets show up here.</Empty>
-            ) : (
-              <div className="list">
-                {debts.map((d) => (
-                  <div key={d.fromBucket + d.toBucket} className="list-row">
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div className="small">{d.fromBucket} <ArrowRight size={11} className="faint" /> {d.toBucket}</div>
-                      <div className="tiny faint">{d.loans} loan{d.loans === 1 ? '' : 's'} · {money(d.total, { cents: false })} in all</div>
-                    </div>
-                    {d.left > 0.005 ? <Chip variant="caption" color="yellow">{money(d.left, { cents: false })} left</Chip> : <Chip variant="caption" color="lime"><Check size={11} /> Paid</Chip>}
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-          <section className="card">
-            <div className="card-head"><h2 className="card-title">Ask Kash</h2></div>
-            <div className="stack" style={{ gap: 8 }}>
-              <AskKash prompt="What do I still need to send from my last income, and where?" label="What do I still need to send?" />
-              <AskKash prompt="Is my plan working? Compare what each bucket got with what I spent from it." label="Is my plan working?" />
-            </div>
-          </section>
-        </div>
-      </div>
+      <section className="card" style={{ marginTop: 16 }}>
+        <SendList />
+        <RecentIncome />
+      </section>
 
       {logging && <LogIncome onClose={() => setLogging(false)} />}
     </>
   )
 }
 
-function SendRow({ income, share }: { income: Income; share: Share }) {
+/**
+ * One list of everything to send: income shares (already netted against loans between the same
+ * two accounts) and loan paybacks that no share covers.
+ */
+export function useSendItems() {
+  const s = useStore()
+  const advice = adviseAll(s.incomes, s.loans)
+  const shares = openShares(s.incomes)
+    .map(({ income, share }) => ({ income, share, adv: advice.get(shareKey(income.id, share.bucketId)) }))
+    .filter((x) => x.adv)
+  const paybacks = pendingPaybacks(pairwiseTransfers(s.loans).filter((t) => t.amount > 0), s.incomes, s.loans)
+  const total = shares.reduce((x, i) => x + i.adv!.send, 0) + paybacks.reduce((x, t) => x + t.amount, 0)
+  return { shares, paybacks, total, count: shares.length + paybacks.length }
+}
+
+function SendList({ compact }: { compact?: boolean }) {
+  const s = useStore()
+  const { shares, paybacks, total, count } = useSendItems()
+  const limit = compact ? 4 : Infinity
+  return (
+    <>
+      <div className="card-head">
+        {compact ? <h2 className="card-title"><button className="card-title link" onClick={() => s.setPage(s.plan ? 'plan' : 'balance')}>To send <ArrowRight size={12} className="chev" /></button></h2> : <h2 className="card-title">To send</h2>}
+        <span className="spacer" />
+        <span className="hint">{count ? `${count} transfer${count === 1 ? '' : 's'}` : 'All square'}</span>
+      </div>
+      {count === 0 ? (
+        compact ? <div className="small muted">Nothing to send. Every account is where it should be.</div> : <Empty title="Nothing to send">Log income and Kashalo splits it by your plan.</Empty>
+      ) : (
+        <>
+          {compact && <div className="vz-number num" style={{ fontSize: 22, marginBottom: 6 }}>{money(total, { cents: false })}</div>}
+          <div className="list">
+            {shares.slice(0, limit).map(({ income, share }) => <SendRow key={income.id + share.bucketId} income={income} share={share} compact={compact} />)}
+            {paybacks.slice(0, Math.max(0, limit - shares.length)).map((t) => (
+              <div key={t.fromId + t.toId} className="list-row plan-send">
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div className="row small" style={{ gap: 5, flexWrap: 'wrap' }}>
+                    {!compact && <>Send <b className="num">{money(t.amount)}</b></>} <AccountChip id={t.fromId} /> <ArrowRight size={12} className="faint" /> <AccountChip id={t.toId} />
+                  </div>
+                  <div className="tiny faint">Pays back {t.loanIds.length} loan{t.loanIds.length === 1 ? '' : 's'}</div>
+                </div>
+                {compact && <b className="num small">{money(t.amount, { cents: false })}</b>}
+                <button className={`btn sm ${compact ? 'ghost' : 'primary'}`} onClick={() => { s.settle(t.fromId, t.toId, t.amount); s.notify(`Marked ${money(t.amount)} as sent`, true) }}><Check size={13} />{compact ? '' : ' Sent'}</button>
+              </div>
+            ))}
+          </div>
+          {compact && count > limit && <button className="link small" style={{ marginTop: 8 }} onClick={() => s.setPage(s.plan ? 'plan' : 'balance')}>See all {count}</button>}
+        </>
+      )}
+    </>
+  )
+}
+
+function SendRow({ income, share, compact }: { income: Income; share: Share; compact?: boolean }) {
   const s = useStore()
   const [part, setPart] = useState<string | null>(null)
   const bucket = s.plan?.buckets.find((b) => b.id === share.bucketId)
@@ -136,6 +152,19 @@ function SendRow({ income, share }: { income: Income; share: Share }) {
   const from = income.accountId
   const to = share.toAccountId
   const nameOf = (id: string) => labelOf(s, id)
+  const sent = () => { s.markShare(income.id, share.bucketId, 'sent'); s.notify(`${bucket.name} share sent to ${nameOf(to)}`, true) }
+  if (compact) {
+    return (
+      <div className="list-row plan-send">
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div className="row small" style={{ gap: 5, flexWrap: 'wrap' }}><AccountChip id={from} /> <ArrowRight size={12} className="faint" /> <AccountChip id={to} /></div>
+          <div className="tiny faint">{bucket.name} share of income</div>
+        </div>
+        <b className="num small">{money(adv.send, { cents: false })}</b>
+        <button className="btn sm ghost" aria-label="Mark sent" title="Mark sent" onClick={sent}><Check size={13} /></button>
+      </div>
+    )
+  }
   return (
     <div className="list-row plan-send">
       <div style={{ flex: 1, minWidth: 0 }}>
@@ -151,7 +180,7 @@ function SendRow({ income, share }: { income: Income; share: Share }) {
       </div>
       {part === null ? (
         <div className="row" style={{ gap: 4 }}>
-          <button className="btn sm primary" onClick={() => { s.markShare(income.id, share.bucketId, 'sent'); s.notify(`${bucket.name} share sent to ${nameOf(to)}`, true) }}><Check size={13} /> Sent</button>
+          <button className="btn sm primary" onClick={sent}><Check size={13} /> Sent</button>
           <button className="btn sm ghost" onClick={() => setPart(String(adv.send))}>Part</button>
           <button className="btn sm ghost" title={`Leave it in ${nameOf(from)}`} onClick={() => { s.markShare(income.id, share.bucketId, 'kept', { note: `Kept in ${nameOf(from)}` }); s.notify(`${bucket.name} share kept in ${nameOf(from)}`, true) }}>Keep</button>
         </div>
@@ -255,46 +284,26 @@ export function LogIncome({ onClose }: { onClose: () => void }) {
 }
 
 /** Small Home card: shares still to send, linking to the Plan page. */
+/** Home's one transfers card: income shares and loan paybacks together, with how much borrowed money is back. */
 export function ToSendCard() {
   const s = useStore()
-  if (!s.plan) {
-    return (
-      <section className="card">
-        <div className="card-head"><h2 className="card-title">Your plan</h2></div>
-        <p className="small muted" style={{ margin: '0 0 10px' }}>Split every income by percentages, like 50 / 20 / 15 / 15.</p>
-        <button className="btn sm" onClick={() => s.setPlanSetup('choose')}>Choose your plan</button>
-      </section>
-    )
-  }
-  const todos = openShares(s.incomes)
-  const advice = adviseAll(s.incomes, s.loans)
-  const total = todos.reduce((x, t) => x + (advice.get(shareKey(t.income.id, t.share.bucketId))?.send ?? 0), 0)
+  const open = s.loans.reduce((x, l) => x + outstanding(l), 0)
+  const settled = s.loans.reduce((x, l) => x + Math.min(l.amount, l.repaid), 0)
+  const back = open + settled ? (settled / (open + settled)) * 100 : 100
   return (
     <section className="card">
-      <div className="card-head">
-        <h2 className="card-title"><button className="card-title link" onClick={() => s.setPage('plan')}>To send <ArrowRight size={12} className="chev" /></button></h2>
-        <span className="spacer" />
-        <span className="hint">{s.plan.name}</span>
-      </div>
-      {todos.length === 0 ? (
-        <div className="small muted">Every share is placed. <button className="link" onClick={() => s.setPage('plan')}>Log income</button></div>
-      ) : (
-        <>
-          <div className="vz-number num" style={{ fontSize: 22 }}>{money(total, { cents: false })}</div>
-          <div className="tiny faint" style={{ marginBottom: 8 }}>{todos.length} share{todos.length === 1 ? '' : 's'} from your income still to move</div>
-          <div className="list">
-            {todos.slice(0, 3).map(({ income, share }) => {
-              const b = s.plan!.buckets.find((x) => x.id === share.bucketId)
-              const adv = advice.get(shareKey(income.id, share.bucketId))
-              return (
-                <div key={income.id + share.bucketId} className="list-row small" style={{ gap: 6 }}>
-                  <span style={{ flex: 1, minWidth: 0 }} title={`${b?.name} share`}>{labelOf(s, income.accountId)} <span className="faint">→</span> {labelOf(s, share.toAccountId)}</span>
-                  <span className="num">{money(adv?.send ?? 0, { cents: false })}</span>
-                </div>
-              )
-            })}
-          </div>
-        </>
+      <SendList compact />
+      {open + settled > 0 && (
+        <div className="send-back">
+          <div className="plan-meter"><span style={{ width: `${back}%`, background: 'var(--good)' }} /></div>
+          <span className="tiny faint">{back.toFixed(0)}% of borrowed money is back · {money(open, { cents: false })} still out</span>
+        </div>
+      )}
+      {!s.plan && (
+        <div className="vz-stage-nudge">
+          <span style={{ flex: 1 }}>Split every income by percentages, like 50 / 20 / 15 / 15.</span>
+          <button className="btn sm ghost" onClick={() => s.setPlanSetup('choose')}>Choose a plan</button>
+        </div>
       )}
     </section>
   )

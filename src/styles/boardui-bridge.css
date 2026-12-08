@@ -255,5 +255,13 @@ button.vz-stage-row { cursor: pointer; }
 .group-head .nm { display: inline-flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 500; color: var(--ink); }
 .group-head .meta { font-size: 12px; color: var(--ink-3); }
 .group-head .v { margin-left: auto; font-size: 15px; }
-.group-toggle-inline { margin-left: auto; padding-right: 20px; align-self: center; }
-.group-toggle-inline .seg button { height: 24px; padding: 0 10px; font-size: 12px; }
+.group-head .meta { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.group-figs { margin-left: auto; display: flex; gap: 18px; flex: none; }
+.group-figs > span { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.2; }
+.group-figs .k { font-size: 11px; color: var(--ink-3); }
+.group-figs .num { font-size: 15px; color: var(--ink); }
+.plan-figs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.plan-figs > div { display: flex; flex-direction: column; gap: 2px; }
+.plan-figs .k { font-size: 11px; color: var(--ink-3); }
+.plan-figs .num { font-size: 20px; letter-spacing: -0.01em; color: var(--ink); }
+.send-back { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }

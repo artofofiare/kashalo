@@ -6,12 +6,11 @@ import { useChat } from '../ai/chat'
 import type { EntrySource } from '../lib/types'
 import { Chip } from '@/components/base/badges/chip'
 
-/** Names accounts the way the person groups money: "Bucket (Bank)" by plan, or the bank alone. */
+/** Names accounts the way money is grouped: "Bucket (Bank)" once there is a plan. */
 export function useAccountName() {
   const accounts = useStore((s) => s.accounts)
   const plan = useStore((s) => s.plan)
-  const groupBy = useStore((s) => s.groupBy)
-  return (id: string) => labelOf({ accounts, plan, groupBy }, id)
+  return (id: string) => labelOf({ accounts, plan }, id)
 }
 
 export function AccountChip({ id, muted }: { id: string; muted?: boolean }) {
@@ -28,14 +27,6 @@ export function AccountChip({ id, muted }: { id: string; muted?: boolean }) {
   )
 }
 
-/** Switch between grouping money by plan bucket or by bank. Hidden until there is a plan. */
-export function GroupToggle() {
-  const plan = useStore((s) => s.plan)
-  const groupBy = useStore((s) => s.groupBy)
-  const setGroupBy = useStore((s) => s.setGroupBy)
-  if (!plan) return null
-  return <Seg<'plan' | 'bank'> value={groupBy} onChange={setGroupBy} options={[{ value: 'plan', label: 'By plan' }, { value: 'bank', label: 'By bank' }]} />
-}
 
 export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   useEffect(() => {

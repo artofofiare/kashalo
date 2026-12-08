@@ -86,6 +86,98 @@ export function accountLabel(plan: Plan | null, account: Account | undefined, by
   return b ? `${b.name} (${account.name})` : account.name
 }
 
+// ── Sorting accounts into buckets ──────────────────────────────────────────────
+// Each pair: what a bucket is called or used for → words that point an account at it.
+const HINTS: [RegExp, RegExp][] = [
+  [/grow|invest|wealth|future|build|asset/, /invest|brokerage|stock|crypto|etf|fund|pension|retire|bond|shares/g],
+  [/stab|safe|emergenc|buffer|secur|reserve|rainy/, /emergenc|saving|reserve|rainy|buffer|safety|high-yield/g],
+  [/reward|\bfun\b|joy|want|treat|play|lifestyle|gift|enjoy/, /travel|goal|\bfun\b|gift|treat|holiday|vacation|shopping|entertain|hobb|trip/g],
+  [/essential|need|living|bill|run|everyday|spend/, /bill|rent|grocer|everyday|checking|current|utilit|transport|spend|cash|wallet|food/g],
+  [/debt|payoff|\bowe/, /credit|loan|debt|card/g],
+]
+
+const textOfAccount = (a: Account) => [a.name, a.institution, a.purpose, a.kind, ...a.categories].join(' ').toLowerCase()
+const textOfBucket = (b: Pick<Bucket, 'name' | 'purpose' | 'usedFor'>) => [b.name, b.purpose, ...b.usedFor].join(' ').toLowerCase()
+
+/** The bucket an account most likely belongs to, from its name, type, purpose and what it pays for. */
+export function guessBucket<B extends Pick<Bucket, 'name' | 'purpose' | 'usedFor' | 'percent'>>(buckets: B[], account: Account): B | undefined {
+  if (!buckets.length) return undefined
+  const at = textOfAccount(account)
+  let best: { b: B; score: number } | undefined
+  for (const b of buckets) {
+    const bt = textOfBucket(b)
+    let score = 0
+    for (const [bucketRe, accRe] of HINTS) if (bucketRe.test(bt)) score += new Set(at.match(accRe) ?? []).size * 2
+    for (const tag of [...b.usedFor, b.name]) if (tag && at.includes(tag.toLowerCase())) score += 1
+    if (!best || score > best.score || (score === best.score && b.percent > best.b.percent)) best = { b, score }
+  }
+  // Nothing matched at all: everyday money is the safest home.
+  if (best && best.score === 0) return buckets.find((b) => HINTS[3][0].test(textOfBucket(b))) ?? best.b
+  return best?.b
+}
+
+/**
+ * Every live account in exactly one bucket: the first bucket that lists it keeps it, and any
+ * account no bucket lists goes to its best-guess bucket.
+ */
+export function autoAssign<B extends Pick<Bucket, 'name' | 'purpose' | 'usedFor' | 'percent'> & { accountIds?: string[] }>(buckets: B[], accounts: Account[]): B[] {
+  const live = accounts.filter((a) => !a.archived)
+  const seen = new Set<string>()
+  const out = buckets.map((b) => {
+    const ids = (b.accountIds ?? []).filter((id) => !seen.has(id) && live.some((a) => a.id === id))
+    ids.forEach((id) => seen.add(id))
+    return { ...b, accountIds: ids }
+  })
+  for (const a of live) {
+    if (seen.has(a.id)) continue
+    const g = guessBucket(out, a)
+    if (g) g.accountIds = [...g.accountIds, a.id]
+  }
+  return out
+}
+
+export interface BucketSummary {
+  bucket: Bucket
+  color: string
+  accounts: Account[]
+  /** This month: the bucket's share of income logged this month. */
+  thisMonth: number
+  /** Of this month's share, how much is already in place (sent or kept). */
+  placed: number
+  toSend: number
+  /** Total: the balance of all the bucket's accounts right now. */
+  total: number
+}
+
+/** "This month" and "Total" for every bucket. */
+export function bucketSummary(plan: Plan, accounts: Account[], bal: Record<string, number>, incomes: Income[], month = monthKey(todayISO())): BucketSummary[] {
+  const period = bucketPeriod(plan, incomes, month)
+  return groupAccounts(plan, accounts.filter((a) => !a.archived), bal)
+    .filter((g): g is AccountGroup & { bucket: Bucket } => !!g.bucket)
+    .map((g) => {
+      const p = period.find((x) => x.bucket.id === g.bucket.id)!
+      return { bucket: g.bucket, color: g.color, accounts: g.accounts, thisMonth: p.share, placed: p.done, toSend: p.toSend, total: g.total }
+    })
+}
+
+/**
+ * Loan paybacks still to send once open income shares are counted: a share that nets a loan
+ * between the same two accounts already squares it, so it isn't listed twice.
+ */
+export function pendingPaybacks<T extends { fromId: string; toId: string; amount: number }>(transfers: T[], incomes: Income[], loans: Loan[]): T[] {
+  const covered = new Map<string, number>()
+  for (const { income, share } of openShares(incomes)) {
+    const adv = adviseAll(incomes, loans).get(shareKey(income.id, share.bucketId))
+    if (!adv || !adv.netted) continue
+    // netted > 0: the bucket's account owes the receiving one; < 0: the other way round.
+    const [from, to] = adv.netted > 0 ? [share.toAccountId, income.accountId] : [income.accountId, share.toAccountId]
+    covered.set(`${from}|${to}`, (covered.get(`${from}|${to}`) ?? 0) + Math.abs(adv.netted))
+  }
+  return transfers
+    .map((t) => ({ ...t, amount: r2(t.amount - (covered.get(`${t.fromId}|${t.toId}`) ?? 0)) }))
+    .filter((t) => t.amount > 0.005)
+}
+
 export interface AccountGroup {
   id: string
   name: string

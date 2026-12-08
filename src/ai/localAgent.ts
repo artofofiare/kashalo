@@ -62,9 +62,9 @@ export async function runLocalAgent(text: string, hooks: AgentHooks, exec: Exec)
     }
 
     if (s.plan && /\b(left to send|still (?:need )?to send|to send|unsent|shares?)\b/.test(q) && !/\bfrom\b/.test(q)) {
-      const r = call('get_plan') as { to_send: { bucket: string; from: string; to: string; send_now: number }[] }
-      if (!r.to_send.length) return { text: 'Nothing left to send. Every share of your income is placed.', actions }
-      return { text: `Still to send:\n${r.to_send.map((x) => `• ${x.bucket}: ${money(x.send_now)} from ${x.from} to ${x.to}`).join('\n')}`, actions, navigateTo: 'plan' }
+      const r = call('get_plan') as { to_send: { kind: string; bucket?: string; from: string; to: string; send_now: number }[] }
+      if (!r.to_send.length) return { text: 'Nothing left to send. Every share and loan is in place.', actions }
+      return { text: `Still to send:\n${r.to_send.map((x) => `• ${money(x.send_now)} from ${x.from} to ${x.to} (${x.bucket ? `${x.bucket} share` : 'loan payback'})`).join('\n')}`, actions, navigateTo: 'plan' }
     }
 
     // "sent 120 from Everyday to Bills" / "paid back 50 Everyday -> Savings"
