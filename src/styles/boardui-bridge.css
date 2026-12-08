@@ -694,9 +694,11 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
 
 /* ---------- Shared note: A4 sheet + queue panel ---------- */
 .btn.xs { height: 24px; padding: 0 10px; font-size: 12px; border-radius: 7px; }
-.note-layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; align-items: stretch; height: calc(100dvh - 140px); min-height: 520px; }
+.note-layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; align-items: stretch; height: calc(100dvh - 150px); min-height: 520px; }
+.main-inner:has(> .note-layout) { padding-bottom: 20px; }
 .pane-wrap { position: relative; min-height: 0; height: 100%; }
-.pane { height: 100%; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
+.pane { height: 100%; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+.pane::-webkit-scrollbar { display: none; }
 .paper-pane { padding: 0 6px 24px 0; }
 .paper-sheet.a4 { width: min(100%, 720px); margin: 0 auto; aspect-ratio: 1 / 1.414; min-height: fit-content; display: grid; cursor: text; }
 .paper-sheet.a4 > .paper-mirror, .paper-sheet.a4 > .paper-input { grid-area: 1 / 1; }
@@ -831,3 +833,21 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
   .set-row { flex-wrap: wrap; }
   .set-ctl { width: 100%; justify-content: flex-end; }
 }
+
+/* ---------- Side-by-side cards share one height ---------- */
+.bal-pair { align-items: stretch; }
+.bal-queue { display: flex; flex-direction: column; min-height: 320px; }
+/* The queue takes the height the left card sets and scrolls inside it. */
+.bal-queue .fill-scroll { flex: 1; min-height: 0; overflow-y: auto; contain: size; scrollbar-width: none; }
+.bal-queue .fill-scroll::-webkit-scrollbar { display: none; }
+@container (max-width: 980px) { .bal-queue .fill-scroll { contain: none; } }
+.bank-cols { align-items: stretch; }
+.bank-cols > .card { display: flex; flex-direction: column; }
+.bank-cols .bank-paste { flex: 1; min-height: 150px; }
+.bank-cols .provider-list { flex: 1; justify-content: space-between; }
+
+/* ---------- Note: the sheet and the reading light each other up ---------- */
+.nrow { cursor: pointer; transition: background .15s var(--ease); }
+.nrow.hl, .nrow + .nrow.hl { background: color-mix(in srgb, var(--accent) 9%, transparent); border-radius: 12px; }
+.nrow.hl + .nrow { border-top-color: transparent; }
+.paper-mirror .hl { background: color-mix(in srgb, var(--accent) 12%, transparent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 12%, transparent); border-radius: 3px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }

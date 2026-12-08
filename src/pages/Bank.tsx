@@ -88,7 +88,7 @@ export function Bank() {
         <OrbitArt />
       </section>
 
-      <div className="grid g-split bank-cols" style={{ alignItems: 'start' }}>
+      <div className="grid g-split bank-cols">
         <section className="card stack">
           <div className="card-head">
             <h2 className="card-title"><ClipboardPaste size={15} className="title-ic" />Paste bank alerts</h2>

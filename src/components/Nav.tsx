@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from 'react'
-import { Home, Percent, Users, Wallet, Sheet, Scale, NotebookPen, FileSearch, Plus, PanelLeft, ChevronDown, X, Mic, CalendarClock, Landmark } from 'lucide-react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { Home, Percent, Users, Wallet, Sheet, Scale, NotebookPen, FileSearch, Plus, PanelLeft, ChevronDown, X, Mic, CalendarClock, Landmark, Inbox } from 'lucide-react'
 import { dueWithin } from '../lib/bills'
 import { useStore } from '../lib/store'
 import { useChat } from '../ai/chat'
@@ -78,32 +78,33 @@ function VoiceNoteButton() {
 type NavItem = { id: Page; label: string; icon: typeof Wallet; count?: number }
 
 /** Ledger, with the ways money comes in (note, statements, bank) folded under it. */
-function LedgerGroup({ ledger, inputs, renderItem, button }: { ledger: NavItem; inputs: NavItem[]; renderItem: (it: NavItem) => ReactNode; button: (it: NavItem) => ReactNode }) {
+/** "Inputs": the ledger and every way money gets into it. The whole row opens and closes the group. */
+function InputsGroup({ items, renderItem }: { items: NavItem[]; renderItem: (it: NavItem) => ReactNode }) {
   const page = useStore((s) => s.page)
   const collapsed = useStore((s) => s.navCollapsed)
   const setPage = useStore((s) => s.setPage)
-  const childActive = inputs.some((i) => i.id === page)
+  const childActive = items.some((i) => i.id === page)
   const [open, setOpen] = useState(childActive)
   const [fly, setFly] = useState<number | null>(null)
-  const shown = open || childActive
-  const waiting = inputs.reduce((x, i) => x + (i.count ?? 0), 0)
+  useEffect(() => { if (childActive) setOpen(true) }, [childActive, page])
+  const waiting = items.reduce((x, i) => x + (i.count ?? 0), 0)
   return (
     <div
-      className={`nav-group ${shown ? 'open' : ''}`}
+      className={`nav-group ${open ? 'open' : ''}`}
       onMouseEnter={(e) => collapsed && setFly(e.currentTarget.getBoundingClientRect().top)}
       onMouseLeave={() => setFly(null)}
     >
-      <div className="nav-row">
-        {button({ ...ledger, count: shown ? undefined : waiting || undefined })}
-        <button className="nav-caret" aria-label={shown ? 'Hide inputs' : 'Show inputs: note, statements, bank'} aria-expanded={shown} onClick={() => setOpen(!shown)}>
-          <ChevronDown size={13} style={{ transform: shown ? 'none' : 'rotate(-90deg)' }} />
-        </button>
-      </div>
-      {shown && !collapsed && <div className="nav-sub">{inputs.map(renderItem)}</div>}
+      <button className={`nav-item nav-group-head ${collapsed && childActive ? 'active' : ''}`} aria-expanded={open} title="Inputs" onClick={(e) => collapsed ? setFly(e.currentTarget.getBoundingClientRect().top) : setOpen(!open)}>
+        <Inbox size={15} strokeWidth={1.6} />
+        <span className="nav-label">Inputs</span>
+        {!open && !!waiting && <span className="count">{waiting}</span>}
+        <ChevronDown size={13} className="nav-chev" style={{ transform: open ? 'none' : 'rotate(-90deg)' }} />
+      </button>
+      {open && !collapsed && <div className="nav-sub">{items.map(renderItem)}</div>}
       {collapsed && fly !== null && (
         <div className="nav-fly" style={{ top: fly }} role="menu">
-          <div className="nav-fly-head">Ledger and inputs</div>
-          {[ledger, ...inputs].map((it) => (
+          <div className="nav-fly-head">Inputs</div>
+          {items.map((it) => (
             <button key={it.id} role="menuitem" className={`nav-fly-item ${page === it.id ? 'on' : ''}`} onClick={(e) => { e.stopPropagation(); setFly(null); setPage(it.id) }}>
               <it.icon size={14} strokeWidth={1.6} /> {it.label}{!!it.count && <span className="count">{it.count}</span>}
             </button>
@@ -129,8 +130,8 @@ export function Nav() {
     { id: 'balance', label: 'Balance', icon: Scale, count: open },
     { id: 'bills', label: 'Bills', icon: CalendarClock, count: dueWithin(s.bills, 3).length },
   ]
-  const ledger: (typeof items)[number] = { id: 'ledger', label: 'Ledger', icon: Sheet }
   const inputs: typeof items = [
+    { id: 'ledger', label: 'Ledger', icon: Sheet },
     { id: 'note', label: 'Shared note', icon: NotebookPen },
     { id: 'statements', label: 'Statements', icon: FileSearch, count: flags },
     { id: 'bank', label: 'Connect bank', icon: Landmark, count: s.bankReview.length },
@@ -184,7 +185,7 @@ export function Nav() {
       <div className="nav-scroll">
         <div className="nav-section" style={{ paddingTop: 4 }}>Track</div>
         {items.slice(0, 4).map(renderItem)}
-        <LedgerGroup ledger={ledger} inputs={inputs} renderItem={renderItem} button={button} />
+        <InputsGroup items={inputs} renderItem={renderItem} />
         {items.slice(4).map(renderItem)}
         <Recents />
       </div>

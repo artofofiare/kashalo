@@ -13,16 +13,16 @@
   --font-mono: 'Geist Mono Variable', ui-monospace, 'SF Mono', Menlo, monospace;
   --font-display: var(--font-ui);
 
-  --bg: #f7f7f5;
+  --bg: #f6f7f9;
   --surface: #ffffff;
   --surface-2: #ffffff;
-  --sunken: #f3f3f0;
-  --hover: #ececea;
-  --line: #ebebe8;
-  --line-strong: #dcdcd8;
+  --sunken: #f1f3f6;
+  --hover: #e9ecf1;
+  --line: #e6e8ee;
+  --line-strong: #d6d9e1;
   --ink: #101114;
-  --ink-2: #55585f;
-  --ink-3: #8a8d93;
+  --ink-2: #545966;
+  --ink-3: #878c98;
 
   --navy: #0c0e1a;
   --navy-ink: #ffffff;
@@ -42,8 +42,8 @@
 
   --nav-bg: var(--bg);
   --nav-ink: #101114;
-  --nav-ink-2: #55585f;
-  --nav-active: #e9e9e6;
+  --nav-ink-2: #545966;
+  --nav-active: #e9ebf1;
 
   --series-1: #2f80ed;
   --series-2: #ff7a45;
@@ -68,10 +68,10 @@
   --hover: #24252a;
   --line: #25262b;
   --line-strong: #34353b;
-  --ink: #f2f2f0;
+  --ink: #f1f2f5;
   --ink-2: #a9abb1;
   --ink-3: #7b7e85;
-  --navy: #f2f2f0;
+  --navy: #f1f2f5;
   --navy-ink: #0e0f11;
   --brand: #a6d46b;
   --brand-ink: #13200a;
@@ -85,7 +85,7 @@
   --warn-soft: #2e1c14;
   --bad: #f07075;
   --bad-soft: #321a1b;
-  --nav-ink: #f2f2f0;
+  --nav-ink: #f1f2f5;
   --nav-ink-2: #a9abb1;
   --nav-active: #212226;
   --series-1: #5b9df5;
@@ -784,7 +784,10 @@ h1.headline.kf-hero { text-align: center; margin-bottom: 22px; }
 .nav-caret { position: absolute; right: 4px; width: 26px; height: 26px; border-radius: 8px; border: 0; background: none; display: grid; place-items: center; color: var(--ink-3); cursor: pointer; transition: opacity 160ms ease; }
 .nav-caret:hover { background: var(--hover); color: var(--ink); }
 .nav-caret svg { transition: transform 160ms ease; }
-.nav-group .nav-row > .nav-item .count { margin-right: 22px; }
+.nav-group-head { width: 100%; }
+.nav-group-head .nav-chev { margin-left: auto; flex: none; color: var(--ink-3); transition: transform 160ms ease; }
+.nav-group-head .count + .nav-chev { margin-left: 6px; }
+.nav.collapsed .nav-group-head .nav-chev { display: none; }
 .nav-sub { position: relative; display: flex; flex-direction: column; margin-left: 17px; padding-left: 9px; border-left: 1px solid var(--line); margin-top: 2px; margin-bottom: 2px; animation: nav-sub-in 160ms ease; }
 .nav-sub .nav-item { height: 30px; font-size: 13px; }
 @keyframes nav-sub-in { from { opacity: 0; transform: translateY(-3px); } }

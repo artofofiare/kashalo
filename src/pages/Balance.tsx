@@ -114,7 +114,7 @@ export function Balance() {
         </div>
       </section>
 
-      <div className="grid g-hero section-gap" style={{ alignItems: 'start' }}>
+      <div className="grid g-hero section-gap bal-pair">
         <section className="card">
           <div className="card-head" style={{ alignItems: 'center' }}>
             <h2 className="card-title">Transfers to make</h2>
@@ -171,7 +171,7 @@ export function Balance() {
             </div>
           )}
         </section>
-        <section className="card">
+        <section className="card bal-queue">
           <div className="card-head">
             <h2 className="card-title">Queue</h2>
             <span className="hint">{open.length + s.bankReview.length} waiting{todays.length ? ` · ${todays.length} new today` : ''}</span>
@@ -179,7 +179,7 @@ export function Balance() {
           <div className="small muted" style={{ marginBottom: 10 }}>
             What you queued from the note, statements and bank alerts. Nothing changes your accounts until you mark it sent or received.
           </div>
-          <div className="queue-list">
+          <div className="queue-list fill-scroll">
             {open.length === 0 && s.bankReview.length === 0 && <Empty title="Queue is empty">Queue lines from your shared note and they land here.</Empty>}
             {[...s.bankReview].sort((a, b) => b.date.localeCompare(a.date)).map((x) => (
               <div className="q-row" key={x.id} data-focus={`in:${x.id}`}>

@@ -15,9 +15,19 @@ const BULLET = '– '
  * The note as a sheet of A4: ruled lines live on the sheet behind the text and move with it,
  * text wraps onto the next rule, every line starts with a dash, and lines already queued are struck through.
  */
-function Paper({ text, done, onChange }: { text: string; done: Set<string>; onChange: (v: string) => void }) {
+function Paper({ text, done, active, onActive, onChange }: { text: string; done: Set<string>; active: string | null; onActive: (fp: string | null) => void; onChange: (v: string) => void }) {
   const lines = text.split('\n')
   const ref = useRef<HTMLTextAreaElement>(null)
+  // Which line the caret is on, so its reading lights up on the right.
+  const pickLine = () => {
+    const el = ref.current
+    if (!el) return
+    const at = el.selectionStart
+    const start = el.value.lastIndexOf('\n', at - 1) + 1
+    const end = el.value.indexOf('\n', at)
+    const line = el.value.slice(start, end < 0 ? undefined : end).trim()
+    onActive(line && line !== BULLET.trim() ? fingerprint(line) : null)
+  }
   // Enter starts the next line with a dash; Enter on an empty dash line takes the dash away.
   const onKeyDown = (ev: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (ev.key !== 'Enter' || ev.shiftKey || ev.nativeEvent.isComposing) return
@@ -41,7 +51,7 @@ function Paper({ text, done, onChange }: { text: string; done: Set<string>; onCh
     <div className="paper-sheet a4" onClick={() => ref.current?.focus()}>
       <div className="paper-mirror" aria-hidden>
         {lines.map((l, i) => (
-          <span key={i} className={l.trim() && done.has(fingerprint(l.trim())) ? 'struck' : undefined}>
+          <span key={i} data-fp={l.trim() ? fingerprint(l.trim()) : undefined} className={[l.trim() && done.has(fingerprint(l.trim())) ? 'struck' : '', l.trim() && active === fingerprint(l.trim()) ? 'hl' : ''].join(' ').trim() || undefined}>
             {l}
             {'\n'}
           </span>
@@ -54,6 +64,8 @@ function Paper({ text, done, onChange }: { text: string; done: Set<string>; onCh
         spellCheck={false}
         value={text}
         onKeyDown={onKeyDown}
+        onClick={pickLine}
+        onKeyUp={(e) => e.key.startsWith('Arrow') && pickLine()}
         onFocus={() => { if (!text.trim()) onChange(BULLET) }}
         onChange={(e) => onChange(e.target.value)}
         aria-label="Shared note"
@@ -156,6 +168,16 @@ function HowTo() {
   )
 }
 
+/** Bring an element into view inside its own column only, never moving the page. */
+function scrollInPane(el: Element | null) {
+  const pane = el?.closest('.pane')
+  if (!el || !pane) return
+  const r = el.getBoundingClientRect()
+  const p = pane.getBoundingClientRect()
+  if (r.top >= p.top + 8 && r.bottom <= p.bottom - 8) return
+  pane.scrollTo({ top: pane.scrollTop + r.top - p.top - p.height / 2 + r.height / 2, behavior: 'smooth' })
+}
+
 /** A scroll region with the soft top edge, scrolling on its own under the pointer. */
 function Pane({ className, children }: { className?: string; children: React.ReactNode }) {
   const fade = useScrollFade()
@@ -171,6 +193,16 @@ export function Note() {
   const s = useStore()
   const fileRef = useRef<HTMLInputElement>(null)
   const [editing, setEditing] = useState<NoteEntry | null>(null)
+  const [active, setActive] = useState<string | null>(null)
+  // Clicking one side lights up and scrolls to the matching line on the other.
+  const fromSheet = (fp: string | null) => {
+    setActive(fp)
+    if (fp) requestAnimationFrame(() => scrollInPane(document.querySelector(`.note-list [data-fp="${fp}"]`)))
+  }
+  const fromList = (fp: string) => {
+    setActive(fp)
+    requestAnimationFrame(() => scrollInPane(document.querySelector(`.paper-mirror [data-fp="${fp}"]`)))
+  }
   const entries = parseNote(s.note.text, s.accounts, noteOptions(s))
   const done = useMemo(() => new Set(s.note.imported), [s.note.imported])
   // A line is ready to queue once Kash knows when it happened.
@@ -219,7 +251,7 @@ export function Note() {
 
       <div className="note-layout">
         <Pane className="paper-pane">
-          <Paper text={s.note.text} done={done} onChange={s.setNoteText} />
+          <Paper text={s.note.text} done={done} active={active} onActive={fromSheet} onChange={s.setNoteText} />
           <div className="tiny faint paper-foot">Saved {prettyDate(s.note.updatedAt)} · struck-through lines are already queued</div>
         </Pane>
 
@@ -240,7 +272,12 @@ export function Note() {
               const loan = isDone && e.kind === 'loan' ? loanOf(e) : undefined
               const waitingIn = isDone && e.kind === 'inflow' ? s.bankReview.find((x) => x.noteFp === e.fingerprint) : undefined
               return (
-                <div className={`nrow ${isDone ? 'is-done' : ''} ${e.kind}`} key={e.fingerprint + i}>
+                <div
+                  className={`nrow ${isDone ? 'is-done' : ''} ${e.kind} ${active === e.fingerprint ? 'hl' : ''}`}
+                  key={e.fingerprint + i}
+                  data-fp={e.fingerprint}
+                  onClick={(ev) => { if (!(ev.target as HTMLElement).closest('button, input, label, a')) fromList(e.fingerprint) }}
+                >
                   <div className="nrow-top">
                     <span className={`nrow-kind ${e.kind}`}>{e.kind === 'loan' ? 'Owed' : e.kind === 'repayment' ? 'Paid back' : e.kind === 'inflow' ? 'Money in' : 'Unclear'}</span>
                     {e.kind !== 'unclear' && <b className="num nrow-amt">{money(e.amount)}</b>}
