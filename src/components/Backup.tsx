@@ -1,3 +1,4 @@
+import { SetGroup, SetRow } from './SetRows'
 import { useRef, useState } from 'react'
 import { Cloud, Download, Eye, EyeOff, FolderSync, HardDrive, Lock, Upload } from 'lucide-react'
 import { snapshot, useStore } from '../lib/store'
@@ -111,7 +112,7 @@ function RestoreSheet({ file, onDone }: { file: EncryptedBackup; onDone: () => v
 }
 
 /** Backup and sync. Beta: everything lives on this device by design, so the only copy off it is one you make. */
-export function BackupCard() {
+export function BackupGroup() {
   const s = useStore()
   const fileRef = useRef<HTMLInputElement>(null)
   const [sheet, setSheet] = useState<null | { kind: 'backup' } | { kind: 'restore'; file: EncryptedBackup }>(null)
@@ -132,49 +133,24 @@ export function BackupCard() {
   }
 
   return (
-    <section className="card stack">
-      <div className="row" style={{ gap: 8, alignItems: 'center' }}>
-        <h2 className="card-title">Backup and sync</h2>
-        <span className="badge brass">Beta</span>
-      </div>
-      <div className="small muted">
-        <HardDrive size={13} style={{ verticalAlign: '-2px', marginRight: 4 }} />
-        Everything stays on this device, by design. Nothing is sent to a server, so the only copy elsewhere is one you make.
-      </div>
-
-      <div className="bk-row">
-        <Lock size={16} className="bk-ic" />
-        <div className="bk-text">
-          <div className="bk-title">Encrypted backup file</div>
-          <div className="tiny muted">{last ? `Last backup ${ago(last)}` : 'No backup yet'} · locked with your passphrase</div>
-        </div>
-        <div className="row" style={{ gap: 6 }}>
+    <>
+      <SetGroup title="Backup and sync" extra={<span className="badge bb-beta">Beta</span>}>
+        <SetRow icon={<HardDrive size={16} />} title="Stored on this device" desc="Nothing is sent to a server, so the only copy elsewhere is one you make." />
+        <SetRow icon={<Lock size={16} />} title="Encrypted backup file" desc={`${last ? `Last backup ${ago(last)}` : 'No backup yet'} · locked with your passphrase`}>
           <button className="btn sm" onClick={() => setSheet({ kind: 'backup' })}><Download size={14} /> Back up</button>
           <button className="btn sm" onClick={() => fileRef.current?.click()}><Upload size={14} /> Restore</button>
-        </div>
-        <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) pick(f); e.target.value = '' }} />
-      </div>
-
-      <div className="bk-row off">
-        <FolderSync size={16} className="bk-ic" />
-        <div className="bk-text">
-          <div className="bk-title">Auto-backup to a folder</div>
-          <div className="tiny muted">{isDesktop ? 'Coming in the next desktop update.' : 'In the Mac app: a locked copy saved daily to a folder you pick, like iCloud Drive or Dropbox.'}</div>
-        </div>
-        <span className="badge">Mac app</span>
-      </div>
-
-      <div className="bk-row off">
-        <Cloud size={16} className="bk-ic" />
-        <div className="bk-text">
-          <div className="bk-title">Sync across devices</div>
-          <div className="tiny muted">End-to-end encrypted, so only your devices can read it.</div>
-        </div>
-        <span className="badge">Coming soon</span>
-      </div>
+          <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) pick(f); e.target.value = '' }} />
+        </SetRow>
+        <SetRow off icon={<FolderSync size={16} />} title="Auto-backup to a folder" desc={isDesktop ? 'Coming in the next desktop update.' : 'In the Mac app: a locked copy saved daily to a folder you pick, like iCloud Drive or Dropbox.'}>
+          <span className="badge">Mac app</span>
+        </SetRow>
+        <SetRow off icon={<Cloud size={16} />} title="Sync across devices" desc="End-to-end encrypted, so only your devices can read it.">
+          <span className="badge">Coming soon</span>
+        </SetRow>
+      </SetGroup>
 
       {sheet?.kind === 'backup' && <Modal title="Back up your data" sub="Saves a locked file you keep." onClose={() => setSheet(null)}><BackupSheet onDone={() => setSheet(null)} /></Modal>}
       {sheet?.kind === 'restore' && <Modal title="Restore a backup" sub="Unlock it with the passphrase you chose." onClose={() => setSheet(null)}><RestoreSheet file={sheet.file} onDone={() => setSheet(null)} /></Modal>}
-    </section>
+    </>
   )
 }

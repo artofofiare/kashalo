@@ -47,6 +47,13 @@ export interface Profile {
   firstName: string
   lastName: string
   email: string
+  /** Small square picture as a data URL. */
+  avatar?: string
+  /** ISO 3166 two-letter code. */
+  country?: string
+  about?: string
+  /** When this profile was made on this device (YYYY-MM-DD). */
+  since?: string
 }
 
 interface State extends Data {

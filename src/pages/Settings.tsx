@@ -1,14 +1,17 @@
 import { useState } from 'react'
-import { Bot, Cpu, Laptop, Sparkles, RotateCcw, Trash2, ShieldCheck, RefreshCw } from 'lucide-react'
-import { BackupCard } from '../components/Backup'
+import { Bot, Cpu, Laptop, Sparkles, RotateCcw, Trash2, ShieldCheck, RefreshCw, UserRound, SlidersHorizontal, Check, Gift } from 'lucide-react'
+import { BackupGroup } from '../components/Backup'
 import { ago } from '../lib/rates'
 import { useStore } from '../lib/store'
+import { auth, useAuth } from '../lib/auth'
 import { useAISettings, ANTHROPIC_MODELS, HF_SUGGESTED, type ProviderId } from '../ai/settings'
 import { useChat } from '../ai/chat'
 import { CURRENCIES, DISPLAY_CURRENCIES, rateBetween } from '../lib/format'
-import { FieldRow } from '../components/forms'
 import { PageHeader } from '../components/PageHeader'
-import { Field, Seg } from '../components/ui'
+import { Seg } from '../components/ui'
+import { SetGroup, SetRow, Switch } from '../components/SetRows'
+import { initials } from '../components/Account'
+import { InviteSheet } from '../components/Invite'
 
 const PROVIDERS: { id: ProviderId; title: string; body: string; icon: typeof Bot }[] = [
   { id: 'local', title: 'Kash Local', body: 'Built-in and offline. Understands short commands. No key needed.', icon: Laptop },
@@ -17,158 +20,217 @@ const PROVIDERS: { id: ProviderId; title: string; body: string; icon: typeof Bot
   { id: 'openai-compatible', title: 'Local model', body: 'Any OpenAI-compatible server on your machine, such as Ollama or LM Studio. Fully private.', icon: Cpu },
 ]
 
-export function Settings() {
-  const s = useStore()
-  const ai = useAISettings()
-  const [refreshing, setRefreshing] = useState(false)
-  const send = useChat((c) => c.send)
-  const [showKey, setShowKey] = useState(false)
+const SECTIONS = [
+  { id: 'account', label: 'Account', icon: UserRound },
+  { id: 'assistant', label: 'Assistant', icon: Sparkles },
+  { id: 'preferences', label: 'Preferences', icon: SlidersHorizontal },
+  { id: 'backup', label: 'Backup and security', icon: ShieldCheck },
+] as const
+type Section = (typeof SECTIONS)[number]['id']
 
+function AccountSection() {
+  const s = useStore()
+  const a = useAuth()
+  const [inviting, setInviting] = useState(false)
+  const p = s.profile
+  const name = p ? `${p.firstName} ${p.lastName}`.trim() : a.session?.name || 'Guest'
   return (
     <>
-      <PageHeader title="Settings" sub="Your assistant, preferences and data." />
+      <SetGroup title="You">
+        <SetRow
+          icon={<span className="set-avatar">{p?.avatar ? <img src={p.avatar} alt="" /> : p ? initials(p) : <UserRound size={15} />}</span>}
+          title={name}
+          desc={p?.email || a.session?.email || 'No email yet'}
+        >
+          <button className="btn sm" onClick={() => s.setPage('profile')}>Edit profile</button>
+        </SetRow>
+        {a.session ? (
+          <SetRow title="Signed in" desc={`As ${a.session.email}. Your data still lives on this device.`}>
+            <button className="btn sm" onClick={async () => { await auth.logOut(); a.setSession(null); s.notify('Logged out. Your data stays on this device.') }}>Log out</button>
+          </SetRow>
+        ) : (
+          <SetRow title="Save your data to an account" desc="You’re a guest. Everything is kept in this browser only.">
+            <button className="btn sm ghost" onClick={() => a.open('login')}>Log in</button>
+            <button className="btn sm primary" onClick={() => a.open('signup')}>Sign up</button>
+          </SetRow>
+        )}
+      </SetGroup>
+      <SetGroup title="Friends">
+        <SetRow icon={<Gift size={16} />} title="Invite friends" desc="Share a link to Kashalo. They start with their own empty space.">
+          <button className="btn sm" onClick={() => setInviting(true)}>Invite</button>
+        </SetRow>
+      </SetGroup>
+      {inviting && <InviteSheet onClose={() => setInviting(false)} />}
+    </>
+  )
+}
 
-      <section className="card">
-        <div className="card-head">
-          <h2 className="card-title">Assistant</h2>
-          <span className="hint">Pick the model Kash runs on. Switch any time.</span>
-        </div>
-        <div className="grid g-2" style={{ gap: 10 }}>
-          {PROVIDERS.map((p) => (
-            <button key={p.id} className={`provider-card ${ai.provider === p.id ? 'on' : ''}`} onClick={() => ai.set({ provider: p.id })}>
-              <p.icon size={20} color={ai.provider === p.id ? 'var(--accent)' : 'var(--ink-3)'} />
-              <div>
-                <div className="t">{p.title}</div>
-                <div className="small muted">{p.body}</div>
+function AssistantSection() {
+  const ai = useAISettings()
+  const send = useChat((c) => c.send)
+  const [showKey, setShowKey] = useState(false)
+  return (
+    <>
+      <SetGroup title="Model">
+        {PROVIDERS.map((p) => {
+          const on = ai.provider === p.id
+          return (
+            <button key={p.id} type="button" className={`set-row set-pick ${on ? 'on' : ''}`} onClick={() => ai.set({ provider: p.id })} aria-pressed={on}>
+              <span className="set-ic"><p.icon size={16} /></span>
+              <div className="set-text">
+                <div className="set-title">{p.title}</div>
+                <div className="set-desc">{p.body}</div>
               </div>
+              <span className="set-radio">{on && <Check size={12} strokeWidth={3} />}</span>
             </button>
-          ))}
-        </div>
+          )
+        })}
+      </SetGroup>
 
-        <div style={{ marginTop: 18 }} className="stack">
+      {ai.provider !== 'local' && (
+        <SetGroup title="Connection">
           {ai.provider === 'anthropic' && (
-            <div className="grid g-2" style={{ gap: 12 }}>
-              <Field label="Anthropic API key" help="Create one at console.anthropic.com → API keys.">
-                <div className="row" style={{ gap: 6 }}>
-                  <input className="input" type={showKey ? 'text' : 'password'} value={ai.anthropicKey} onChange={(e) => ai.set({ anthropicKey: e.target.value.trim() })} placeholder="sk-ant-…" autoComplete="off" />
-                  <button className="btn sm ghost" onClick={() => setShowKey(!showKey)}>{showKey ? 'Hide' : 'Show'}</button>
-                </div>
-              </Field>
-              <Field label="Model">
-                <select className="select" value={ai.anthropicModel} onChange={(e) => ai.set({ anthropicModel: e.target.value })}>
+            <>
+              <SetRow title="API key" desc="console.anthropic.com → API keys">
+                <input className="input set-input" type={showKey ? 'text' : 'password'} value={ai.anthropicKey} onChange={(e) => ai.set({ anthropicKey: e.target.value.trim() })} placeholder="sk-ant-…" autoComplete="off" aria-label="Anthropic API key" />
+                <button className="btn sm ghost" onClick={() => setShowKey(!showKey)}>{showKey ? 'Hide' : 'Show'}</button>
+              </SetRow>
+              <SetRow title="Model">
+                <select className="select set-input" value={ai.anthropicModel} onChange={(e) => ai.set({ anthropicModel: e.target.value })} aria-label="Model">
                   {ANTHROPIC_MODELS.map((m) => <option key={m.id} value={m.id}>{m.label} · {m.note}</option>)}
                 </select>
-              </Field>
-            </div>
+              </SetRow>
+            </>
           )}
           {ai.provider === 'huggingface' && (
-            <div className="grid g-2" style={{ gap: 12 }}>
-              <Field label="Hugging Face access token" help="huggingface.co → Settings → Access Tokens. Needs “Make calls to Inference Providers”.">
-                <input className="input" type="password" value={ai.hfToken} onChange={(e) => ai.set({ hfToken: e.target.value.trim() })} placeholder="hf_…" autoComplete="off" />
-              </Field>
-              <Field label="Model" help="Any chat model on the Hub served by an inference provider. Tool use works best with larger instruct models.">
-                <input className="input" list="hf-models" value={ai.hfModel} onChange={(e) => ai.set({ hfModel: e.target.value.trim() })} />
+            <>
+              <SetRow title="Access token" desc="huggingface.co → Settings → Access Tokens. Needs “Make calls to Inference Providers”.">
+                <input className="input set-input" type="password" value={ai.hfToken} onChange={(e) => ai.set({ hfToken: e.target.value.trim() })} placeholder="hf_…" autoComplete="off" aria-label="Hugging Face token" />
+              </SetRow>
+              <SetRow title="Model" desc="Any chat model served by an inference provider. Larger instruct models use tools best.">
+                <input className="input set-input" list="hf-models" value={ai.hfModel} onChange={(e) => ai.set({ hfModel: e.target.value.trim() })} aria-label="Model" />
                 <datalist id="hf-models">{HF_SUGGESTED.map((m) => <option key={m} value={m} />)}</datalist>
-              </Field>
-            </div>
+              </SetRow>
+            </>
           )}
           {ai.provider === 'openai-compatible' && (
-            <div className="grid g-3" style={{ gap: 12 }}>
-              <Field label="Server URL" help="Ollama: http://localhost:11434/v1 · LM Studio: http://localhost:1234/v1">
-                <input className="input" value={ai.compatBaseUrl} onChange={(e) => ai.set({ compatBaseUrl: e.target.value.trim() })} />
-              </Field>
-              <Field label="Model" help="e.g. llama3.1, qwen2.5, mistral-nemo">
-                <input className="input" value={ai.compatModel} onChange={(e) => ai.set({ compatModel: e.target.value.trim() })} />
-              </Field>
-              <Field label="API key (optional)">
-                <input className="input" type="password" value={ai.compatKey} onChange={(e) => ai.set({ compatKey: e.target.value.trim() })} />
-              </Field>
-            </div>
+            <>
+              <SetRow title="Server URL" desc="Ollama: localhost:11434/v1 · LM Studio: localhost:1234/v1">
+                <input className="input set-input" value={ai.compatBaseUrl} onChange={(e) => ai.set({ compatBaseUrl: e.target.value.trim() })} aria-label="Server URL" />
+              </SetRow>
+              <SetRow title="Model" desc="For example llama3.1, qwen2.5 or mistral-nemo">
+                <input className="input set-input" value={ai.compatModel} onChange={(e) => ai.set({ compatModel: e.target.value.trim() })} aria-label="Model" />
+              </SetRow>
+              <SetRow title="API key" desc="Optional">
+                <input className="input set-input" type="password" value={ai.compatKey} onChange={(e) => ai.set({ compatKey: e.target.value.trim() })} aria-label="API key" />
+              </SetRow>
+            </>
           )}
-          <div className="row">
-            <ShieldCheck size={15} color="var(--good)" />
-            <span className="small muted">Keys are stored only in this browser, never in the code or on a Kashalo server. Kash only sees what it needs from your ledger when you ask it something.</span>
-            <span className="spacer" />
-            <button className="btn sm" onClick={() => send('Hi Kash, are you connected? Give me a one-line summary of my balances.')}>Test it</button>
-          </div>
-        </div>
-      </section>
+        </SetGroup>
+      )}
 
-      <div className="grid g-2 section-gap">
-        <section className="card stack">
-          <h2 className="card-title">Preferences</h2>
-          <FieldRow>
-            <Field label="Main currency" help="What your amounts are recorded in.">
-              <select className="select" value={s.currency} onChange={(e) => s.setCurrency(e.target.value)}>
-                {Object.entries(CURRENCIES).map(([k, v]) => <option key={k} value={k}>{v.symbol} {k} · {v.label}</option>)}
-              </select>
-            </Field>
-            <Field label="Show amounts in" help="Converted for display only.">
-              <select className="select" value={s.displayCurrency || s.currency} onChange={(e) => s.setDisplayCurrency(e.target.value)}>
-                {[...new Set([s.currency, ...DISPLAY_CURRENCIES.map((c) => c.code)])].map((k) => <option key={k} value={k}>{DISPLAY_CURRENCIES.find((c) => c.code === k)?.flag ?? CURRENCIES[k]?.symbol} {k}</option>)}
-              </select>
-            </Field>
-          </FieldRow>
-          <Field
-            label="Rates"
-            help={s.ratesLive
-              ? `Live rates, updated ${ago(s.ratesUpdatedAt)}. Amounts typed in another currency (₦50k, £20, 15 euros) are converted with these.`
-              : 'Set by you. Live updates are off until you turn them back on.'}
+      <SetGroup title="Check">
+        <SetRow title="Test the assistant" desc="Keys stay in this browser, never on a Kashalo server. Kash only sees what it needs when you ask.">
+          <button className="btn sm" onClick={() => send('Hi Kash, are you connected? Give me a one-line summary of my balances.')}>Test it</button>
+        </SetRow>
+      </SetGroup>
+    </>
+  )
+}
+
+function PreferencesSection() {
+  const s = useStore()
+  const [refreshing, setRefreshing] = useState(false)
+  return (
+    <>
+      <SetGroup title="Money">
+        <SetRow title="Main currency" desc="What your amounts are recorded in.">
+          <select className="select set-input" value={s.currency} onChange={(e) => s.setCurrency(e.target.value)} aria-label="Main currency">
+            {Object.entries(CURRENCIES).map(([k, v]) => <option key={k} value={k}>{v.symbol} {k} · {v.label}</option>)}
+          </select>
+        </SetRow>
+        <SetRow title="Show amounts in" desc="Converted for display only.">
+          <select className="select set-input" value={s.displayCurrency || s.currency} onChange={(e) => s.setDisplayCurrency(e.target.value)} aria-label="Show amounts in">
+            {[...new Set([s.currency, ...DISPLAY_CURRENCIES.map((c) => c.code)])].map((k) => <option key={k} value={k}>{DISPLAY_CURRENCIES.find((c) => c.code === k)?.flag ?? CURRENCIES[k]?.symbol} {k}</option>)}
+          </select>
+        </SetRow>
+        <SetRow title="Income plan" desc={s.plan ? s.plan.buckets.map((b) => `${b.name} ${b.percent}%`).join(' · ') : 'How each income is split between your buckets.'}>
+          {s.plan && <button className="btn sm ghost" onClick={() => s.setPlanSetup('choose')}>Switch</button>}
+          <button className="btn sm" onClick={() => s.setPlanSetup(s.plan ? 'build' : 'choose')}>{s.plan ? 'Edit' : 'Choose a plan'}</button>
+        </SetRow>
+      </SetGroup>
+
+      <SetGroup title="Exchange rates">
+        <SetRow title="Keep rates live" desc={s.ratesLive ? `Updated ${ago(s.ratesUpdatedAt)}. Amounts typed in another currency are converted with these.` : 'Set by you. Live updates are off.'}>
+          <button
+            type="button"
+            className="btn sm ghost"
+            disabled={refreshing}
+            onClick={async () => {
+              setRefreshing(true)
+              const r = await s.refreshRates(true)
+              setRefreshing(false)
+              s.notify(r === 'updated' ? 'Rates updated' : 'Couldn’t reach the rates service. Using the last rates.')
+            }}
           >
-            <div className="rates-head">
-              <label className="switch-row">
-                <input type="checkbox" checked={s.ratesLive} onChange={(e) => s.setRatesLive(e.target.checked)} />
-                <span>Keep rates live</span>
-              </label>
-              <span className="spacer" />
-              <button
-                type="button"
-                className="btn sm ghost"
-                disabled={refreshing}
-                onClick={async () => {
-                  setRefreshing(true)
-                  const r = await s.refreshRates(true)
-                  setRefreshing(false)
-                  s.notify(r === 'updated' ? 'Rates updated' : 'Couldn’t reach the rates service. Using the last rates.')
-                }}
-              >
-                <RefreshCw size={13} className={refreshing ? 'spin' : undefined} /> {refreshing ? 'Updating…' : 'Update now'}
-              </button>
-            </div>
-            <div className="rates">
-              {DISPLAY_CURRENCIES.filter((c) => c.code !== s.currency).map((c) => {
-                const v = +rateBetween(s.rates, s.currency, c.code).toPrecision(6)
-                return (
-                  <label key={c.code + s.currency + v} className="rate-row">
-                    <span className="faint">1 {s.currency} =</span>
-                    <input className="input sm num" inputMode="decimal" defaultValue={v} onBlur={(e) => { const n = Number(e.target.value.replace(/,/g, '')); if (n > 0 && Math.abs(n - v) > 1e-9) s.setRate(c.code, n) }} aria-label={`${c.code} per 1 ${s.currency}`} />
-                    <span>{c.flag} {c.code}</span>
-                  </label>
-                )
-              })}
-            </div>
-          </Field>
-          <Field label="Income plan" help={s.plan ? s.plan.buckets.map((b) => `${b.name} ${b.percent}%`).join(' · ') : 'How each income is split between your buckets.'}>
-            <div className="row" style={{ gap: 6 }}>
-              <button className="btn sm" onClick={() => s.setPlanSetup(s.plan ? 'build' : 'choose')}>{s.plan ? `Edit ${s.plan.name}` : 'Choose your plan'}</button>
-              {s.plan && <button className="btn sm ghost" onClick={() => s.setPlanSetup('choose')}>Switch plan</button>}
-            </div>
-          </Field>
-          <Field label="Appearance">
-            <Seg value={s.theme} onChange={s.setTheme} options={[{ value: 'system', label: 'System' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }]} />
-          </Field>
-        </section>
+            <RefreshCw size={13} className={refreshing ? 'spin' : undefined} /> {refreshing ? 'Updating…' : 'Update now'}
+          </button>
+          <Switch checked={s.ratesLive} onChange={s.setRatesLive} label="Keep rates live" />
+        </SetRow>
+        {DISPLAY_CURRENCIES.filter((c) => c.code !== s.currency).map((c) => {
+          const v = +rateBetween(s.rates, s.currency, c.code).toPrecision(6)
+          return (
+            <SetRow key={c.code + s.currency + v} title={<>{c.flag} {c.code}</>} desc={`per 1 ${s.currency}`}>
+              <input className="input sm num set-rate" inputMode="decimal" defaultValue={v} onBlur={(e) => { const n = Number(e.target.value.replace(/,/g, '')); if (n > 0 && Math.abs(n - v) > 1e-9) s.setRate(c.code, n) }} aria-label={`${c.code} per 1 ${s.currency}`} />
+            </SetRow>
+          )
+        })}
+      </SetGroup>
 
-        <BackupCard />
+      <SetGroup title="Appearance">
+        <SetRow title="Theme" desc="System follows your device.">
+          <Seg value={s.theme} onChange={s.setTheme} options={[{ value: 'system', label: 'System' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }]} />
+        </SetRow>
+      </SetGroup>
+    </>
+  )
+}
 
-        <section className="card stack">
-          <h2 className="card-title">Start over</h2>
-          <div className="small muted">Load the sample data to look around, or clear everything. You can undo either straight after.</div>
-          <div className="row wrap">
-            <button className="btn sm" onClick={() => { s.resetToSample(); s.notify('Sample data restored', true) }}><RotateCcw size={14} /> Reset to sample data</button>
-            <button className="btn sm danger" onClick={() => { s.clearAll(); s.notify('Started fresh', true) }}><Trash2 size={14} /> Start fresh (empty)</button>
-          </div>
-        </section>
+function BackupSection() {
+  const s = useStore()
+  return (
+    <>
+      <SetGroup title="Your bank login">
+        <SetRow icon={<ShieldCheck size={16} />} title="No bank passwords, ever" desc="Kash never asks for bank passwords or PINs and never signs in to your bank apps." />
+      </SetGroup>
+      <BackupGroup />
+      <SetGroup title="Start over">
+        <SetRow title="Reset to sample data" desc="Look around with made-up accounts. You can undo straight after.">
+          <button className="btn sm" onClick={() => { s.resetToSample(); s.notify('Sample data restored', true) }}><RotateCcw size={14} /> Reset</button>
+        </SetRow>
+        <SetRow title="Start fresh" desc="Clear everything on this device. You can undo straight after.">
+          <button className="btn sm danger" onClick={() => { s.clearAll(); s.notify('Started fresh', true) }}><Trash2 size={14} /> Clear</button>
+        </SetRow>
+      </SetGroup>
+    </>
+  )
+}
+
+export function Settings() {
+  const [tab, setTab] = useState<Section>('account')
+  const Body = { account: AccountSection, assistant: AssistantSection, preferences: PreferencesSection, backup: BackupSection }[tab]
+  return (
+    <>
+      <PageHeader title="Settings" />
+      <div className="set-layout">
+        <nav className="set-nav" aria-label="Settings sections">
+          {SECTIONS.map((x) => (
+            <button key={x.id} className={tab === x.id ? 'on' : ''} aria-current={tab === x.id ? 'page' : undefined} onClick={() => setTab(x.id)}>
+              <x.icon size={15} strokeWidth={1.7} /> {x.label}
+            </button>
+          ))}
+        </nav>
+        <div className="set-body" key={tab}><Body /></div>
       </div>
     </>
   )

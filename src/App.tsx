@@ -18,6 +18,7 @@ import { PlanPage } from './pages/Plan'
 import { PlanSetup } from './components/PlanSetup'
 import { Bills } from './pages/Bills'
 import { Bank } from './pages/Bank'
+import { Profile } from './pages/Profile'
 import { useReminders } from './lib/reminders'
 import { captureReferral } from './lib/invite'
 import { AuthScreens } from './components/Auth'
@@ -38,6 +39,7 @@ const PAGES = {
   statements: Statements,
   bank: Bank,
   settings: Settings,
+  profile: Profile,
 }
 
 function useTheme() {

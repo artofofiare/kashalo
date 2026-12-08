@@ -1,3 +1,4 @@
+import { toAvatar } from '../lib/avatar'
 import { useMemo, useState } from 'react'
 import { ImagePlus, Mail, Pencil, Phone, Plus, Search, Trash2 } from 'lucide-react'
 import { useStore } from '../lib/store'
@@ -8,25 +9,6 @@ import { Empty, Modal, ViewToggle, useView } from '../components/ui'
 import { CONTACT_KINDS, ContactAvatar, Field, FieldRow, FormFooter } from '../components/forms'
 import type { Contact, ContactKind } from '../lib/types'
 
-/** Shrinks a picked image to a small square data URL so it can live in local storage. */
-function toAvatar(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const img = new Image()
-    const url = URL.createObjectURL(file)
-    img.onload = () => {
-      const size = 96
-      const c = document.createElement('canvas')
-      c.width = size
-      c.height = size
-      const s = Math.min(img.width, img.height)
-      c.getContext('2d')!.drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, size, size)
-      URL.revokeObjectURL(url)
-      resolve(c.toDataURL('image/jpeg', 0.82))
-    }
-    img.onerror = reject
-    img.src = url
-  })
-}
 
 export function ContactForm({ initial, draftName, onDone }: { initial?: Contact; draftName?: string; onDone: (c?: Contact) => void }) {
   const s = useStore()
