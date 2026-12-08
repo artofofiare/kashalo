@@ -10,9 +10,9 @@ import { bucketSummary } from '../lib/plan'
 import { useChat } from '../ai/chat'
 import { balances, cumulativeSpending, dailySpending, moneyFlow, monthlyCashflow, netWorth, netWorthSeries, spendingByCategory, weekdaySpending } from '../lib/finance'
 import { addDays, monthKey, money, monthLabel, prettyDate, todayISO } from '../lib/format'
-import { AskKash, Empty } from '../components/ui'
+import { Empty } from '../components/ui'
 import { CategoryGlyph, CategoryIcon, categoryColor } from '../components/categoryIcon'
-import { CardTitle, ChartHead, Period, StatTiles, pct } from '../components/viz/kit'
+import { ChartHead, Period, StatTiles, pct } from '../components/viz/kit'
 import { LineChartViz } from '../components/viz/LineChartCard'
 import { COMBO_COLORS, ComboChart, type ComboSeries } from '../components/viz/ComboChart'
 import { RotatingTile, type TileSlide } from '../components/RotatingTile'
@@ -471,14 +471,6 @@ function Reports() {
       <div className="stack" style={{ gap: 16, minWidth: 0 }}>
         <CategoryCard />
         <WhereItWentCard />
-        <section className="card">
-          <div className="card-head"><CardTitle>Ask about your reports</CardTitle></div>
-          <div className="stack" style={{ gap: 8 }}>
-            <AskKash prompt="Summarise my cash flow over the last six months." label="Summarise my cash flow" />
-            <AskKash prompt="Which month did I overspend most, and on what?" label="Which month did I overspend?" />
-            <AskKash prompt="How much could I move to savings each month?" label="How much can I save monthly?" />
-          </div>
-        </section>
       </div>
     </div>
   )

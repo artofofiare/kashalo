@@ -8,7 +8,7 @@ import { PageHeader } from '../components/PageHeader'
 import { Scale } from '../components/charts'
 import { LoanFlowChart } from '../components/viz/LoanFlow'
 import { KTable } from '../components/KTable'
-import { AccountChip, AskKash, Empty, Seg, useAccountName } from '../components/ui'
+import { AccountChip, Empty, Seg, useAccountName } from '../components/ui'
 
 function TransferRow({ t, onSent, showLoans }: { t: TransferSuggestion; onSent?: (amount: number, note?: string) => void; showLoans?: boolean }) {
   const loans = useStore((s) => s.loans)
@@ -109,9 +109,6 @@ export function Balance() {
               ) : (
                 'Every account is square. Nicely done.'
               )}
-            </div>
-            <div style={{ marginTop: 12 }}>
-              <AskKash prompt="Walk me through what I need to send to balance everything, and in what order." label="Ask Kash to walk me through it" />
             </div>
           </div>
         </div>

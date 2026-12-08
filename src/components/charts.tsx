@@ -58,8 +58,8 @@ export function Scale({ out, back }: { out: number; back: number }) {
   return (
     <svg viewBox="0 0 320 230" width="100%" style={{ maxWidth: 240, display: 'block' }} role="img" aria-label={balanced ? 'Balanced: nothing still out' : 'Unbalanced: money still out between accounts'}>
       <circle cx={160} cy={120} r={98} fill="var(--sunken)" />
-      <path d="M60 40 l3 -8 l3 8 l8 3 l-8 3 l-3 8 l-3 -8 l-8 -3 z" fill={mix('var(--brass)', 70)} />
-      <circle cx={268} cy={34} r={3} fill={mix('var(--brass)', 45)} />
+      <path d="M60 40 l3 -8 l3 8 l8 3 l-8 3 l-3 8 l-3 -8 l-8 -3 z" fill={mix('var(--accent)', 55)} />
+      <circle cx={268} cy={34} r={3} fill={mix('var(--accent)', 35)} />
       <circle cx={252} cy={196} r={2.5} fill={mix('var(--accent)', 40)} />
       <circle cx={44} cy={170} r={4} fill={mix('var(--warn)', 35)} />
       <ellipse cx={160} cy={208} rx={74} ry={6} fill={INK(10)} />
