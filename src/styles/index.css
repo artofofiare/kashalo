@@ -794,31 +794,38 @@ h1.headline.kf-hero { text-align: center; margin-bottom: 22px; }
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
 }
 
-/* ---------- Collapsible sidebar: full list or a slim icon rail ---------- */
+/* ---------- Collapsible sidebar: full list or a slim icon rail ----------
+   Only the width animates. Every icon keeps its x position in both states, and
+   labels fade and clip rather than disappear, so nothing jumps mid-animation. */
 .shell { grid-template-columns: auto minmax(0, 1fr) auto; }
-.nav { width: 232px; transition: width 300ms var(--ease), padding 300ms var(--ease); }
-.vt .nav { transition: none; }
-.nav-toggle { flex: none; }
+.nav { width: 232px; transition: width 340ms var(--ease); will-change: width; }
+.nav-toggle { flex: none; transition: opacity 160ms ease; }
 .nav-row { position: relative; display: flex; align-items: center; }
 .nav-row > .nav-item { flex: 1; min-width: 0; padding-right: 34px; }
-.nav-mic { position: absolute; right: 4px; width: 26px; height: 26px; border-radius: 99px; border: 0; background: none; display: grid; place-items: center; color: var(--ink-3); cursor: pointer; }
+.nav-mic { position: absolute; right: 4px; width: 26px; height: 26px; border-radius: 99px; border: 0; background: none; display: grid; place-items: center; color: var(--ink-3); cursor: pointer; transition: opacity 160ms ease; }
 .nav-mic:hover { background: var(--surface); color: var(--ink); box-shadow: var(--soft-shadow); }
 .nav-mic.on { background: var(--bad); color: #fff; animation: breathe 1.4s ease-in-out infinite; }
 .nav-mic.off { cursor: not-allowed; opacity: 0.45; }
 
-.nav.collapsed { width: 60px; padding-left: 8px; padding-right: 8px; }
-.nav.collapsed .brand { flex-direction: column; gap: 10px; padding: 0 0 12px; align-items: center; }
-.nav.collapsed .brand .spacer { display: none; }
-.nav.collapsed .brand-name, .nav.collapsed .nav-section, .nav.collapsed .recents, .nav.collapsed .recents-head,
-.nav.collapsed .nav-new .kbd, .nav.collapsed .nav-new .spacer, .nav.collapsed .nav-mic, .nav.collapsed .acct-text,
-.nav.collapsed .acct-btn > svg:last-child { display: none; }
-.nav.collapsed .nav-scroll { gap: 4px; padding-top: 8px; }
-.nav.collapsed .nav-new, .nav.collapsed .nav-item {
-  width: 44px; height: 40px; padding: 0; justify-content: center; gap: 0; font-size: 0; position: relative; margin-left: auto; margin-right: auto;
+.nav .brand, .nav .nav-item, .nav .nav-new, .nav .nav-section, .nav .acct-btn, .nav .recents { white-space: nowrap; }
+.nav .nav-item, .nav .nav-new, .nav .acct-btn { overflow: hidden; position: relative; }
+.nav .nav-item svg, .nav .nav-new svg, .nav .acct-btn .avatar { flex: none; }
+.nav .acct-btn { padding-left: 4px; }
+.nav .brand-name, .nav .nav-label, .nav .nav-section, .nav .recents, .nav .recents-head, .nav .nav-new .kbd, .nav .acct-text, .nav .acct-btn > svg:last-child, .nav .nav-item .count {
+  transition: opacity 200ms ease 90ms;
 }
-.nav.collapsed .nav-new svg, .nav.collapsed .nav-item svg { width: 17px; height: 17px; }
-.nav.collapsed .nav-row > .nav-item { padding-right: 0; flex: none; }
-.nav.collapsed .nav-item .count { position: absolute; top: 2px; right: 2px; min-width: 16px; height: 16px; font-size: 9.5px; padding: 0 4px; }
-.nav.collapsed .acct-btn { width: 44px; justify-content: center; padding: 6px 0; margin: 0 auto; }
+
+.nav.collapsed { width: 60px; cursor: e-resize; }
+.nav.collapsed .brand-name, .nav.collapsed .nav-label, .nav.collapsed .nav-section, .nav.collapsed .recents, .nav.collapsed .recents-head,
+.nav.collapsed .nav-new .kbd, .nav.collapsed .nav-mic, .nav.collapsed .acct-text, .nav.collapsed .acct-btn > svg:last-child, .nav.collapsed .nav-toggle {
+  opacity: 0; pointer-events: none; transition: opacity 120ms ease;
+}
+.nav.collapsed .recents, .nav.collapsed .recents-head { visibility: hidden; transition: opacity 120ms ease, visibility 0s 120ms; }
+.nav.collapsed .nav-item, .nav.collapsed .nav-new, .nav.collapsed .acct-btn, .nav.collapsed .acct-menu { cursor: pointer; }
+.nav.collapsed .nav-row > .nav-item { padding-right: 10px; }
+.nav.collapsed .nav-item .count { position: absolute; top: 3px; left: 21px; min-width: 15px; height: 15px; font-size: 9px; padding: 0 4px; margin: 0; }
 .nav.collapsed .acct-menu { right: auto; width: 240px; }
-@media (prefers-reduced-motion: reduce) { .nav { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .nav, .nav * { transition: none !important; } }
+.nav .brand { overflow: hidden; }
+.nav button.brand-mark { border: 0; padding: 0; cursor: default; flex: none; }
+.nav.collapsed button.brand-mark { cursor: pointer; }

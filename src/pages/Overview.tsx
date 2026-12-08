@@ -6,7 +6,7 @@ import { sendWithFiles } from '../ai/sendWithFiles'
 import { smoothly } from '../lib/transition'
 import { useStore } from '../lib/store'
 import { useChat } from '../ai/chat'
-import { balances, cumulativeSpending, dailySpending, moneyFlow, monthlyCashflow, netWorth, netWorthSeries, openLoans, outstanding, pairwiseTransfers, spendingByCategory } from '../lib/finance'
+import { balances, cumulativeSpending, dailySpending, moneyFlow, monthlyCashflow, netWorth, netWorthSeries, openLoans, outstanding, pairwiseTransfers, spendingByCategory, weekdaySpending } from '../lib/finance'
 import { addDays, monthKey, money, monthLabel, prettyDate, todayISO } from '../lib/format'
 import { AccountChip, AskKash, Empty } from '../components/ui'
 import { CategoryGlyph, CategoryIcon, categoryColor } from '../components/categoryIcon'
@@ -302,7 +302,7 @@ function SpendingCard() {
   )
 }
 
-function CategoryCard() {
+function CategoryCard({ horizontal }: { horizontal?: boolean }) {
   const s = useStore()
   const [focus, setFocus] = useState<string | null>(null)
   const cats = spendingByCategory(s)
@@ -311,26 +311,68 @@ function CategoryCard() {
   const rest = cats.slice(5).reduce((x, c) => x + c.total, 0)
   const rings = [...top.map((c) => ({ id: c.category, label: c.category, value: c.total, color: categoryColor(c.category) })), ...(rest ? [{ id: 'rest', label: 'Everything else', value: rest, color: 'var(--ink-3)' }] : [])]
   const f = rings.find((r) => r.id === focus)
+  const head = (
+    <ChartHead
+      title="Category breakdown"
+      label={f ? f.label : 'Spent this month'}
+      value={f ? f.value : total}
+      sub={f ? `${((f.value / (total || 1)) * 100).toFixed(0)}% of spending` : `${cats.length} categor${cats.length === 1 ? 'y' : 'ies'}`}
+    />
+  )
+  const tiles = <StatTiles active={focus} onActive={setFocus} tiles={rings.map((r) => ({ id: r.id, label: r.label, value: money(r.value, { cents: false }), color: r.color }))} />
+  if (cats.length === 0) return <section className="card">{head}<Empty title="No spending yet this month" /></section>
+  if (horizontal) {
+    return (
+      <section className="card vz-split">
+        <RadialRings data={rings} active={focus} onActive={setFocus} size={208} />
+        <div className="vz-split-body">
+          {head}
+          {tiles}
+        </div>
+      </section>
+    )
+  }
   return (
     <section className="card">
+      {head}
+      <RadialRings data={rings} active={focus} onActive={setFocus} />
+      {tiles}
+    </section>
+  )
+}
+
+const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
+
+/** Average spend per weekday: which days of the week cost the most. */
+function WeekdayCard() {
+  const s = useStore()
+  const [weeks, setWeeks] = useState<'4' | '12' | '26'>('12')
+  const [hover, setHover] = useState<number | null>(null)
+  const data = useMemo(() => weekdaySpending(s, Number(weeks)), [s, weeks])
+  const overall = data.reduce((x, d) => x + d.total, 0) / Math.max(1, data.reduce((x, d) => x + d.days, 0))
+  const top = data.reduce((a, b) => (b.average > a.average ? b : a), data[0])
+  const d = hover !== null ? data[hover] : top
+  const todayIdx = (new Date().getDay() + 6) % 7
+  return (
+    <section className="card vz-fill">
       <ChartHead
-        title="Category breakdown"
-        label={f ? f.label : 'Spent this month'}
-        value={f ? f.value : total}
-        sub={f ? `${((f.value / (total || 1)) * 100).toFixed(0)}% of spending` : `${cats.length} categor${cats.length === 1 ? 'y' : 'ies'}`}
+        title="Which days I spend most"
+        label={hover !== null ? `${WEEKDAYS[d.weekday]}s on average` : `${WEEKDAYS[top.weekday]}s cost the most`}
+        value={d.average}
+        delta={overall ? pct(d.average, overall) : null}
+        goodWhenDown
+        sub={`vs ${money(overall, { cents: false })} on an average day · spent on ${d.activeDays} of ${d.days} ${WEEKDAYS[d.weekday]}s`}
+        right={<Period value={weeks} onChange={setWeeks} label="Weeks" options={[{ id: '4', label: '4W' }, { id: '12', label: '12W' }, { id: '26', label: '6M' }]} />}
       />
-      {cats.length === 0 ? (
-        <Empty title="No spending yet this month" />
-      ) : (
-        <>
-          <RadialRings data={rings} active={focus} onActive={setFocus} />
-          <StatTiles
-            active={focus}
-            onActive={setFocus}
-            tiles={rings.map((r) => ({ id: r.id, label: r.label, value: money(r.value, { cents: false }), color: r.color }))}
-          />
-        </>
-      )}
+      <div className="vz-fill-chart">
+      <TrackBars
+        height="100%"
+        color="var(--series-5)"
+        highlight={todayIdx}
+        onActive={setHover}
+        data={data.map((x) => ({ key: String(x.weekday), label: WEEKDAYS[x.weekday].slice(0, 1), value: x.average }))}
+      />
+      </div>
     </section>
   )
 }
@@ -590,15 +632,16 @@ function SoftHome() {
       <SoftAsk />
 
       <h2 className="soft-h2">The details</h2>
-      <div className="grid g-home">
+      <div className="grid g-home g-level">
         <div className="stack" style={{ gap: 16, minWidth: 0 }}>
           <NetWorthCard />
           <SpendCalendarCard />
+          <CategoryCard horizontal />
         </div>
         <div className="stack" style={{ gap: 16, minWidth: 0 }}>
           <ToBalanceCard />
           <SpendingCard />
-          <CategoryCard />
+          <WeekdayCard />
         </div>
       </div>
       </>

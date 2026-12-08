@@ -70,7 +70,7 @@ export default function App() {
         const el = document.activeElement
         if (e.key === 'b' && el && ['INPUT', 'TEXTAREA'].includes(el.tagName)) return
         e.preventDefault()
-        smoothly(useStore.getState().toggleNav)
+        useStore.getState().toggleNav()
       }
       if (mod && e.key === 'z' && !e.shiftKey) {
         const el = document.activeElement

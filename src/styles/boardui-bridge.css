@@ -186,3 +186,15 @@ button.vz-stage-row { cursor: pointer; }
   :where(button, [type='button'], [type='submit']) { background-color: transparent; border: 0 solid; padding: 0; color: inherit; font: inherit; }
   :where(*, ::before, ::after) { border-style: solid; border-width: 0; box-sizing: border-box; }
 }
+
+/* A chart card laid out sideways: chart on the left, headline and tiles on the right. */
+.vz-split { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 24px; align-items: center; }
+.vz-split .vz-rings { margin: 0; }
+.vz-split-body { min-width: 0; }
+@container (max-width: 640px) { .vz-split { grid-template-columns: minmax(0, 1fr); } .vz-split .vz-rings { margin: 0 auto; } }
+
+/* Home details: both columns end level; the last card in each column takes up the slack. */
+.g-level { align-items: stretch; }
+.g-level > .stack > .card:last-child { flex: 1; }
+.vz-fill { display: flex; flex-direction: column; }
+.vz-fill-chart { flex: 1; min-height: 150px; }

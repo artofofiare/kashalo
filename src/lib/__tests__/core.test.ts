@@ -145,3 +145,26 @@ describe('voice notes', () => {
     expect(e).toMatchObject({ kind: 'loan', lenderId: 'acc_bills', borrowerId: 'acc_everyday', amount: 20, date: '2026-12-08' })
   })
 })
+
+describe('weekday spending', () => {
+  it('averages spending per weekday over the window and skips transfers', async () => {
+    const { weekdaySpending } = await import('../finance')
+    const ledger = {
+      accounts: [],
+      loans: [],
+      settlements: [],
+      transactions: [
+        { id: 'a', date: '2026-12-07', accountId: 'x', amount: -70, description: '', category: 'Dining', kind: 'expense' },
+        { id: 'b', date: '2026-11-30', accountId: 'x', amount: -14, description: '', category: 'Dining', kind: 'expense' },
+        { id: 'c', date: '2026-12-07', accountId: 'x', amount: -500, description: '', category: 'Transfer', kind: 'transfer' },
+        { id: 'd', date: '2026-12-08', accountId: 'x', amount: 900, description: '', category: 'Salary', kind: 'income' },
+      ],
+    } as unknown as Parameters<typeof weekdaySpending>[0]
+    const out = weekdaySpending(ledger, 2, '2026-12-13')
+    // 2026-12-07 and 2026-11-30 are Mondays: (70 + 14) / 2 Mondays
+    expect(out[0].average).toBe(42)
+    expect(out[0].activeDays).toBe(2)
+    expect(out[1].average).toBe(0)
+    expect(out.reduce((x, d) => x + d.days, 0)).toBe(14)
+  })
+})

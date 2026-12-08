@@ -102,18 +102,26 @@ export function Nav() {
   const button = (it: (typeof items)[number]) => (
     <button key={it.id} className={`nav-item ${s.page === it.id ? 'active' : ''}`} onClick={() => s.setPage(it.id)} title={it.label} aria-current={s.page === it.id ? 'page' : undefined}>
       <it.icon size={15} strokeWidth={1.6} />
-      {it.label}
+      <span className="nav-label">{it.label}</span>
       {!!it.count && <span className="count">{it.count}</span>}
     </button>
   )
 
   return (
-    <nav className={`nav ${s.navCollapsed ? 'collapsed' : ''}`}>
+    <nav
+      className={`nav ${s.navCollapsed ? 'collapsed' : ''}`}
+      title={s.navCollapsed ? 'Open sidebar' : undefined}
+      onClick={(e) => {
+        // On the slim rail, a click anywhere that isn't a button opens the sidebar.
+        if (s.navCollapsed && !(e.target as HTMLElement).closest('button, a, input, [role="menu"]')) s.toggleNav()
+      }}
+    >
       <div className="brand">
-        <div className="brand-mark">K</div>
+        <button type="button" className="brand-mark" aria-label={s.navCollapsed ? 'Open sidebar' : 'Kashalo'} onClick={() => s.navCollapsed && s.toggleNav()}>K</button>
         <div className="brand-name">Kashalo</div>
         <span className="spacer" />
-        <button className="icon-btn nav-toggle" aria-label={s.navCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={`${s.navCollapsed ? 'Expand' : 'Collapse'} sidebar (⌘\\)`} onClick={() => smoothly(s.toggleNav)}>
+        <button className="icon-btn nav-toggle" aria-label={s.navCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={`${s.navCollapsed ? 'Expand' : 'Collapse'} sidebar (⌘\\)`} onClick={s.toggleNav}
+          tabIndex={s.navCollapsed ? -1 : 0}>
           <PanelLeft size={16} strokeWidth={1.6} />
         </button>
       </div>
@@ -123,7 +131,7 @@ export function Nav() {
         title="New chat with Kash, full screen (⌘K)"
       >
         <Plus size={15} strokeWidth={1.6} />
-        New
+        <span className="nav-label">New</span>
         <span className="spacer" />
         <span className="kbd">⌘K</span>
       </button>

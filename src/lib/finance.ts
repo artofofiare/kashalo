@@ -278,3 +278,29 @@ export function moneyFlow(ledger: Ledger, months = 6, topCats = 6) {
   }
   return links
 }
+
+/**
+ * Average spending per weekday (Monday first) over the last `weeks` full weeks
+ * up to today. Transfers are left out. Each entry also carries how many of
+ * those days had any spending at all.
+ */
+export function weekdaySpending(ledger: Ledger, weeks = 12, today = todayISO()) {
+  const start = addDays(today, -(weeks * 7 - 1))
+  const sums = new Array<number>(7).fill(0)
+  const daysSeen = new Array<number>(7).fill(0)
+  const active = new Array<number>(7).fill(0)
+  const byDate = new Map<string, number>()
+  for (const t of ledger.transactions) {
+    if (t.amount >= 0 || t.kind === 'transfer' || t.date < start || t.date > today) continue
+    byDate.set(t.date, (byDate.get(t.date) ?? 0) - t.amount)
+  }
+  for (let i = 0; i < weeks * 7; i++) {
+    const d = addDays(start, i)
+    const wd = (new Date(d + 'T12:00:00').getDay() + 6) % 7
+    const v = byDate.get(d) ?? 0
+    sums[wd] += v
+    daysSeen[wd] += 1
+    if (v > 0) active[wd] += 1
+  }
+  return sums.map((s, i) => ({ weekday: i, average: daysSeen[i] ? +(s / daysSeen[i]).toFixed(2) : 0, total: +s.toFixed(2), activeDays: active[i], days: daysSeen[i] }))
+}

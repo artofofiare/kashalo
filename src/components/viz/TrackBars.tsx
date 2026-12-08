@@ -19,7 +19,7 @@ export function TrackBars({
   data, height = 170, color = 'var(--accent)', onActive, highlight,
 }: {
   data: TrackPoint[]
-  height?: number
+  height?: number | `${number}%`
   color?: string
   onActive?: (i: number | null) => void
   /** Index drawn as "today". */
