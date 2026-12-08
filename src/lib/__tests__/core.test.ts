@@ -109,3 +109,62 @@ describe('spending series', () => {
     expect(data[30].previous).toBeUndefined()
   })
 })
+
+import { attachmentNote, describeFile, formatSize, guessAccount } from '../attachments'
+
+describe('chat attachments', () => {
+  it('treats CSV and text exports as statements, other files as plain attachments', () => {
+    expect(describeFile({ name: 'chase-dec.CSV', size: 10 }).kind).toBe('statement')
+    expect(describeFile({ name: 'export', size: 10, type: 'text/csv' }).kind).toBe('statement')
+    expect(describeFile({ name: 'receipt.png', size: 10, type: 'image/png' }).kind).toBe('file')
+  })
+  it('guesses the account from the file name', () => {
+    expect(guessAccount('everyday_december.csv', acc)?.id).toBe('acc_everyday')
+    expect(guessAccount('bills-2026.csv', acc)?.id).toBe('acc_bills')
+    expect(guessAccount('random.csv', acc)).toBeUndefined()
+  })
+  it('names attachments without their contents', () => {
+    expect(formatSize(2048)).toBe('2.0 KB')
+    const note = attachmentNote([describeFile({ name: 'a.csv', size: 2048 }), describeFile({ name: 'b.pdf', size: 3 * 1024 * 1024 })], [{ name: 'a.csv', account: 'Everyday', lines: 12 }])
+    expect(note).toBe('[Attached: a.csv (2.0 KB, loaded as the Everyday statement, 12 lines); b.pdf (3.0 MB)]')
+  })
+})
+
+import { appendNoteLine } from '../noteParser'
+
+describe('voice notes', () => {
+  it('appends a dated line at the end of the note', () => {
+    expect(appendNoteLine('# Money moves\nBills -> Everyday 120\n\n', '  Everyday   borrowed 60 from Travel ', '2026-12-08')).toBe(
+      '# Money moves\nBills -> Everyday 120\n2026-12-08 Everyday borrowed 60 from Travel\n',
+    )
+    expect(appendNoteLine('', 'Sent 120 Everyday -> Bills', '2026-12-08')).toBe('2026-12-08 Sent 120 Everyday -> Bills\n')
+    expect(appendNoteLine('a', '   ', '2026-12-08')).toBe('a')
+  })
+  it('reads the dated voice line like a typed one', () => {
+    const e = parseNoteLine('2026-12-08 Bills -> Everyday 20 for lunch', acc)
+    expect(e).toMatchObject({ kind: 'loan', lenderId: 'acc_bills', borrowerId: 'acc_everyday', amount: 20, date: '2026-12-08' })
+  })
+})
+
+describe('weekday spending', () => {
+  it('averages spending per weekday over the window and skips transfers', async () => {
+    const { weekdaySpending } = await import('../finance')
+    const ledger = {
+      accounts: [],
+      loans: [],
+      settlements: [],
+      transactions: [
+        { id: 'a', date: '2026-12-07', accountId: 'x', amount: -70, description: '', category: 'Dining', kind: 'expense' },
+        { id: 'b', date: '2026-11-30', accountId: 'x', amount: -14, description: '', category: 'Dining', kind: 'expense' },
+        { id: 'c', date: '2026-12-07', accountId: 'x', amount: -500, description: '', category: 'Transfer', kind: 'transfer' },
+        { id: 'd', date: '2026-12-08', accountId: 'x', amount: 900, description: '', category: 'Salary', kind: 'income' },
+      ],
+    } as unknown as Parameters<typeof weekdaySpending>[0]
+    const out = weekdaySpending(ledger, 2, '2026-12-13')
+    // 2026-12-07 and 2026-11-30 are Mondays: (70 + 14) / 2 Mondays
+    expect(out[0].average).toBe(42)
+    expect(out[0].activeDays).toBe(2)
+    expect(out[1].average).toBe(0)
+    expect(out.reduce((x, d) => x + d.days, 0)).toBe(14)
+  })
+})

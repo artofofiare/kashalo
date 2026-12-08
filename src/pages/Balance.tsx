@@ -5,6 +5,8 @@ import { openLoans, outstanding, pairwiseTransfers, simplifiedTransfers, type Tr
 import { daysBetween, money, prettyDate, todayISO } from '../lib/format'
 import { PageHeader } from '../components/PageHeader'
 import { Scale } from '../components/charts'
+import { KTable } from '../components/KTable'
+import { Checkbox } from '@/components/base/checkbox/checkbox'
 import { AccountChip, AskKash, Empty, Seg, SourceBadge, useAccountName } from '../components/ui'
 
 function TransferRow({ t, onSent, showLoans }: { t: TransferSuggestion; onSent?: (amount: number) => void; showLoans?: boolean }) {
@@ -178,9 +180,11 @@ export function Balance() {
           <div className="list" style={{ maxHeight: 520, overflowY: 'auto' }}>
             {open.length === 0 && <Empty title="Nothing to review" />}
             {[...open].sort((a, b) => b.date.localeCompare(a.date)).map((l) => (
-              <label className="list-row" key={l.id} style={{ cursor: 'pointer' }}>
-                <input
-                  type="checkbox"
+              <div className="list-row" key={l.id}>
+                <Checkbox
+                  size="sm"
+                  aria-label={`Mark ${l.reason} balanced`}
+                  isSelected={false}
                   onChange={() => {
                     s.markLoansBalanced([l.id])
                     s.notify(`Balanced · ${l.reason}`, true)
@@ -194,7 +198,7 @@ export function Balance() {
                 </div>
                 <SourceBadge source={l.source} />
                 <span className="num" style={{ fontWeight: 500, width: 80, textAlign: 'right' }}>{money(outstanding(l))}</span>
-              </label>
+              </div>
             ))}
           </div>
         </section>
@@ -209,17 +213,18 @@ export function Balance() {
         {recentRepay.length === 0 ? (
           <Empty title="No repayments yet" />
         ) : (
-          <div className="list">
-            {recentRepay.map((r) => (
-              <div className="list-row" key={r.id}>
-                <span className="faint num small" style={{ width: 60 }}>{prettyDate(r.date)}</span>
-                <AccountChip id={r.fromId} /> <ArrowRight size={13} className="arrow" /> <AccountChip id={r.toId} />
-                <span className="small muted">{r.note}</span>
-                <span className="spacer" />
-                <span className="num" style={{ fontWeight: 500 }}>{money(r.amount)}</span>
-              </div>
-            ))}
-          </div>
+          <KTable
+            ariaLabel="Recent repayments"
+            rows={recentRepay}
+            getId={(r) => r.id}
+            initialSort={{ id: 'date', desc: true }}
+            columns={[
+              { id: 'date', header: 'Date', width: 96, sort: (r) => r.date, cell: (r) => <span className="faint">{prettyDate(r.date)}</span> },
+              { id: 'route', header: 'From → to', cell: (r) => <span className="row" style={{ gap: 6 }}><AccountChip id={r.fromId} /> <ArrowRight size={13} className="arrow" /> <AccountChip id={r.toId} /></span> },
+              { id: 'note', header: 'Note', cell: (r) => <span className="muted">{r.note}</span> },
+              { id: 'amount', header: 'Amount', width: 120, align: 'right', sort: (r) => r.amount, cell: (r) => money(r.amount) },
+            ]}
+          />
         )}
       </section>
     </>

@@ -1,8 +1,9 @@
-import { useEffect } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import { useStore } from './lib/store'
 import { useChat } from './ai/chat'
 import { Nav } from './components/Nav'
 import { Assistant } from './components/Assistant'
+import { smoothly } from './lib/transition'
 import { Toast } from './components/Toast'
 import { New } from './pages/New'
 import { Overview } from './pages/Overview'
@@ -12,6 +13,9 @@ import { Balance } from './pages/Balance'
 import { Note } from './pages/Note'
 import { Statements } from './pages/Statements'
 import { Settings } from './pages/Settings'
+
+// Agentation: click-to-annotate feedback toolbar for working with AI agents. Dev builds only.
+const Agentation = import.meta.env.DEV ? lazy(() => import('agentation').then((m) => ({ default: m.Agentation }))) : null
 
 const PAGES = {
   new: New,
@@ -51,14 +55,22 @@ export default function App() {
         const chat = useChat.getState()
         const store = useStore.getState()
         if (e.key === 'j') {
-          if (store.page === 'new') {
-            chat.setOpen(true)
-            store.setPage(store.lastPage)
-          } else chat.toggle()
+          smoothly(() => {
+            if (store.page === 'new') {
+              chat.setOpen(true)
+              store.setPage(store.lastPage === 'new' ? 'overview' : store.lastPage)
+            } else chat.toggle()
+          })
         } else {
-          store.setPage('new')
+          smoothly(() => store.setPage('new'))
           setTimeout(() => document.getElementById('kash-input')?.focus(), 30)
         }
+      }
+      if (mod && (e.key === '\\' || e.key === 'b')) {
+        const el = document.activeElement
+        if (e.key === 'b' && el && ['INPUT', 'TEXTAREA'].includes(el.tagName)) return
+        e.preventDefault()
+        useStore.getState().toggleNav()
       }
       if (mod && e.key === 'z' && !e.shiftKey) {
         const el = document.activeElement
@@ -72,15 +84,20 @@ export default function App() {
   }, [])
 
   return (
-    <div className="shell">
+    <div className="shell soft-on">
       <Nav />
-      <main className="main">
-        <div className={`main-inner ${page === 'new' ? 'full' : ''}`}>
+      <main className="main soft-stage">
+        <div className={`main-inner soft-panel ${page === 'new' ? 'full' : ''}`}>
           <Page />
         </div>
       </main>
-      {page !== 'new' && <Assistant />}
+      <Assistant hidden={page === 'new'} />
       <Toast />
+      {Agentation && (
+        <Suspense fallback={null}>
+          <Agentation className="kashalo-agentation" />
+        </Suspense>
+      )}
     </div>
   )
 }

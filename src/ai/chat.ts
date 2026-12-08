@@ -19,9 +19,45 @@ export interface ChatMessage {
   at: number
 }
 
+export interface Chat {
+  id: string
+  /** From the first thing the person asked. */
+  title: string
+  messages: ChatMessage[]
+  updatedAt: number
+}
+
+const titleFor = (messages: ChatMessage[]) => {
+  const first = messages.find((m) => m.role === 'user')?.text.trim().replace(/\s+/g, ' ') ?? ''
+  return first.length > 48 ? first.slice(0, 47).trimEnd() + '…' : first || 'New chat'
+}
+
+/** Put a chat's messages back into the list, newest first; empty chats are not kept. */
+export function upsertChat(chats: Chat[], id: string, messages: ChatMessage[]): Chat[] {
+  const rest = chats.filter((c) => c.id !== id)
+  if (!messages.length) return rest
+  const updatedAt = messages[messages.length - 1]?.at ?? Date.now()
+  return [{ id, title: titleFor(messages), messages, updatedAt }, ...rest].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 50)
+}
+
+/** Version 1 kept one conversation in `messages`; version 2 keeps a list of chats. Nothing is dropped. */
+export function migrateChat(persisted: unknown, version: number) {
+  const old = (persisted ?? {}) as { messages?: ChatMessage[]; open?: boolean; chats?: Chat[]; currentId?: string }
+  if (version >= 2) return old
+  const messages = old.messages ?? []
+  const currentId = uid('c')
+  return { open: old.open ?? true, messages, currentId, chats: upsertChat([], currentId, messages) }
+}
+
 interface ChatState {
   open: boolean
+  /** The open chat's messages. */
   messages: ChatMessage[]
+  chats: Chat[]
+  currentId: string
+  newChat: () => void
+  openChat: (id: string) => void
+  deleteChat: (id: string) => void
   busy: boolean
   live: ActionRecord[]
   draft: string
@@ -41,6 +77,8 @@ export const useChat = create<ChatState>()(
     (set, get) => ({
       open: true,
       messages: [],
+      chats: [],
+      currentId: uid('c'),
       busy: false,
       live: [],
       draft: '',
@@ -48,13 +86,36 @@ export const useChat = create<ChatState>()(
       toggle: () => set((s) => ({ open: !s.open })),
       setDraft: (draft) => set({ draft }),
       stop: () => controller?.abort(),
-      clear: () => set({ messages: [] }),
+      newChat: () => {
+        if (get().busy) get().stop()
+        set({ messages: [], currentId: uid('c'), live: [], draft: '' })
+      },
+      clear: () => get().newChat(),
+      openChat: (id) => {
+        const c = get().chats.find((x) => x.id === id)
+        if (!c || id === get().currentId) return
+        if (get().busy) get().stop()
+        set({ currentId: id, messages: c.messages, live: [] })
+      },
+      deleteChat: (id) => {
+        set((s) => ({ chats: s.chats.filter((c) => c.id !== id) }))
+        if (id === get().currentId) get().newChat()
+      },
 
       send: async (raw) => {
         const text = raw.trim()
         if (!text || get().busy) return
         const user: ChatMessage = { id: uid('m'), role: 'user', text, at: Date.now() }
-        set((s) => ({ messages: [...s.messages, user], busy: true, live: [], open: true, draft: '' }))
+        const chatId = get().currentId
+        // Add to the chat this send started in, even if the person has switched chats since.
+        const append = (m: ChatMessage, cap = Infinity) =>
+          set((s) => {
+            const base = s.currentId === chatId ? s.messages : s.chats.find((c) => c.id === chatId)?.messages ?? []
+            const next = [...base, m].slice(-cap)
+            return { chats: upsertChat(s.chats, chatId, next), ...(s.currentId === chatId ? { messages: next } : {}) }
+          })
+        append(user)
+        set({ busy: true, live: [], open: true, draft: '' })
         controller = new AbortController()
         const history = get()
           .messages.filter((m) => !m.error)
@@ -77,7 +138,7 @@ export const useChat = create<ChatState>()(
           })
           if (res.navigateTo) go(res.navigateTo as Page)
           const msg: ChatMessage = { id: uid('m'), role: 'assistant', text: res.text, actions: res.actions, model, link, at: Date.now() }
-          set((s) => ({ messages: [...s.messages, msg].slice(-60) }))
+          append(msg, 60)
         } catch (e) {
           const aborted = e instanceof Error && (e.name === 'AbortError' || /abort/i.test(e.message))
           const msg: ChatMessage = {
@@ -89,7 +150,7 @@ export const useChat = create<ChatState>()(
             model,
             at: Date.now(),
           }
-          set((s) => ({ messages: [...s.messages, msg] }))
+          append(msg)
         } finally {
           controller = null
           set({ busy: false, live: [] })
@@ -102,9 +163,17 @@ export const useChat = create<ChatState>()(
         const n = (m.actions ?? []).filter((a) => a.mutated).length
         const store = useStore.getState()
         for (let i = 0; i < n; i++) store.undo()
-        set((s) => ({ messages: s.messages.map((x) => (x.id === id ? { ...x, undone: true } : x)) }))
+        set((s) => {
+          const messages = s.messages.map((x) => (x.id === id ? { ...x, undone: true } : x))
+          return { messages, chats: upsertChat(s.chats, s.currentId, messages) }
+        })
       },
     }),
-    { name: 'kashalo:chat:v1', partialize: (s) => ({ messages: s.messages, open: s.open }) },
+    {
+      name: 'kashalo:chat:v1',
+      version: 2,
+      migrate: migrateChat as never,
+      partialize: (s) => ({ messages: s.messages, open: s.open, chats: s.chats, currentId: s.currentId }),
+    },
   ),
 )

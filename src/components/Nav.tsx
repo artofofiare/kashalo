@@ -1,17 +1,82 @@
-import { Home, Wallet, Sheet, Scale, NotebookPen, FileSearch, Settings, Moon, Sun, Plus, PanelRight } from 'lucide-react'
+import { useState } from 'react'
+import { Home, Wallet, Sheet, Scale, NotebookPen, FileSearch, Plus, PanelLeft, ChevronDown, X, Mic } from 'lucide-react'
 import { useStore } from '../lib/store'
 import { useChat } from '../ai/chat'
-import { netWorth, openLoans } from '../lib/finance'
-import { money } from '../lib/format'
-import { parseNote } from '../lib/noteParser'
+import { openLoans } from '../lib/finance'
+import { AccountButton } from './Account'
+import { useVoiceNote } from '../lib/speech'
+import { appendNoteLine } from '../lib/noteParser'
+import { todayISO } from '../lib/format'
+import { smoothly } from '../lib/transition'
 import type { Page } from '../lib/types'
+
+function Recents() {
+  const chats = useChat((c) => c.chats)
+  const currentId = useChat((c) => c.currentId)
+  const page = useStore((s) => s.page)
+  const setPage = useStore((s) => s.setPage)
+  const [shown, setShown] = useState(true)
+  const [all, setAll] = useState(false)
+  const list = all ? chats : chats.slice(0, 8)
+  return (
+    <>
+      <button className="nav-section recents-head" onClick={() => setShown(!shown)} aria-expanded={shown}>
+        Recents <ChevronDown size={11} style={{ transform: shown ? 'none' : 'rotate(-90deg)' }} />
+      </button>
+      {shown && (
+        <div className="recents">
+          {chats.length === 0 && <div className="recents-empty">No chats yet</div>}
+          {list.map((c) => (
+            <div key={c.id} className={`recent ${page === 'new' && c.id === currentId ? 'active' : ''}`}>
+              <button className="recent-open" title={c.title} onClick={() => smoothly(() => { useChat.getState().openChat(c.id); setPage('new') })}>
+                <span>{c.title}</span>
+              </button>
+              <button className="recent-x" aria-label={`Delete chat “${c.title}”`} title="Delete chat" onClick={() => useChat.getState().deleteChat(c.id)}>
+                <X size={12} />
+              </button>
+            </div>
+          ))}
+          {chats.length > 8 && (
+            <button className="recents-more" onClick={() => setAll(!all)}>{all ? 'Show less' : 'View all'}</button>
+          )}
+        </div>
+      )}
+    </>
+  )
+}
+
+/** Mic beside "Shared note": speak a money move and it lands in the note as a dated line. */
+function VoiceNoteButton() {
+  const voice = useVoiceNote((text) => {
+    const st = useStore.getState()
+    st.checkpoint()
+    st.setNoteText(appendNoteLine(st.note.text, text, todayISO()))
+    st.notify(`Added to your shared note: “${text.length > 40 ? text.slice(0, 39) + '…' : text}”`, true)
+  })
+  if (!voice.supported) {
+    return (
+      <span className="nav-mic off" title="Voice notes need a browser with speech recognition, like Chrome, Edge or Safari" aria-hidden>
+        <Mic size={14} strokeWidth={1.6} />
+      </span>
+    )
+  }
+  return (
+    <button
+      className={`nav-mic ${voice.on ? 'on' : ''}`}
+      onClick={voice.toggle}
+      aria-pressed={voice.on}
+      aria-label={voice.on ? 'Stop and save voice note' : 'Record a voice note'}
+      title={voice.on ? (voice.text ? `“${voice.text}” · click to save` : 'Listening… click to save') : 'Record a voice note'}
+    >
+      <Mic size={14} strokeWidth={1.7} />
+    </button>
+  )
+}
 
 export function Nav() {
   const s = useStore()
-  const chatOpen = useChat((c) => c.open)
-  const toggleChat = useChat((c) => c.toggle)
+  const fresh = useChat((c) => c.messages.length === 0)
   const open = openLoans(s.loans).length
-  const newNote = parseNote(s.note.text, s.accounts).filter((e) => e.kind !== 'unclear' && !s.note.imported.includes(e.fingerprint)).length
   const flags = s.statement?.flags.filter((f) => f.proposal && !f.handled).length ?? 0
 
   const items: { id: Page; label: string; icon: typeof Wallet; count?: number }[] = [
@@ -21,57 +86,65 @@ export function Nav() {
     { id: 'balance', label: 'Balance', icon: Scale, count: open },
   ]
   const inputs: typeof items = [
-    { id: 'note', label: 'Shared note', icon: NotebookPen, count: newNote },
+    { id: 'note', label: 'Shared note', icon: NotebookPen },
     { id: 'statements', label: 'Statements', icon: FileSearch, count: flags },
   ]
-  const dark = s.theme === 'dark' || (s.theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)
 
-  const renderItem = (it: (typeof items)[number]) => (
-    <button key={it.id} className={`nav-item ${s.page === it.id ? 'active' : ''}`} onClick={() => s.setPage(it.id)} aria-current={s.page === it.id ? 'page' : undefined}>
+  const renderItem = (it: (typeof items)[number]) =>
+    it.id === 'note' ? (
+      <div key={it.id} className="nav-row">
+        {button(it)}
+        <VoiceNoteButton />
+      </div>
+    ) : (
+      button(it)
+    )
+  const button = (it: (typeof items)[number]) => (
+    <button key={it.id} className={`nav-item ${s.page === it.id ? 'active' : ''}`} onClick={() => s.setPage(it.id)} title={it.label} aria-current={s.page === it.id ? 'page' : undefined}>
       <it.icon size={15} strokeWidth={1.6} />
-      {it.label}
+      <span className="nav-label">{it.label}</span>
       {!!it.count && <span className="count">{it.count}</span>}
     </button>
   )
 
   return (
-    <nav className="nav">
+    <nav
+      className={`nav ${s.navCollapsed ? 'collapsed' : ''}`}
+      title={s.navCollapsed ? 'Open sidebar' : undefined}
+      onClick={(e) => {
+        // On the slim rail, a click anywhere that isn't a button opens the sidebar.
+        if (s.navCollapsed && !(e.target as HTMLElement).closest('button, a, input, [role="menu"]')) s.toggleNav()
+      }}
+    >
       <div className="brand">
-        <div className="brand-mark">K</div>
+        <button type="button" className="brand-mark" aria-label={s.navCollapsed ? 'Open sidebar' : 'Kashalo'} onClick={() => s.navCollapsed && s.toggleNav()}>K</button>
         <div className="brand-name">Kashalo</div>
+        <span className="spacer" />
+        <button className="icon-btn nav-toggle" aria-label={s.navCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={`${s.navCollapsed ? 'Expand' : 'Collapse'} sidebar (⌘\\)`} onClick={s.toggleNav}
+          tabIndex={s.navCollapsed ? -1 : 0}>
+          <PanelLeft size={16} strokeWidth={1.6} />
+        </button>
       </div>
-      <button className={`nav-new ${s.page === 'new' ? 'active' : ''}`} onClick={() => s.setPage('new')} title="Talk to Kash full screen (⌘K)">
+      <button
+        className={`nav-new ${s.page === 'new' && fresh ? 'active' : ''}`}
+        onClick={() => { smoothly(() => { useChat.getState().newChat(); s.setPage('new') }); setTimeout(() => document.getElementById('kash-input')?.focus(), 30) }}
+        title="New chat with Kash, full screen (⌘K)"
+      >
         <Plus size={15} strokeWidth={1.6} />
-        New
+        <span className="nav-label">New</span>
         <span className="spacer" />
         <span className="kbd">⌘K</span>
       </button>
-      <div className="nav-section" style={{ paddingTop: 4 }}>Track</div>
-      {items.map(renderItem)}
-      <div className="nav-section">Inputs</div>
-      {inputs.map(renderItem)}
+      <div className="nav-scroll">
+        <div className="nav-section" style={{ paddingTop: 4 }}>Track</div>
+        {items.map(renderItem)}
+        <div className="nav-section">Inputs</div>
+        {inputs.map(renderItem)}
+        <Recents />
+      </div>
 
       <div className="nav-foot">
-        <div className="nav-card">
-          <div className="label">Net worth</div>
-          <div className="nw num">{money(netWorth(s), { cents: false })}</div>
-          <div className="tiny faint" style={{ marginTop: 2 }}>
-            {s.accounts.filter((a) => !a.archived).length} accounts · {open} open loan{open === 1 ? '' : 's'}
-          </div>
-        </div>
-        <div className="row" style={{ gap: 2 }}>
-          <button className={`nav-item ${s.page === 'settings' ? 'active' : ''}`} style={{ flex: 1 }} onClick={() => s.setPage('settings')}>
-            <Settings size={15} strokeWidth={1.6} /> Settings
-          </button>
-          {s.page !== 'new' && (
-            <button className={`icon-btn ${chatOpen ? 'on' : ''}`} aria-label={chatOpen ? 'Hide Kash panel' : 'Show Kash panel'} title="Kash side panel (⌘J)" onClick={toggleChat}>
-              <PanelRight size={15} strokeWidth={1.6} />
-            </button>
-          )}
-          <button className="icon-btn" aria-label="Toggle theme" title="Light or dark" onClick={() => s.setTheme(dark ? 'light' : 'dark')}>
-            {dark ? <Sun size={15} strokeWidth={1.6} /> : <Moon size={15} strokeWidth={1.6} />}
-          </button>
-        </div>
+        <AccountButton />
       </div>
     </nav>
   )

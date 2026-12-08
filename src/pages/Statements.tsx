@@ -6,14 +6,16 @@ import { money, prettyDate, todayISO } from '../lib/format'
 import { PageHeader } from '../components/PageHeader'
 import { AccountChip, AskKash, Empty, Field } from '../components/ui'
 import type { FlagKind } from '../lib/types'
+import { KTable } from '../components/KTable'
+import { Chip, type ChipColor } from '@/components/base/badges/chip'
 
-const FLAG_UI: Record<FlagKind, { label: string; cls: string }> = {
-  'transfer-out': { label: 'Unrecorded transfer out', cls: 'warn' },
-  'transfer-in': { label: 'Unrecorded transfer in', cls: 'warn' },
-  covered: { label: 'Wrong account paid', cls: 'bad' },
-  matched: { label: 'Already recorded', cls: 'good' },
-  spending: { label: 'Spending', cls: '' },
-  income: { label: 'Income', cls: 'accent' },
+const FLAG_UI: Record<FlagKind, { label: string; chip: ChipColor }> = {
+  'transfer-out': { label: 'Unrecorded transfer out', chip: 'yellow' },
+  'transfer-in': { label: 'Unrecorded transfer in', chip: 'yellow' },
+  covered: { label: 'Wrong account paid', chip: 'rose' },
+  matched: { label: 'Already recorded', chip: 'lime' },
+  spending: { label: 'Spending', chip: 'soft' },
+  income: { label: 'Income', chip: 'blue' },
 }
 
 export function Statements() {
@@ -23,6 +25,7 @@ export function Statements() {
   const [paste, setPaste] = useState('')
   const [over, setOver] = useState(false)
   const st = s.statement
+  const flagOf = (id: string) => st!.flags.find((x) => x.rowId === id)!
 
   const load = (name: string, text: string) => {
     const r = s.loadStatement(accountId, name, text)
@@ -115,48 +118,49 @@ export function Statements() {
           {st.rows.length === 0 ? (
             <Empty title="No rows found">Check the file has date, description and amount columns.</Empty>
           ) : (
-            <div className="sheet-wrap" style={{ maxHeight: 'none' }}>
-              <table className="sheet fixed" style={{ minWidth: 700 }}>
-                <thead>
-                  <tr>
-                    <th style={{ width: 64 }}>Date</th>
-                    <th style={{ width: '28%' }}>Description</th>
-                    <th className="r" style={{ width: 100 }}>Amount</th>
-                    <th>Finding</th>
-                    <th style={{ width: 150 }} />
-                  </tr>
-                </thead>
-                <tbody>
-                  {st.rows.map((r) => {
-                    const f = st.flags.find((x) => x.rowId === r.id)!
+            <KTable
+              ariaLabel="Statement lines"
+              rows={st.rows}
+              getId={(r) => r.id}
+              fixed
+              minWidth={760}
+              pageSize={25}
+              rowStyle={(r) => (flagOf(r.id).handled === 'ignored' ? { opacity: 0.5 } : undefined)}
+              columns={[
+                { id: 'date', header: 'Date', width: 84, sort: (r) => r.date, cell: (r) => <span className="faint">{prettyDate(r.date)}</span> },
+                { id: 'description', header: 'Description', width: '28%', sort: (r) => r.description.toLowerCase(), cell: (r) => <span title={r.description}>{r.description}</span> },
+                { id: 'amount', header: 'Amount', width: 110, align: 'right', sort: (r) => r.amount, cell: (r) => <span className={r.amount > 0 ? 'amount-pos' : ''}>{money(r.amount, { sign: true })}</span> },
+                {
+                  id: 'finding', header: 'Finding', sort: (r) => flagOf(r.id).kind,
+                  cell: (r) => {
+                    const f = flagOf(r.id)
                     const ui = FLAG_UI[f.kind]
                     return (
-                      <tr key={r.id} style={{ opacity: f.handled === 'ignored' ? 0.5 : 1 }}>
-                        <td className="static num faint">{prettyDate(r.date)}</td>
-                        <td className="static" style={{ fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis' }} title={r.description}>{r.description}</td>
-                        <td className={`static r num ${r.amount > 0 ? 'amount-pos' : ''}`} style={{ fontWeight: 500 }}>{money(r.amount, { sign: true })}</td>
-                        <td className="static" style={{ whiteSpace: 'normal', padding: '8px 10px' }}>
-                          <span className={`badge ${ui.cls}`}>{f.kind === 'covered' || f.kind.startsWith('transfer') ? <Sparkles size={11} /> : null}{ui.label}</span>
-                          <span className="small muted" style={{ marginLeft: 8, lineHeight: 1.45 }}>{f.proposal || f.kind === 'matched' ? f.message : r.category}</span>
-                        </td>
-                        <td className="static">
-                          {f.handled ? (
-                            <span className="badge">{f.handled === 'recorded' ? 'Loan recorded' : f.handled === 'imported' ? 'In ledger' : 'Ignored'}</span>
-                          ) : f.proposal ? (
-                            <div className="row" style={{ gap: 6 }}>
-                              <button className="btn sm primary" onClick={() => { s.resolveFlag(r.id, 'record'); s.notify('Loan recorded', true) }}><Check size={13} /> Record</button>
-                              <button className="icon-btn" title="Ignore" onClick={() => s.resolveFlag(r.id, 'ignore')}><X size={14} /></button>
-                            </div>
-                          ) : f.kind !== 'matched' ? (
-                            <button className="btn sm ghost" onClick={() => { s.resolveFlag(r.id, 'import'); s.notify('Added to ledger', true) }}>Add to ledger</button>
-                          ) : null}
-                        </td>
-                      </tr>
+                      <span className="row" style={{ gap: 8, minWidth: 0 }}>
+                        <Chip variant="caption" color={ui.chip} className="gap-1">{f.kind === 'covered' || f.kind.startsWith('transfer') ? <Sparkles size={11} /> : null}{ui.label}</Chip>
+                        <span className="small muted" style={{ overflow: 'hidden', textOverflow: 'ellipsis' }} title={f.proposal || f.kind === 'matched' ? f.message : r.category}>{f.proposal || f.kind === 'matched' ? f.message : r.category}</span>
+                      </span>
                     )
-                  })}
-                </tbody>
-              </table>
-            </div>
+                  },
+                },
+                {
+                  id: 'act', header: '', width: 160,
+                  cell: (r) => {
+                    const f = flagOf(r.id)
+                    return f.handled ? (
+                      <Chip variant="caption" color="soft">{f.handled === 'recorded' ? 'Loan recorded' : f.handled === 'imported' ? 'In ledger' : 'Ignored'}</Chip>
+                    ) : f.proposal ? (
+                      <div className="row" style={{ gap: 6 }}>
+                        <button className="btn sm primary" onClick={() => { s.resolveFlag(r.id, 'record'); s.notify('Loan recorded', true) }}><Check size={13} /> Record</button>
+                        <button className="icon-btn" title="Ignore" onClick={() => s.resolveFlag(r.id, 'ignore')}><X size={14} /></button>
+                      </div>
+                    ) : f.kind !== 'matched' ? (
+                      <button className="btn sm ghost" onClick={() => { s.resolveFlag(r.id, 'import'); s.notify('Added to ledger', true) }}>Add to ledger</button>
+                    ) : null
+                  },
+                },
+              ]}
+            />
           )}
           {pending.length > 0 && (
             <div className="small muted" style={{ marginTop: 12 }}>

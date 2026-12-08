@@ -239,3 +239,68 @@ export function cumulativeSpending(ledger: Ledger, today = todayISO()) {
   }
   return { data: out, prevKey }
 }
+
+/**
+ * Money flow for the last `months` months: income sources → accounts → spending
+ * categories. Transfers are left out. Spending categories past `topCats` fold
+ * into "Everything else".
+ */
+export function moneyFlow(ledger: Ledger, months = 6, topCats = 6) {
+  const d = new Date()
+  const m0 = new Date(d.getFullYear(), d.getMonth() - (months - 1), 15)
+  const from = `${m0.getFullYear()}-${String(m0.getMonth() + 1).padStart(2, '0')}-01`
+  const txs = ledger.transactions.filter((t) => t.kind !== 'transfer' && t.date >= from)
+  const add = (m: Map<string, number>, k: string, v: number) => m.set(k, (m.get(k) ?? 0) + v)
+  const income = new Map<string, number>() // `${source}|${account}`
+  const spend = new Map<string, number>() // `${account}|${category}`
+  const catTotals = new Map<string, number>()
+  for (const t of txs) {
+    if (t.amount > 0) add(income, `${t.category || 'Income'}|${t.accountId}`, t.amount)
+    else if (t.amount < 0) {
+      add(spend, `${t.accountId}|${t.category}`, -t.amount)
+      add(catTotals, t.category, -t.amount)
+    }
+  }
+  const keep = new Set([...catTotals.entries()].sort((a, b) => b[1] - a[1]).slice(0, topCats).map(([c]) => c))
+  const spendFolded = new Map<string, number>()
+  for (const [k, v] of spend) {
+    const [acc, cat] = k.split('|')
+    add(spendFolded, `${acc}|${keep.has(cat) ? cat : 'Everything else'}`, v)
+  }
+  const links: { source: string; target: string; value: number }[] = []
+  for (const [k, v] of income) {
+    const [src, acc] = k.split('|')
+    links.push({ source: `in:${src}`, target: `acc:${acc}`, value: +v.toFixed(2) })
+  }
+  for (const [k, v] of spendFolded) {
+    const [acc, cat] = k.split('|')
+    links.push({ source: `acc:${acc}`, target: `cat:${cat}`, value: +v.toFixed(2) })
+  }
+  return links
+}
+
+/**
+ * Average spending per weekday (Monday first) over the last `weeks` full weeks
+ * up to today. Transfers are left out. Each entry also carries how many of
+ * those days had any spending at all.
+ */
+export function weekdaySpending(ledger: Ledger, weeks = 12, today = todayISO()) {
+  const start = addDays(today, -(weeks * 7 - 1))
+  const sums = new Array<number>(7).fill(0)
+  const daysSeen = new Array<number>(7).fill(0)
+  const active = new Array<number>(7).fill(0)
+  const byDate = new Map<string, number>()
+  for (const t of ledger.transactions) {
+    if (t.amount >= 0 || t.kind === 'transfer' || t.date < start || t.date > today) continue
+    byDate.set(t.date, (byDate.get(t.date) ?? 0) - t.amount)
+  }
+  for (let i = 0; i < weeks * 7; i++) {
+    const d = addDays(start, i)
+    const wd = (new Date(d + 'T12:00:00').getDay() + 6) % 7
+    const v = byDate.get(d) ?? 0
+    sums[wd] += v
+    daysSeen[wd] += 1
+    if (v > 0) active[wd] += 1
+  }
+  return sums.map((s, i) => ({ weekday: i, average: daysSeen[i] ? +(s / daysSeen[i]).toFixed(2) : 0, total: +s.toFixed(2), activeDays: active[i], days: daysSeen[i] }))
+}

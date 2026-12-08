@@ -24,7 +24,13 @@ The app opens with realistic sample data so you can click around. Swap it out an
 | **Balance** | The balancing scale, an end-of-day review of open to-dos, and exact transfers to make, either pair by pair or the fewest transfers overall. "Mark sent" records the repayment and closes the loans it covers (partial amounts pay oldest first). |
 | **Shared note** | Jot money moves in plain text (`Bills -> Everyday 120 for groceries`). Kash reads each line live and turns it into a to-do. |
 | **Statements** | Drop a CSV export (or paste lines). Kash flags transfers to/from your own accounts that were never recorded, and costs paid by the wrong account (e.g. Netflix paid from Everyday when Bills is meant to pay subscriptions), then proposes the loan to record. |
-| **Settings** | Pick the AI model, currency, theme, and manage your data. |
+| **Settings** | Pick the AI model, currency, theme, and manage your data. Opened from your account menu at the bottom of the sidebar. |
+
+The sidebar also lists **Recents**, your latest chats with Kash (each opens full screen), and your **account**: first name, last name and email, with Settings, Edit profile and light/dark inside. Home greets you by first name, has a search bar (accounts, transactions, pages; Enter with no match asks Kash) and a notifications bell (loans to balance, new shared-note lines, statement flags).
+
+### User accounts (for now)
+
+Your profile is saved in this browser only, along with your data. There is no server yet, so nothing is uploaded and there is no password. **Next step:** real sign-in tied to your email (a magic link or one-time code) needs a small backend that stores each person's data under their account, so it follows you across devices.
 
 ### Loans between accounts
 

@@ -1,13 +1,26 @@
 import { useMemo, useState } from 'react'
-import { ArrowRight, ChevronRight, Plus, Sparkles } from 'lucide-react'
+import { ArrowRight, FileSearch, MoreHorizontal, NotebookPen, PieChart, Scale, Sparkles, Wallet } from 'lucide-react'
+import { NotificationBell, SearchBox } from '../components/HomeTop'
+import { Composer } from '../components/Composer'
+import { sendWithFiles } from '../ai/sendWithFiles'
+import { smoothly } from '../lib/transition'
 import { useStore } from '../lib/store'
 import { useChat } from '../ai/chat'
-import { balances, cumulativeSpending, dailySpending, monthlyCashflow, netWorth, netWorthSeries, openLoans, outstanding, pairwiseTransfers, spendingByCategory } from '../lib/finance'
+import { balances, cumulativeSpending, dailySpending, moneyFlow, monthlyCashflow, netWorth, netWorthSeries, openLoans, outstanding, pairwiseTransfers, spendingByCategory, weekdaySpending } from '../lib/finance'
 import { addDays, monthKey, money, monthLabel, prettyDate, todayISO } from '../lib/format'
-import { PageHeader } from '../components/PageHeader'
-import { CashflowChart, CategoryDonut, NetWorthChart, SpendPaceChart } from '../components/charts'
-import { AccountChip, AskKash, Empty, useThemeColors } from '../components/ui'
-import { CategoryIcon, categoryColor } from '../components/categoryIcon'
+import { AccountChip, AskKash, Empty } from '../components/ui'
+import { CategoryGlyph, CategoryIcon, categoryColor } from '../components/categoryIcon'
+import { CardTitle, ChartHead, Period, StatTiles, pct } from '../components/viz/kit'
+import { LineChartViz } from '../components/viz/LineChartCard'
+import { COMBO_COLORS, ComboChart, type ComboSeries } from '../components/viz/ComboChart'
+import { TrackBars } from '../components/viz/TrackBars'
+import { RadialRings } from '../components/viz/RadialRings'
+import { StageBars } from '../components/viz/StageBars'
+import { Heatmap } from '../components/viz/Heatmap'
+import { Sankey, type FlowNode } from '../components/viz/Sankey'
+import { Gauge } from '../components/viz/Gauge'
+import { KTable } from '../components/KTable'
+import { Chip } from '@/components/base/badges/chip'
 import type { Page } from '../lib/types'
 
 function greeting() {
@@ -24,40 +37,19 @@ const RANGES = [
 ] as const
 type RangeId = (typeof RANGES)[number]['id']
 
-function CardLabel({ children, to }: { children: string; to?: Page }) {
-  const setPage = useStore((s) => s.setPage)
-  if (!to) return <h2 className="card-title">{children}</h2>
-  return (
-    <h2 className="card-title">
-      <button className="card-title link" onClick={() => setPage(to)}>
-        {children}
-        <ChevronRight size={12} className="chev" />
-      </button>
-    </h2>
-  )
-}
-
-/** Resolves var(--series-n) to a real colour for SVG fills. */
-function useResolve() {
-  const c = useThemeColors()
-  return (v: string) => {
-    const m = v.match(/--series-(\d)/)
-    return m ? c[`s${m[1]}`] ?? v : c.ink3 ?? v
-  }
-}
-
 function NetWorthCard() {
   const s = useStore()
   const [range, setRange] = useState<RangeId>('3M')
   const [side, setSide] = useState<'assets' | 'liabilities'>('assets')
+  const [hover, setHover] = useState<number | null>(null)
   const today = todayISO()
   const r = RANGES.find((x) => x.id === range)!
   const days = r.days === -1 ? Math.max(7, Math.round((Date.now() - new Date(new Date().getFullYear(), 0, 1).getTime()) / 86_400_000)) : r.days
   const series = useMemo(() => netWorthSeries(s, days, r.step), [s, days, r.step])
   const nw = netWorth(s)
   const start = series[0]?.total ?? nw
-  const change = nw - start
-  const pct = start ? (change / Math.abs(start)) * 100 : 0
+  const point = hover !== null ? series[hover] : null
+  const shownValue = point ? point.total : nw
   const bal = balances(s)
   const live = s.accounts.filter((a) => !a.archived)
   const assets = live.filter((a) => (bal[a.id] ?? 0) >= 0).sort((a, b) => bal[b.id] - bal[a.id])
@@ -65,31 +57,24 @@ function NetWorthCard() {
   const assetTotal = assets.reduce((x, a) => x + bal[a.id], 0)
   const liabTotal = liabilities.reduce((x, a) => x + -bal[a.id], 0)
   const rows = side === 'assets' ? assets : liabilities
-  const sideTotal = side === 'assets' ? assetTotal : liabTotal
 
   return (
-    <section className="card" style={{ paddingBottom: 8 }}>
-      <div className="card-head" style={{ marginBottom: 8 }}>
-        <CardLabel to="accounts">Net worth</CardLabel>
-        <span className="spacer" />
-        <button className="plus-btn" title="Add account" aria-label="Add account" onClick={() => s.setPage('accounts')}>
-          <Plus size={14} strokeWidth={1.8} />
-        </button>
-      </div>
-      <div className="hero-number num">{money(nw)}</div>
-      <div className={`delta ${change >= 0 ? 'up' : 'down'}`} style={{ marginTop: 4 }}>
-        {money(change, { sign: true })} ({pct >= 0 ? '+' : ''}{pct.toFixed(2)}%) <span className="faint">· {range === 'YTD' ? 'this year' : `last ${range}`}</span>
-      </div>
-      <div style={{ marginTop: 10, marginLeft: -20, marginRight: -20, paddingLeft: 0 }}>
-        <NetWorthChart data={series} height={190} />
-      </div>
-      <div className="range" role="tablist" aria-label="Time range">
-        {RANGES.map((x) => (
-          <button key={x.id} className={x.id === range ? 'on' : ''} onClick={() => setRange(x.id)} role="tab" aria-selected={x.id === range}>{x.id}</button>
-        ))}
+    <section className="card" style={{ paddingBottom: 12 }}>
+      <ChartHead
+        title="Net worth"
+        to="accounts"
+        label={point ? prettyDate(point.date, true) : range === 'YTD' ? 'This year' : `Last ${range}`}
+        value={shownValue}
+        format={(v) => money(v)}
+        delta={pct(shownValue, start)}
+        sub={point ? `${money(point.total - start, { sign: true, cents: false })} since ${prettyDate(series[0].date)}` : `${money(nw - start, { sign: true, cents: false })} since ${prettyDate(series[0]?.date ?? today)}`}
+        right={<Period value={range} onChange={setRange} label="Time range" options={RANGES.map((x) => ({ id: x.id, label: x.id }))} />}
+      />
+      <div style={{ marginLeft: -6, marginRight: -6 }}>
+        <LineChartViz data={series.map((p) => ({ key: p.date, value: p.total }))} height={190} onActive={setHover} />
       </div>
 
-      <div className="underline-tabs" style={{ marginTop: 16, marginLeft: -20, marginRight: -20 }}>
+      <div className="underline-tabs" style={{ marginTop: 14, marginLeft: -20, marginRight: -20, marginBottom: 12 }}>
         <button className={side === 'assets' ? 'on' : ''} onClick={() => setSide('assets')}>
           Assets <span className="v num">{money(assetTotal, { cents: false })}</span>
         </button>
@@ -100,134 +85,162 @@ function NetWorthCard() {
       {rows.length === 0 ? (
         <Empty title={side === 'assets' ? 'No assets yet' : 'No liabilities'}>{side === 'liabilities' ? 'No account is below zero.' : null}</Empty>
       ) : (
-        <>
-          <div className="stacked-bar" aria-hidden>
-            {rows.map((a) => (
-              <span key={a.id} style={{ width: `${(Math.abs(bal[a.id]) / (sideTotal || 1)) * 100}%`, background: `var(--series-${a.colorSlot})` }} />
-            ))}
-          </div>
-          <div className="list loose">
-            {rows.map((a) => (
-              <div key={a.id} className="list-row click" onClick={() => s.setPage('accounts')} style={{ borderTop: 0, borderBottom: '1px solid var(--line)' }}>
-                <span className="dot" style={{ background: `var(--series-${a.colorSlot})`, width: 10, height: 10 }} />
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div className="name">{a.name}</div>
-                  <div className="tiny faint name">{a.institution}{a.purpose ? ` · ${a.purpose}` : ''}</div>
-                </div>
-                <span className="tiny faint num">{((Math.abs(bal[a.id]) / (sideTotal || 1)) * 100).toFixed(0)}%</span>
-                <span className="num" style={{ width: 96, textAlign: 'right' }}>{money(bal[a.id], { cents: false })}</span>
-                <ChevronRight size={14} className="faint" />
-              </div>
-            ))}
-          </div>
-        </>
+        <StageBars
+          key={side}
+          onOpen={() => s.setPage('accounts')}
+          rows={rows.map((a) => ({
+            id: a.id,
+            label: a.name,
+            sub: [a.institution, a.purpose].filter(Boolean).join(' · '),
+            value: Math.abs(bal[a.id]),
+            color: `var(--series-${a.colorSlot})`,
+            icon: <span className="dot" style={{ background: `var(--series-${a.colorSlot})`, width: 8, height: 8 }} />,
+          }))}
+        />
       )}
-      <div className="tiny faint" style={{ padding: '10px 0 6px' }}>As of {prettyDate(today, true)} · {money(netWorth(s, addDays(today, -30)), { cents: false })} a month ago</div>
+      <div className="tiny faint" style={{ padding: '12px 0 0' }}>As of {prettyDate(today, true)} · {money(netWorth(s, addDays(today, -30)), { cents: false })} a month ago</div>
     </section>
   )
 }
 
+type CalView = 'day' | 'week' | 'month'
+const isSpend = (t: { amount: number; kind: string }) => t.amount < 0 && t.kind !== 'transfer'
+
+/** Spending by day, week or month: a heatmap for the month, track bars for the week, a list for today. */
 function SpendCalendarCard() {
   const s = useStore()
+  const [view, setView] = useState<CalView>('month')
+  const [hoverDay, setHoverDay] = useState<number | null>(null)
+  const [hoverWeek, setHoverWeek] = useState<number | null>(null)
   const today = todayISO()
   const month = monthKey(today)
-  const days = dailySpending(s, month)
-  const total = days.reduce((x, d) => x + d, 0)
   const [y, m] = month.split('-').map(Number)
-  const first = (new Date(y, m - 1, 1).getDay() + 6) % 7 // Monday first
   const dayNum = Number(today.slice(8, 10))
-  const recent = [...s.transactions].filter((t) => t.date <= today).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6)
   const monthName = new Date(y, m - 1, 15).toLocaleDateString(undefined, { month: 'long' })
+
+  const days = dailySpending(s, month)
+  const prevKey = monthKey(addDays(`${month}-01`, -1))
+  const prevDays = dailySpending(s, prevKey)
+  const monday = addDays(today, -((new Date(today + 'T12:00:00').getDay() + 6) % 7))
+  const week = Array.from({ length: 7 }, (_, i) => {
+    const date = addDays(monday, i)
+    const txs = s.transactions.filter((t) => t.date === date && isSpend(t))
+    return { date, total: txs.reduce((x, t) => x - t.amount, 0), count: txs.length }
+  })
+  const lastWeek = Array.from({ length: 7 }, (_, i) => addDays(monday, i - 7)).filter((d) => d <= addDays(today, -7))
+  const lastWeekTotal = s.transactions.filter((t) => isSpend(t) && lastWeek.includes(t.date)).reduce((x, t) => x - t.amount, 0)
+  const todays = s.transactions.filter((t) => t.date === today).sort((a, b) => a.amount - b.amount)
+
+  const monthTotal = days.reduce((x, d) => x + d, 0)
+  const prevSoFar = prevDays.slice(0, dayNum).reduce((x, d) => x + d, 0)
+  const weekTotal = week.reduce((x, d) => x + d.total, 0)
+  const dayTotal = todays.filter(isSpend).reduce((x, t) => x - t.amount, 0)
+
+  let label: string
+  let value: number
+  let delta: number | null = null
+  if (view === 'month') {
+    label = hoverDay ? `${monthName} ${hoverDay}` : `Spent in ${monthName}`
+    value = hoverDay ? days[hoverDay - 1] : monthTotal
+    delta = hoverDay ? null : pct(monthTotal, prevSoFar)
+  } else if (view === 'week') {
+    const w = hoverWeek !== null ? week[hoverWeek] : null
+    label = w ? prettyDate(w.date) : 'Spent this week'
+    value = w ? w.total : weekTotal
+    delta = w ? null : pct(weekTotal, lastWeekTotal)
+  } else {
+    label = 'Spent today'
+    value = dayTotal
+  }
 
   return (
     <section className="card">
-      <div className="card-head">
-        <CardLabel to="ledger">{`Spent in ${monthName}`}</CardLabel>
-        <span className="spacer" />
-        <AskKash prompt="Where did my spending go this month, and what stands out?" label="Explain" />
-      </div>
-      <div className="grid g-2" style={{ gap: 24 }}>
-        <div>
-          <div className="big-number num" style={{ marginBottom: 12 }}>{money(total)}</div>
-          <div className="cal-head">{['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, i) => <span key={i}>{d}</span>)}</div>
-          <div className="cal">
-            {Array.from({ length: first }).map((_, i) => <div key={`p${i}`} className="d pad" />)}
-            {days.map((v, i) => {
-              const d = i + 1
-              const cls = d === dayNum ? 'today' : d > dayNum ? 'future' : ''
-              return (
-                <div key={d} className={`d ${cls}`} title={`${monthName} ${d}: ${money(v)}`}>
-                  <span>{d}</span>
-                  <span className="v">{d > dayNum ? '' : v ? money(v, { cents: false, compact: true }) : '–'}</span>
-                </div>
-              )
-            })}
-          </div>
-        </div>
-        <div>
-          <div className="label" style={{ marginBottom: 10 }}>Recent transactions</div>
+      <ChartHead
+        title="Spending calendar"
+        to="ledger"
+        label={label}
+        value={value}
+        format={(v) => money(v)}
+        delta={delta}
+        goodWhenDown
+        sub={view === 'month' && !hoverDay ? `vs the same point in ${monthLabel(prevKey)}` : view === 'week' && hoverWeek === null ? 'vs this point last week' : undefined}
+        right={<Period value={view} onChange={setView} label="Calendar view" options={[{ id: 'day', label: 'Day' }, { id: 'week', label: 'Week' }, { id: 'month', label: 'Month' }]} />}
+      />
+
+      {view === 'month' && <Heatmap values={days} year={y} month={m} today={dayNum} onActive={setHoverDay} />}
+
+      {view === 'week' && (
+        <TrackBars
+          onActive={setHoverWeek}
+          highlight={week.findIndex((d) => d.date === today)}
+          data={week.map((d) => ({ key: d.date, label: new Date(d.date + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short' }), value: d.total, future: d.date > today }))}
+        />
+      )}
+
+      {view === 'day' && (
+        todays.length === 0 ? (
+          <Empty title="Nothing recorded today">Spending you log today shows up here.</Empty>
+        ) : (
           <div className="list">
-            {recent.map((t) => (
+            {todays.map((t) => (
               <div className="list-row" key={t.id} style={{ opacity: t.kind === 'transfer' ? 0.6 : 1 }}>
                 <CategoryIcon category={t.category} />
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div className="name small">{t.description}</div>
-                  <div className="tiny faint">{prettyDate(t.date)}</div>
+                  <div className="tiny faint">{t.category}</div>
                 </div>
                 <div className={`num small ${t.amount > 0 ? 'amount-pos' : ''}`}>{money(t.amount, { sign: t.amount > 0 })}</div>
               </div>
             ))}
           </div>
-          <button className="btn sm caps block" style={{ marginTop: 12 }} onClick={() => s.setPage('ledger')}>See all</button>
-        </div>
-      </div>
+        )
+      )}
     </section>
-  )
-}
-
-function BalancePromo() {
-  const s = useStore()
-  const open = openLoans(s.loans)
-  const total = open.reduce((x, l) => x + outstanding(l), 0)
-  const all = s.loans.length || 1
-  const done = s.loans.length - open.length
-  const frac = Math.max(0.04, done / all)
-  const R = 17
-  const C = 2 * Math.PI * R
-  return (
-    <button className="promo" onClick={() => s.setPage('balance')}>
-      <div className="ring">
-        <svg viewBox="0 0 40 40" width="40" height="40">
-          <circle cx="20" cy="20" r={R} fill="none" stroke="currentColor" strokeOpacity="0.18" strokeWidth="3" />
-          <circle cx="20" cy="20" r={R} fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeDasharray={`${C * frac} ${C}`} transform="rotate(-90 20 20)" />
-        </svg>
-        <span>{done}/{s.loans.length}</span>
-      </div>
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div className="t">{open.length ? 'Balance your accounts' : 'Everything is square'}</div>
-        <div className="s">{open.length ? `${open.length} open loan${open.length === 1 ? '' : 's'} · ${money(total)} to send back` : 'No account owes another right now'}</div>
-      </div>
-      <ChevronRight size={16} />
-    </button>
   )
 }
 
 function ToBalanceCard() {
   const s = useStore()
+  const [focus, setFocus] = useState<string | null>(null)
   const transfers = pairwiseTransfers(s.loans).filter((t) => t.amount > 0)
+  const open = s.loans.reduce((x, l) => x + outstanding(l), 0)
+  const settled = s.loans.reduce((x, l) => x + Math.min(l.amount, l.repaid), 0)
+  const all = open + settled
+  const share = all ? (settled / all) * 100 : 100
   return (
     <section className="card">
       <div className="card-head">
-        <CardLabel to="balance">To balance</CardLabel>
+        <CardTitle to="balance">To balance</CardTitle>
         <span className="spacer" />
         <button className="plus-btn" title="Ask Kash for a plan" aria-label="Ask Kash for a plan" onClick={() => useChat.getState().send('What do I need to send today to balance everything?')}>
           <Sparkles size={13} strokeWidth={1.7} />
         </button>
       </div>
+      {all > 0 && (
+        <>
+          <Gauge
+            active={focus}
+            onActive={setFocus}
+            parts={[
+              { id: 'settled', label: 'Settled', value: settled, color: 'var(--good)' },
+              { id: 'open', label: 'Still open', value: open, color: 'var(--warn)' },
+            ]}
+            center={<><div className="v num">{share.toFixed(0)}%</div><div className="k">of borrowed money is back</div></>}
+          />
+          <StatTiles
+            active={focus}
+            onActive={setFocus}
+            tiles={[
+              { id: 'settled', label: 'Settled', value: money(settled, { cents: false }), color: 'var(--good)' },
+              { id: 'open', label: 'Still open', value: money(open, { cents: false }), color: 'var(--warn)' },
+            ]}
+          />
+        </>
+      )}
       {transfers.length === 0 ? (
         <Empty title="All square">Every account is balanced.</Empty>
       ) : (
-        <div className="list">
+        <div className="list" style={{ marginTop: 8 }}>
           {transfers.slice(0, 4).map((t) => (
             <div className="list-row" key={t.fromId + t.toId} style={{ alignItems: 'flex-start' }}>
               <div style={{ flex: 1, minWidth: 0 }}>
@@ -252,121 +265,253 @@ function ToBalanceCard() {
 
 function SpendingCard() {
   const s = useStore()
+  const [hover, setHover] = useState<number | null>(null)
   const { data, prevKey } = cumulativeSpending(s)
   const cur = [...data].reverse().find((d) => d.current !== undefined)?.current ?? 0
   const day = Number(todayISO().slice(8, 10))
   const prevSameDay = data[day - 1]?.previous ?? 0
-  const diff = cur - prevSameDay
   const compare = monthLabel(prevKey)
+  const h = hover !== null ? data[hover] : null
+  const value = h ? (h.current ?? h.previous ?? 0) : cur
+  const vs = h ? (h.previous ?? 0) : prevSameDay
   return (
     <section className="card">
-      <div className="card-head">
-        <CardLabel to="ledger">Spending</CardLabel>
-      </div>
-      <div className="small muted">Spent this month</div>
-      <div className="big-number num">{money(cur, { cents: false })}</div>
-      <div className={`delta ${diff <= 0 ? 'up' : 'down'}`}>
-        {money(Math.abs(diff), { cents: false })} {diff <= 0 ? 'less' : 'more'} than this point in {compare}
-      </div>
-      <div style={{ marginTop: 8 }}>
-        <SpendPaceChart data={data} compareLabel={compare} />
-      </div>
-      <div className="legend" style={{ marginTop: 6 }}>
-        <span><i className="solid" /> This month</span>
-        <span><i className="dash" /> {compare}</span>
+      <ChartHead
+        title="Spending pace"
+        to="ledger"
+        label={h ? `Day ${h.day}` : 'Spent this month'}
+        value={value}
+        delta={h && h.current === undefined ? null : pct(value, vs)}
+        goodWhenDown
+        sub={`${money(vs, { cents: false })} by this point in ${compare}`}
+      />
+      <LineChartViz
+        data={data.map((d) => ({ key: String(d.day), value: d.current as number, compare: d.previous }))}
+        height={120}
+        axis="none"
+        zeroBase
+        onActive={setHover}
+        xTicks={['1', '8', '15', '22', '29']}
+        formatX={(k) => k.padStart(2, '0')}
+      />
+      <div className="vz-legend" style={{ marginTop: 6, marginBottom: 0 }}>
+        <button type="button"><i className="line" style={{ background: 'var(--accent)' }} /> This month</button>
+        <button type="button"><i className="line" style={{ background: 'var(--color-chart-neutral)' }} /> {compare}</button>
       </div>
     </section>
   )
 }
 
-function CategoryCard() {
+function CategoryCard({ horizontal }: { horizontal?: boolean }) {
   const s = useStore()
-  const resolve = useResolve()
+  const [focus, setFocus] = useState<string | null>(null)
   const cats = spendingByCategory(s)
   const total = cats.reduce((x, c) => x + c.total, 0)
   const top = cats.slice(0, 5)
   const rest = cats.slice(5).reduce((x, c) => x + c.total, 0)
-  const ring = [...top.map((c) => ({ ...c, color: resolve(categoryColor(c.category)) })), ...(rest ? [{ category: 'Everything else', total: rest, color: resolve('var(--ink-3)') }] : [])]
+  const rings = [...top.map((c) => ({ id: c.category, label: c.category, value: c.total, color: categoryColor(c.category) })), ...(rest ? [{ id: 'rest', label: 'Everything else', value: rest, color: 'var(--ink-3)' }] : [])]
+  const f = rings.find((r) => r.id === focus)
+  const head = (
+    <ChartHead
+      title="Category breakdown"
+      label={f ? f.label : 'Spent this month'}
+      value={f ? f.value : total}
+      sub={f ? `${((f.value / (total || 1)) * 100).toFixed(0)}% of spending` : `${cats.length} categor${cats.length === 1 ? 'y' : 'ies'}`}
+    />
+  )
+  const tiles = <StatTiles active={focus} onActive={setFocus} tiles={rings.map((r) => ({ id: r.id, label: r.label, value: money(r.value, { cents: false }), color: r.color }))} />
+  if (cats.length === 0) return <section className="card">{head}<Empty title="No spending yet this month" /></section>
+  if (horizontal) {
+    return (
+      <section className="card vz-split">
+        <RadialRings data={rings} active={focus} onActive={setFocus} size={208} />
+        <div className="vz-split-body">
+          {head}
+          {tiles}
+        </div>
+      </section>
+    )
+  }
   return (
     <section className="card">
-      <div className="card-head">
-        <CardLabel>Category breakdown</CardLabel>
+      {head}
+      <RadialRings data={rings} active={focus} onActive={setFocus} />
+      {tiles}
+    </section>
+  )
+}
+
+const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
+
+/** Average spend per weekday: which days of the week cost the most. */
+function WeekdayCard() {
+  const s = useStore()
+  const [weeks, setWeeks] = useState<'4' | '12' | '26'>('12')
+  const [hover, setHover] = useState<number | null>(null)
+  const data = useMemo(() => weekdaySpending(s, Number(weeks)), [s, weeks])
+  const overall = data.reduce((x, d) => x + d.total, 0) / Math.max(1, data.reduce((x, d) => x + d.days, 0))
+  const top = data.reduce((a, b) => (b.average > a.average ? b : a), data[0])
+  const d = hover !== null ? data[hover] : top
+  const todayIdx = (new Date().getDay() + 6) % 7
+  return (
+    <section className="card vz-fill">
+      <ChartHead
+        title="Which days I spend most"
+        label={hover !== null ? `${WEEKDAYS[d.weekday]}s on average` : `${WEEKDAYS[top.weekday]}s cost the most`}
+        value={d.average}
+        delta={overall ? pct(d.average, overall) : null}
+        goodWhenDown
+        sub={`vs ${money(overall, { cents: false })} on an average day · spent on ${d.activeDays} of ${d.days} ${WEEKDAYS[d.weekday]}s`}
+        right={<Period value={weeks} onChange={setWeeks} label="Weeks" options={[{ id: '4', label: '4W' }, { id: '12', label: '12W' }, { id: '26', label: '6M' }]} />}
+      />
+      <div className="vz-fill-chart">
+      <TrackBars
+        height="100%"
+        color="var(--series-5)"
+        highlight={todayIdx}
+        onActive={setHover}
+        data={data.map((x) => ({ key: String(x.weekday), label: WEEKDAYS[x.weekday].slice(0, 1), value: x.average }))}
+      />
       </div>
+    </section>
+  )
+}
+
+function CashflowCard() {
+  const s = useStore()
+  const [months, setMonths] = useState<'3' | '6' | '12'>('6')
+  const [focus, setFocus] = useState<ComboSeries | null>(null)
+  const [hover, setHover] = useState<number | null>(null)
+  const n = Number(months)
+  const data = monthlyCashflow(s, n)
+  const income = data.reduce((x, d) => x + d.income, 0)
+  const spend = data.reduce((x, d) => x + d.spending, 0)
+  const net = income - spend
+  const h = hover !== null ? data[hover] : null
+  const prev = hover ? data[hover - 1] : null
+  const series: { id: ComboSeries; label: string }[] = [
+    { id: 'income', label: 'Income' },
+    { id: 'spending', label: 'Spending' },
+    { id: 'net', label: 'Net cash flow' },
+  ]
+  const valueOf = (d: { income: number; spending: number }, k: ComboSeries) => (k === 'income' ? d.income : k === 'spending' ? d.spending : d.income - d.spending)
+  const key = focus ?? 'net'
+  return (
+    <section className="card">
+      <ChartHead
+        title="Cash flow"
+        label={h ? `${new Date(h.key + '-15T12:00:00').toLocaleDateString(undefined, { month: 'long', year: 'numeric' })} · ${series.find((x) => x.id === key)!.label}` : `${series.find((x) => x.id === key)!.label} · last ${n} months`}
+        value={h ? valueOf(h, key) : valueOf({ income, spending: spend }, key)}
+        format={(v) => money(v, { cents: false, sign: key === 'net' })}
+        delta={h && prev ? pct(valueOf(h, key), valueOf(prev, key)) : null}
+        goodWhenDown={key === 'spending'}
+        sub={h ? (prev ? 'vs the month before' : undefined) : `${monthLabel(data[0].key)} – ${monthLabel(data[data.length - 1].key)}`}
+        right={<Period value={months} onChange={setMonths} label="Months" options={[{ id: '3', label: '3M' }, { id: '6', label: '6M' }, { id: '12', label: '12M' }]} />}
+      />
+      <div className="vz-legend" onMouseLeave={() => setFocus(null)}>
+        {series.map((x) => (
+          <button key={x.id} type="button" className={`${focus === x.id ? 'on' : ''} ${focus && focus !== x.id ? 'dim' : ''}`} onMouseEnter={() => setFocus(x.id)} onFocus={() => setFocus(x.id)}>
+            <i className={x.id === 'net' ? 'line' : ''} style={{ background: COMBO_COLORS[x.id] }} /> {x.label}
+          </button>
+        ))}
+      </div>
+      <ComboChart data={data} height={240} focus={focus} onActive={setHover} formatX={(k) => monthLabel(k)} />
+      <StatTiles
+        active={focus}
+        onActive={(id) => setFocus(id as ComboSeries | null)}
+        tiles={[
+          { id: 'income', label: 'Total income', value: money(income, { cents: false }), color: COMBO_COLORS.income },
+          { id: 'spending', label: 'Total spending', value: money(spend, { cents: false }), color: COMBO_COLORS.spending },
+          { id: 'net', label: 'Net cash flow', value: <span style={{ color: net >= 0 ? 'var(--good)' : 'var(--bad)' }}>{money(net, { cents: false, sign: true })}</span>, color: COMBO_COLORS.net },
+          { id: 'avg-in', label: 'Avg income / month', value: money(income / n, { cents: false }) },
+          { id: 'avg-out', label: 'Avg spending / month', value: money(spend / n, { cents: false }) },
+        ]}
+      />
+      <KTable
+        className="section-gap-sm"
+        ariaLabel="Cash flow by month"
+        rows={[...data].reverse()}
+        getId={(d) => d.key}
+        initialSort={{ id: 'month', desc: true }}
+        columns={[
+          { id: 'month', header: 'Month', sort: (d) => d.key, cell: (d) => new Date(d.key + '-15T12:00:00').toLocaleDateString(undefined, { month: 'long', year: 'numeric' }) },
+          { id: 'income', header: 'Income', align: 'right', sort: (d) => d.income, cell: (d) => money(d.income, { cents: false }) },
+          { id: 'spending', header: 'Spending', align: 'right', sort: (d) => d.spending, cell: (d) => money(d.spending, { cents: false }) },
+          {
+            id: 'net', header: 'Net cash flow', align: 'right', sort: (d) => d.income - d.spending,
+            cell: (d) => <Chip variant="caption" color={d.income - d.spending >= 0 ? 'lime' : 'rose'}>{money(d.income - d.spending, { cents: false, sign: true })}</Chip>,
+          },
+        ]}
+      />
+    </section>
+  )
+}
+
+function MoneyFlowCard() {
+  const s = useStore()
+  const [months, setMonths] = useState<'1' | '3' | '6'>('3')
+  const links = useMemo(() => moneyFlow(s, Number(months)), [s, months])
+  const accName = (id: string) => s.accounts.find((a) => a.id === id)?.name ?? 'Unknown'
+  const ids = [...new Set(links.flatMap((l) => [l.source, l.target]))]
+  const incomeColors = ['var(--series-3)', 'var(--series-1)', 'var(--series-5)', 'var(--series-4)']
+  let ic = 0
+  const nodes: FlowNode[] = ids.map((id) => {
+    const [kind, rest] = [id.slice(0, id.indexOf(':')), id.slice(id.indexOf(':') + 1)]
+    if (kind === 'in') return { id, label: rest, column: 0, color: incomeColors[ic++ % incomeColors.length] }
+    if (kind === 'acc') {
+      const a = s.accounts.find((x) => x.id === rest)
+      return { id, label: accName(rest), column: 1, color: a ? `var(--series-${a.colorSlot})` : 'var(--ink-3)' }
+    }
+    return { id, label: rest, column: 2, color: rest === 'Everything else' ? 'var(--ink-3)' : categoryColor(rest) }
+  })
+  const inTotal = links.filter((l) => l.source.startsWith('in:')).reduce((x, l) => x + l.value, 0)
+  const outTotal = links.filter((l) => l.target.startsWith('cat:')).reduce((x, l) => x + l.value, 0)
+  return (
+    <section className="card">
+      <ChartHead
+        title="Money flow"
+        label={`Came in · last ${months} month${months === '1' ? '' : 's'}`}
+        value={inTotal}
+        sub={`${money(outTotal, { cents: false })} went out through your accounts`}
+        right={<Period value={months} onChange={setMonths} label="Months" options={[{ id: '1', label: '1M' }, { id: '3', label: '3M' }, { id: '6', label: '6M' }]} />}
+      />
+      {links.length === 0 ? <Empty title="No income or spending in this period" /> : <Sankey nodes={nodes} links={links} height={280} />}
+    </section>
+  )
+}
+
+function WhereItWentCard() {
+  const s = useStore()
+  const cats = spendingByCategory(s)
+  const total = cats.reduce((x, c) => x + c.total, 0)
+  return (
+    <section className="card">
+      <ChartHead title="Where it went" to="ledger" label="This month, by category" value={total} />
       {cats.length === 0 ? (
         <Empty title="No spending yet this month" />
       ) : (
-        <>
-          <CategoryDonut data={ring} total={total} label="Spent this month" />
-          <div className="list">
-            {top.map((c) => (
-              <div key={c.category} className="list-row">
-                <CategoryIcon category={c.category} />
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div className="name small">{c.category}</div>
-                  <div className="tiny faint">{((c.total / (total || 1)) * 100).toFixed(0)}% of spending</div>
-                </div>
-                <span className="num small">{money(c.total, { cents: false })}</span>
-              </div>
-            ))}
-          </div>
-        </>
+        <StageBars
+          total={total}
+          rows={cats.slice(0, 8).map((c) => ({ id: c.category, label: c.category, value: c.total, color: categoryColor(c.category), icon: <CategoryGlyph category={c.category} /> }))}
+          onOpen={() => s.setPage('ledger')}
+        />
       )}
     </section>
   )
 }
 
 function Reports() {
-  const s = useStore()
-  const [months, setMonths] = useState(6)
-  const data = monthlyCashflow(s, months)
-  const income = data.reduce((x, d) => x + d.income, 0)
-  const spend = data.reduce((x, d) => x + d.spending, 0)
-  const net = income - spend
   return (
     <div className="grid g-home">
-      <section className="card">
-        <div className="card-head">
-          <CardLabel>Cash flow</CardLabel>
-          <span className="spacer" />
-          <div className="seg">
-            {[3, 6, 12].map((n) => (
-              <button key={n} className={n === months ? 'on' : ''} onClick={() => setMonths(n)}>{n} mo</button>
-            ))}
-          </div>
-        </div>
-        <div style={{ marginBottom: 12 }}>
-          <div>Last {months} months</div>
-          <div className="tiny faint">{monthLabel(data[0].key)} – {monthLabel(data[data.length - 1].key)}</div>
-        </div>
-        <CashflowChart data={data} height={260} />
-        <div className="summary-strip">
-          <div><div className="k">Total income</div><div className="v num">{money(income, { cents: false })}</div></div>
-          <div><div className="k">Total spending</div><div className="v num">{money(-spend, { cents: false })}</div></div>
-          <div><div className="k">Net cash flow</div><div className="v num" style={{ color: net >= 0 ? 'var(--good)' : 'var(--bad)' }}>{money(net, { cents: false, sign: true })}</div></div>
-          <div><div className="k">Avg net / month</div><div className="v num">{money(net / months, { cents: false, sign: true })}</div></div>
-        </div>
-        <div className="sheet-wrap" style={{ marginTop: 14, maxHeight: 'none' }}>
-          <table className="sheet">
-            <thead>
-              <tr><th>Month</th><th className="r">Income</th><th className="r">Spending</th><th className="r">Net cash flow</th></tr>
-            </thead>
-            <tbody>
-              {[...data].reverse().map((d) => (
-                <tr key={d.key}>
-                  <td className="static">{new Date(d.key + '-15T12:00:00').toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</td>
-                  <td className="static r num">{money(d.income, { cents: false })}</td>
-                  <td className="static r num">{money(d.spending, { cents: false })}</td>
-                  <td className="static r num" style={{ color: d.income - d.spending >= 0 ? 'var(--good)' : 'var(--bad)' }}>{money(d.income - d.spending, { cents: false, sign: true })}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
-      <div className="stack" style={{ gap: 16 }}>
+      <div className="stack" style={{ gap: 16, minWidth: 0 }}>
+        <CashflowCard />
+        <MoneyFlowCard />
+      </div>
+      <div className="stack" style={{ gap: 16, minWidth: 0 }}>
         <CategoryCard />
+        <WhereItWentCard />
         <section className="card">
-          <div className="card-head"><CardLabel>Ask about your reports</CardLabel></div>
+          <div className="card-head"><CardTitle>Ask about your reports</CardTitle></div>
           <div className="stack" style={{ gap: 8 }}>
             <AskKash prompt="Summarise my cash flow over the last six months." label="Summarise my cash flow" />
             <AskKash prompt="Which month did I overspend most, and on what?" label="Which month did I overspend?" />
@@ -378,41 +523,133 @@ function Reports() {
   )
 }
 
-export function Overview() {
+const ASKS: { label: string; icon: typeof Scale; prompt: string }[] = [
+  { label: 'Plan transfers', icon: Scale, prompt: 'What do I need to send today to balance everything?' },
+  { label: 'Read my note', icon: NotebookPen, prompt: 'Read my shared note and turn the new lines into to-dos.' },
+  { label: 'Check statement', icon: FileSearch, prompt: 'Check the loaded statement for transfers and costs I never recorded.' },
+  { label: 'Where did it go?', icon: PieChart, prompt: 'Where did my spending go this month?' },
+]
+
+/** Prompt card at the foot of the soft Home: sends to Kash and opens the full-screen chat. */
+function SoftAsk() {
+  const [q, setQ] = useState('')
+  const setPage = useStore((s) => s.setPage)
+  const go = (text: string, files: File[] = []) => {
+    if (!text.trim() && !files.length) return
+    setPage('new')
+    void sendWithFiles(text, files, { newChat: true })
+    setQ('')
+  }
+  return (
+    <section className="soft-ask" aria-label="Ask Kash">
+      <div className="soft-ask-head">
+        <span className="row" style={{ gap: 8 }}><Sparkles size={15} strokeWidth={1.6} /> Kash can record loans, read your note and mark transfers sent</span>
+      </div>
+      <div className="soft-input">
+        <Composer value={q} onChange={setQ} onSend={go} placeholder="Example: “Bills paid 18.99 for Everyday’s Amazon order”" className="flat" />
+        <div className="soft-pills">
+          {ASKS.map((a) => (
+            <button key={a.label} className="pill-soft" onClick={() => go(a.prompt)}>
+              <a.icon size={16} strokeWidth={1.6} /> {a.label}
+            </button>
+          ))}
+          <button className="pill-soft round" aria-label="More in New" title="Open Kash full screen" onClick={() => setPage('new')}><MoreHorizontal size={16} /></button>
+        </div>
+      </div>
+    </section>
+  )
+}
+
+function SoftHome() {
   const s = useStore()
+  const chatOpen = useChat((c) => c.open)
   const [tab, setTab] = useState<'overview' | 'reports'>('overview')
+  const nw = netWorth(s)
+  const nw90 = netWorth(s, addDays(todayISO(), -90))
+  const pct = nw90 ? ((nw - nw90) / Math.abs(nw90)) * 100 : 0
   const open = openLoans(s.loans)
+  const transfers = pairwiseTransfers(s.loans).filter((t) => t.amount > 0)
+  const owed = transfers.reduce((x, t) => x + t.amount, 0)
+  const { data, prevKey } = cumulativeSpending(s)
+  const spent = [...data].reverse().find((d) => d.current !== undefined)?.current ?? 0
+  const prevSame = data[Number(todayISO().slice(8, 10)) - 1]?.previous ?? 0
+  const live = s.accounts.filter((a) => !a.archived).length
+
+  const tiles = [
+    {
+      icon: Wallet, c: 'var(--series-1)', to: 'accounts' as Page, label: 'Net worth',
+      body: <><b>{money(nw, { cents: false })}</b> across {live} accounts, {pct >= 0 ? 'up' : 'down'} {Math.abs(pct).toFixed(1)}% in the last three months.</>,
+    },
+    {
+      icon: Scale, c: 'var(--series-2)', to: 'balance' as Page, label: 'To balance',
+      body: open.length
+        ? <>Send <b>{money(owed, { cents: false })}</b> back in {transfers.length} transfer{transfers.length === 1 ? '' : 's'} to square every account.</>
+        : <>Every account is square. Nothing to send back today.</>,
+    },
+    {
+      icon: PieChart, c: 'var(--series-3)', to: 'ledger' as Page, label: 'Spending',
+      body: <><b>{money(spent, { cents: false })}</b> spent this month, {money(Math.abs(spent - prevSame), { cents: false })} {spent <= prevSame ? 'less' : 'more'} than this point in {monthLabel(prevKey)}.</>,
+    },
+  ]
 
   return (
-    <>
-      <PageHeader
-        title={greeting()}
-        tabs={[{ value: 'overview', label: 'Overview' }, { value: 'reports', label: 'Reports' }]}
-        tab={tab}
-        onTab={setTab}
-        actions={
-          <>
-            {open.length > 0 && <button className="btn sm dark" onClick={() => s.setPage('balance')}>Balance now</button>}
-            <button className="btn sm caps" onClick={() => s.setPage('accounts')}><Plus size={12} /> Account</button>
-          </>
-        }
-      />
-      {tab === 'reports' ? (
-        <Reports />
-      ) : (
-        <div className="grid g-home">
-          <div className="stack" style={{ gap: 16, minWidth: 0 }}>
-            <NetWorthCard />
-            <SpendCalendarCard />
+    <div className="soft">
+      <div className="soft-top">
+        <SearchBox />
+        <div className="row" style={{ justifyContent: 'flex-end', gap: 10 }}>
+          <div className="seg soft-seg" role="tablist" aria-label="Home view">
+            {(['overview', 'reports'] as const).map((t) => (
+              <button key={t} className={t === tab ? 'on' : ''} role="tab" aria-selected={t === tab} onClick={() => setTab(t)}>{t === 'overview' ? 'Overview' : 'Reports'}</button>
+            ))}
           </div>
-          <div className="stack" style={{ gap: 16, minWidth: 0 }}>
-            <BalancePromo />
-            <ToBalanceCard />
-            <SpendingCard />
-            <CategoryCard />
-          </div>
+          {!chatOpen && (
+            <button className="bell-btn" title="Ask Kash in the side panel (⌘J)" aria-label="Show Kash panel" onClick={() => smoothly(() => useChat.getState().setOpen(true))}>
+              <Sparkles size={16} strokeWidth={1.6} color="var(--brass)" />
+            </button>
+          )}
+          <NotificationBell />
         </div>
+      </div>
+
+      {tab === 'reports' ? (
+        <div style={{ marginTop: 28 }}><Reports /></div>
+      ) : (
+      <>
+      <div className="soft-hero">
+        <h1 className="headline">{greeting()}{s.profile?.firstName ? `, ${s.profile.firstName}` : ''}. Here’s where your money stands.</h1>
+      </div>
+
+      <div className="soft-tiles">
+        {tiles.map((t) => (
+          <button key={t.label} className="soft-tile" onClick={() => s.setPage(t.to)}>
+            <span className="soft-icon" style={{ ['--c' as string]: t.c }}><t.icon size={22} strokeWidth={1.6} /></span>
+            <span className="soft-text">{t.body}</span>
+            <span className="soft-foot">{t.label}</span>
+          </button>
+        ))}
+      </div>
+
+      <SoftAsk />
+
+      <h2 className="soft-h2">The details</h2>
+      <div className="grid g-home g-level">
+        <div className="stack" style={{ gap: 16, minWidth: 0 }}>
+          <NetWorthCard />
+          <SpendCalendarCard />
+          <CategoryCard horizontal />
+        </div>
+        <div className="stack" style={{ gap: 16, minWidth: 0 }}>
+          <ToBalanceCard />
+          <SpendingCard />
+          <WeekdayCard />
+        </div>
+      </div>
+      </>
       )}
-    </>
+    </div>
   )
+}
+
+export function Overview() {
+  return <SoftHome />
 }

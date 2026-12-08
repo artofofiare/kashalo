@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { Sparkles } from 'lucide-react'
 import { useChat } from '../ai/chat'
+import { smoothly } from '../lib/transition'
 
 export interface Tab<T extends string> {
   value: T
@@ -29,22 +30,23 @@ export function PageHeader<T extends string>({
     <>
       <header className="topbar">
         <div>
-          <h1>{title}</h1>
+          <h1 className="headline">{title}</h1>
           {sub && <div className="sub">{sub}</div>}
         </div>
         <div className="topbar-actions">
           {actions}
-          <button
-            className="btn sm caps"
-            onClick={() => {
-              setOpen(true)
-              setTimeout(() => document.getElementById('kash-input')?.focus(), 30)
-            }}
-            aria-pressed={open}
-            title="Ask Kash in the side panel (⌘J)"
-          >
-            <Sparkles size={13} strokeWidth={1.6} color="var(--brass)" /> Ask Kash
-          </button>
+          {!open && (
+            <button
+              className="btn sm"
+              onClick={() => {
+                smoothly(() => setOpen(true))
+                setTimeout(() => document.getElementById('kash-input')?.focus(), 320)
+              }}
+              title="Ask Kash in the side panel (⌘J)"
+            >
+              <Sparkles size={14} strokeWidth={1.6} color="var(--brass)" /> Ask Kash
+            </button>
+          )}
         </div>
       </header>
       {tabs && (

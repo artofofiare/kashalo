@@ -1,0 +1,200 @@
+/*
+  BoardUI ↔ Kashalo bridge.
+  BoardUI components read semantic tokens (--color-text-primary, --color-chart-1 …).
+  Point those at Kashalo's own variables so BoardUI tables and charts wear the soft
+  look (Geist, white cards on the grey stage, hairlines) and follow our light/dark
+  switch (data-theme on <html>) without BoardUI's separate .dark class.
+*/
+:root {
+  --font-inter: 'Geist Variable';
+  --font-mono-source: 'Geist Mono Variable';
+
+  --color-text-primary: var(--ink);
+  --color-text-secondary: var(--ink-2);
+  --color-text-tertiary: var(--ink-3);
+  --color-text-placeholder: var(--ink-3);
+  --color-text-disabled: color-mix(in srgb, var(--ink-3) 60%, transparent);
+
+  --color-background-full: var(--bg);
+  --color-background-primary-default: var(--surface);
+  --color-background-inner-default: var(--surface);
+  --color-background-primary-hover: var(--sunken);
+  --color-background-primary-active: var(--hover);
+  --color-background-secondary-default: var(--sunken);
+  --color-background-secondary-hover: var(--hover);
+  --color-background-tertiary-default: var(--hover);
+  --color-background-tertiary-hover: var(--line-strong);
+
+  --color-border-button-default: var(--line);
+  --color-border-button-hover: var(--line-strong);
+  --color-border-button-active: var(--line-strong);
+  --color-border-table: var(--line);
+  --color-separator-border: var(--line);
+  --color-separator-border-strong: var(--line-strong);
+  --color-border-focus-ring: var(--accent);
+
+  --color-foreground-icon-primary: var(--ink);
+  --color-foreground-icon-secondary: var(--ink-2);
+  --color-foreground-icon-tertiary: var(--ink-3);
+  --color-foreground-icon-quaternary: var(--line-strong);
+
+  /* Chart palette: Kashalo's series colours. */
+  --color-chart-track: var(--sunken);
+  --color-chart-cursor: var(--line-strong);
+  --color-chart-neutral: color-mix(in srgb, var(--ink-3) 45%, transparent);
+  --color-chart-1: var(--series-1);
+  --color-chart-1-active: var(--series-1);
+  --color-chart-2: var(--series-2);
+  --color-chart-2-active: var(--series-2);
+  --color-chart-3: var(--series-3);
+  --color-chart-3-active: var(--series-3);
+  --color-chart-4: var(--series-4);
+  --color-chart-4-active: var(--series-4);
+  --color-chart-5: var(--series-5);
+  --color-chart-5-active: var(--series-5);
+}
+
+/* ---------- KTable: BoardUI table in Kashalo's card frame ---------- */
+.k-table { border: 1px solid var(--line); border-radius: 14px; background: var(--surface); overflow: hidden; }
+.k-table-scroll { overflow: auto; max-height: calc(100vh - 280px); scrollbar-width: thin; }
+.k-table .bui-table.k-fixed { table-layout: fixed; }
+.k-table .bui-table thead th { position: sticky; top: 0; z-index: 1; border-top: 0; font-weight: 400; }
+.k-table .bui-table th.k-r, .k-table .bui-table td.k-r { text-align: right; }
+.k-table .bui-table th.k-c, .k-table .bui-table td.k-c { text-align: center; }
+.k-table .bui-table th.k-r .k-sort { flex-direction: row-reverse; margin-left: auto; }
+.k-table .bui-table td { font-weight: 400; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.k-table .bui-table tbody tr:hover td { background: var(--sunken); }
+.k-table .bui-table td.k-edit { padding: 0; }
+.k-table .k-sort { display: inline-flex; align-items: center; gap: 2px; font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+.k-table .k-sort:hover { color: var(--ink-2); }
+.k-table .k-sort:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.k-table .k-rownum { color: var(--ink-3); font-size: 11px; text-align: center; font-family: var(--font-mono); padding-left: 0; padding-right: 0; }
+.k-table tfoot td { position: sticky; bottom: 0; background: var(--sunken); border-top: 1px solid var(--line); color: var(--ink-2); font-size: 13px; padding: 8px 10px; }
+.k-table .k-empty { text-align: center; color: var(--ink-3); padding: 28px 12px; white-space: normal; }
+.k-table-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 10px; border-top: 1px solid var(--line); }
+.k-table-foot nav { flex: 0 1 auto; }
+
+/* Editable cells (Ledger): an input that fills the cell. */
+.k-table .cell { width: 100%; min-width: 0; height: 40px; border: 0; background: transparent; padding: 0 10px; outline: none; border-radius: 0; font: inherit; font-size: 13px; color: var(--ink); text-overflow: ellipsis; }
+.k-table .cell.r { text-align: right; }
+.k-table .cell:focus { box-shadow: inset 0 0 0 1.5px var(--accent); background: var(--surface); }
+.k-table select.cell { cursor: pointer; appearance: none; -webkit-appearance: none; padding-right: 22px; background: transparent no-repeat right 8px center / 10px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%238a8d93' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+.k-table input[type='date']::-webkit-calendar-picker-indicator { opacity: 0; width: 12px; cursor: pointer; }
+.k-table tr:hover input[type='date']::-webkit-calendar-picker-indicator { opacity: 0.35; }
+.k-table .heat { background: var(--warn-soft); color: var(--ink); }
+.k-table td.k-dim { color: var(--ink-3); }
+
+/* BoardUI status chips in Kashalo's soft tones (these follow our dark mode too). */
+:root {
+  --color-status-lime-background: var(--good-soft);
+  --color-status-lime-text: var(--good);
+  --color-status-yellow-background: var(--warn-soft);
+  --color-status-yellow-text: var(--warn);
+  --color-status-orange-background: var(--warn-soft);
+  --color-status-orange-text: var(--warn);
+  --color-status-rose-background: var(--bad-soft);
+  --color-status-rose-text: var(--bad);
+  --color-status-blue-background: var(--accent-soft);
+  --color-status-blue-text: var(--accent);
+  --color-status-cyan-background: var(--accent-soft);
+  --color-status-cyan-text: var(--accent);
+  --color-status-purple-background: var(--brass-soft);
+  --color-status-purple-text: var(--brass);
+}
+.section-gap-sm { margin-top: 14px; }
+
+/* ---------- Chart cards (src/components/viz) ---------- */
+.vz-head { margin-bottom: 8px; }
+.vz-label { font-size: 13px; color: var(--ink-2); min-height: 18px; }
+.vz-figure { display: flex; align-items: center; gap: 8px; }
+.vz-number { font-size: 26px; font-weight: 400; letter-spacing: -0.02em; line-height: 1.2; color: var(--ink); }
+.vz-sub { font-size: 12px; color: var(--ink-3); margin-top: 2px; }
+.vz-period { font-size: 12px; }
+
+.vz-pulse-ring { fill: var(--c); opacity: 0.22; transform-box: fill-box; transform-origin: center; animation: vz-pulse 1.6s ease-out infinite; }
+@keyframes vz-pulse { 0% { transform: scale(0.5); opacity: 0.35; } 100% { transform: scale(1.5); opacity: 0; } }
+
+.vz-legend { display: flex; flex-wrap: wrap; gap: 4px 6px; margin: 2px 0 8px; }
+.vz-legend button { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-size: 12px; color: var(--ink-2); background: none; border: 0; padding: 3px 8px; border-radius: 999px; cursor: default; transition: opacity 150ms ease, background 150ms ease; }
+.vz-legend button:hover, .vz-legend button.on { background: var(--sunken); color: var(--ink); }
+.vz-legend button.dim { opacity: 0.4; }
+.vz-legend i { width: 8px; height: 8px; border-radius: 3px; display: inline-block; }
+.vz-legend i.line { width: 12px; height: 2px; border-radius: 1px; }
+
+.vz-tiles { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+.vz-tile { background: var(--sunken); border-radius: 12px; padding: 10px 12px; min-width: 0; transition: opacity 150ms ease, box-shadow 150ms ease, background 150ms ease; outline: none; }
+.vz-tile.on { background: var(--surface); box-shadow: inset 0 0 0 1px var(--line-strong); }
+.vz-tile.dim { opacity: 0.45; }
+.vz-tile:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
+.vz-tile-k { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vz-tile-v { font-size: 15px; color: var(--ink); margin-top: 2px; white-space: nowrap; }
+.vz-swatch { width: 8px; height: 8px; border-radius: 3px; flex: none; display: inline-block; }
+
+.vz-rings { position: relative; margin: 4px auto 0; }
+.vz-ring-label { font-size: 10.5px; fill: var(--ink-2); font-family: var(--font-ui); }
+.vz-rings-center { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; pointer-events: none; }
+
+.vz-stage { display: flex; flex-direction: column; gap: 6px; }
+.vz-stage-row { display: grid; grid-template-columns: minmax(0, 1fr) 76px 38px; align-items: center; gap: 10px; font: inherit; color: inherit; text-align: left; background: none; border: 0; padding: 0; width: 100%; transition: opacity 150ms ease; }
+button.vz-stage-row { cursor: pointer; }
+.vz-stage-row.dim { opacity: 0.4; }
+.vz-stage-track { position: relative; height: 32px; display: flex; align-items: center; min-width: 0; }
+.vz-stage-pill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 999px; transition: width 700ms cubic-bezier(0.2, 0.8, 0.2, 1), background 150ms ease; }
+.vz-stage-row:hover .vz-stage-pill, .vz-stage-row:focus-visible .vz-stage-pill { background: color-mix(in srgb, var(--c) 28%, var(--surface)) !important; }
+.vz-stage-name { position: relative; display: inline-flex; align-items: center; gap: 7px; padding: 0 12px; font-size: 13px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.vz-stage-name svg { width: 14px; height: 14px; flex: none; color: var(--c, var(--ink-2)); }
+.vz-stage-v { text-align: right; font-size: 13px; color: var(--ink); }
+.vz-stage-share { text-align: right; font-size: 12px; color: var(--ink-3); }
+
+.vz-heat-grid { display: grid; gap: 4px; align-items: center; }
+.vz-heat-col { font-size: 11px; color: var(--ink-3); text-align: center; transition: color 150ms ease; }
+.vz-heat-row { font-size: 11px; color: var(--ink-3); white-space: nowrap; transition: color 150ms ease; }
+.vz-heat-col.on, .vz-heat-row.on { color: var(--ink); font-weight: 500; }
+.vz-heat-cell { position: relative; height: 34px; border-radius: 7px; background: var(--sunken); transition: box-shadow 120ms ease; display: block; }
+.vz-heat-cell.pad { background: transparent; }
+.vz-heat-cell.future { background: transparent; box-shadow: inset 0 0 0 1px var(--line); }
+.vz-heat-cell.on { box-shadow: 0 0 0 2px var(--surface), 0 0 0 3.5px var(--ink); z-index: 1; }
+.vz-heat-cell.today .vz-heat-n { color: var(--ink); font-weight: 600; }
+.vz-heat-n { position: absolute; top: 4px; left: 6px; font-size: 10px; color: color-mix(in srgb, var(--ink) 55%, transparent); font-variant-numeric: tabular-nums; }
+.vz-heat-legend { display: flex; align-items: center; justify-content: flex-end; gap: 4px; margin-top: 10px; font-size: 11px; color: var(--ink-3); }
+.vz-heat-legend i { width: 14px; height: 10px; border-radius: 3px; display: inline-block; }
+.vz-heat-legend span:first-child { margin-right: 2px; }
+.vz-heat-legend span:last-child { margin-left: 2px; }
+
+.vz-sankey { display: block; overflow: visible; }
+.vz-sankey path { cursor: default; }
+.vz-sankey-label { font-size: 11.5px; fill: var(--ink); font-family: var(--font-ui); }
+.vz-sankey-label.mid { paint-order: stroke; stroke: var(--surface); stroke-width: 3px; stroke-linejoin: round; }
+.vz-sankey-v { fill: var(--ink-3); }
+
+.vz-gauge { position: relative; margin: 0 auto; }
+.vz-gauge-center { position: absolute; left: 0; right: 0; bottom: 4px; text-align: center; }
+.vz-gauge-center .v { font-size: 26px; letter-spacing: -0.02em; color: var(--ink); line-height: 1.1; }
+.vz-gauge-center .k { font-size: 12px; color: var(--ink-3); }
+
+@media (prefers-reduced-motion: reduce) {
+  .vz-pulse-ring { animation: none; opacity: 0; }
+  .vz-stage-pill { transition: none; }
+}
+
+/*
+  A light reset in Tailwind's base layer, standing in for the preflight we skip.
+  BoardUI components expect bare buttons and a solid border style; Kashalo's own
+  (unlayered) rules still win wherever they set something.
+*/
+@layer base {
+  :where(button, [type='button'], [type='submit']) { background-color: transparent; border: 0 solid; padding: 0; color: inherit; font: inherit; }
+  :where(*, ::before, ::after) { border-style: solid; border-width: 0; box-sizing: border-box; }
+}
+
+/* A chart card laid out sideways: chart on the left, headline and tiles on the right. */
+.vz-split { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 24px; align-items: center; }
+.vz-split .vz-rings { margin: 0; }
+.vz-split-body { min-width: 0; }
+@container (max-width: 640px) { .vz-split { grid-template-columns: minmax(0, 1fr); } .vz-split .vz-rings { margin: 0 auto; } }
+
+/* Home details: both columns end level; the last card in each column takes up the slack. */
+.g-level { align-items: stretch; }
+.g-level > .stack > .card:last-child { flex: 1; }
+.vz-fill { display: flex; flex-direction: column; }
+.vz-fill-chart { flex: 1; min-height: 150px; }

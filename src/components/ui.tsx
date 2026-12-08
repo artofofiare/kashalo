@@ -3,6 +3,7 @@ import { X, Sparkles } from 'lucide-react'
 import { useStore } from '../lib/store'
 import { useChat } from '../ai/chat'
 import type { EntrySource } from '../lib/types'
+import { Chip } from '@/components/base/badges/chip'
 
 export function useAccountName() {
   const accounts = useStore((s) => s.accounts)
@@ -81,8 +82,8 @@ const SOURCE_LABEL: Record<EntrySource, string> = {
   sample: 'Sample',
 }
 export function SourceBadge({ source }: { source: EntrySource }) {
-  const cls = source === 'assistant' ? 'brass' : source === 'note' ? 'accent' : source === 'statement' ? 'warn' : ''
-  return <span className={`badge ${cls}`}>{SOURCE_LABEL[source]}</span>
+  const color = source === 'assistant' ? 'purple' : source === 'note' ? 'blue' : source === 'statement' ? 'yellow' : 'soft'
+  return <Chip variant="caption" color={color}>{SOURCE_LABEL[source]}</Chip>
 }
 
 /** A small "Ask Kash" link that sends a prompt to the assistant panel. */
