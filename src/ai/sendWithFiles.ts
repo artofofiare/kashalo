@@ -1,6 +1,7 @@
 import { useChat } from './chat'
 import { useStore } from '../lib/store'
-import { attachmentNote, describeFile, guessAccount } from '../lib/attachments'
+import { attachmentNote, describeFile } from '../lib/attachments'
+import { detectStatementAccount } from '../lib/banks'
 
 /**
  * Sends a message to Kash with any attached files. CSV/text statements are loaded through the
@@ -12,12 +13,16 @@ export async function sendWithFiles(text: string, files: File[], opts: { newChat
   const chat = useChat.getState()
   const infos = files.map(describeFile)
   const loaded: { name: string; account: string; lines: number }[] = []
+  const unknown: string[] = []
   for (const [i, f] of files.entries()) {
     if (infos[i].kind !== 'statement') continue
-    const acc = guessAccount(f.name, store.accounts) ?? store.accounts.find((a) => !a.archived)
-    if (!acc) continue
+    let text = ''
+    try { text = await f.text() } catch { continue }
+    // Matched by last 4 digits, account name or bank in the file name and header. No match: Kash asks which bank.
+    const acc = detectStatementAccount(f.name, text, store.accounts, store.banks)
+    if (!acc) { unknown.push(f.name); continue }
     try {
-      const st = store.loadStatement(acc.id, f.name, await f.text())
+      const st = store.loadStatement(acc.id, f.name, text)
       loaded.push({ name: f.name, account: acc.name, lines: st.rows.length })
     } catch {
       /* unreadable file: still named below */
@@ -25,7 +30,8 @@ export async function sendWithFiles(text: string, files: File[], opts: { newChat
   }
   const body = text.trim() || (loaded.length ? 'Check the statement I attached.' : files.length ? 'I attached a file.' : '')
   if (!body) return
-  const message = [body, attachmentNote(infos, loaded)].filter(Boolean).join('\n\n')
+  const ask = unknown.length ? `[Couldn’t tell which bank or account ${unknown.join(', ')} is from. Ask me which bank.]` : ''
+  const message = [body, attachmentNote(infos, loaded), ask].filter(Boolean).join('\n\n')
   if (opts.newChat) chat.newChat()
   await chat.send(message)
 }

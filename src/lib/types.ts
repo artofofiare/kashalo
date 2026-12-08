@@ -15,6 +15,10 @@ export interface Account {
   target?: number
   /** Last digits or nicknames that appear on statements, for matching transfers. */
   aliases: string[]
+  /** Bank from the bank list (or one the user added). Picks the logo and colour, and matches statements. */
+  bankId?: string
+  /** Last 4 digits of the account number, as statements show it. */
+  last4?: string
   colorSlot: number
   archived?: boolean
 }

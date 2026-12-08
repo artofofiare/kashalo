@@ -3,6 +3,7 @@ import { ArrowRight, Check, RotateCcw, X, AlertCircle, Maximize2, SquarePen } fr
 import { useChat, type ChatMessage } from '../ai/chat'
 import { sendWithFiles } from '../ai/sendWithFiles'
 import { Composer } from './Composer'
+import { KashText } from './KashText'
 import { smoothly } from '../lib/transition'
 import { useAISettings, providerLabel } from '../ai/settings'
 import { useStore } from '../lib/store'
@@ -49,7 +50,7 @@ function Message({ m, onUndo }: { m: ChatMessage; onUndo: () => void }) {
           <span style={{ flex: 1 }}>{a.summary}</span>
         </div>
       ))}
-      <div className={m.error ? 'msg error' : ''}>{m.text}</div>
+      {m.error ? <div className="msg error">{m.text}</div> : <KashText text={m.text} />}
       {m.link && m.link !== here && (
         <div className="row" style={{ marginTop: 8 }}>
           <button className="btn sm" onClick={() => { setOpen(true); setPage(m.link!) }}>

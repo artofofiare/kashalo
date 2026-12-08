@@ -1,7 +1,9 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
+import type { Bank } from './banks'
+import { customBank } from './banks'
 import type { Account, Contact, EntrySource, ForeignAmount, FxSetting, Income, LoadedStatement, Loan, NoteState, Page, Plan, Settlement, ShareStatus, StatementFlag, Transaction } from './types'
-import { accountLabel, adviseAll, autoAssign, shareKey, splitIncome } from './plan'
+import { accountLabel, adviseAll, autoAssign, moveAccount, shareKey, splitIncome } from './plan'
 import { SAMPLE_CONTACTS, buildSampleData } from './sampleData'
 import { applySettlement } from './finance'
 import { parseNote, fingerprint, type NoteEntry, type NoteOptions } from './noteParser'
@@ -21,6 +23,8 @@ interface Data {
   /** A second currency used in notes and income, with its rate. */
   fx: FxSetting | null
   contacts: Contact[]
+  /** Banks the user added because they weren't in the list. */
+  banks: Bank[]
 }
 
 export interface Toast {
@@ -98,6 +102,7 @@ interface State extends Data {
   removeContact: (id: string) => void
   /** Moves an account into one bucket of the plan (and out of any other). */
   assignAccount: (accountId: string, bucketId: string) => void
+  addBank: (name: string) => Bank
   setFx: (fx: FxSetting | null) => void
   /** Records income in an account and splits it by the plan into shares to send. */
   logIncome: (i: { amount: number; accountId: string; date?: string; original?: ForeignAmount; note?: string; contactId?: string; category?: string }) => Income | null
@@ -119,7 +124,7 @@ function sampleData(): Data {
     .filter((e) => e.kind === 'loan')
     .slice(0, 3)
     .map((e) => e.fingerprint)
-  return { ...s, note: { ...s.note, imported: sampleLoaded }, statement: null, plan: null, incomes: [], fx: null, contacts: SAMPLE_CONTACTS }
+  return { ...s, note: { ...s.note, imported: sampleLoaded }, statement: null, plan: null, incomes: [], fx: null, contacts: SAMPLE_CONTACTS, banks: [] }
 }
 
 /** What the note parser needs from the store: bucket names (for "Rewards owes Growth") and the second currency. */
@@ -152,6 +157,7 @@ const snapshot = (s: State): Data => ({
   incomes: s.incomes,
   fx: s.fx,
   contacts: s.contacts,
+  banks: s.banks,
 })
 
 export const useStore = create<State>()(
@@ -352,7 +358,16 @@ export const useStore = create<State>()(
       assignAccount: (accountId, bucketId) => {
         const plan = get().plan
         if (!plan) return
-        set({ plan: { ...plan, buckets: plan.buckets.map((b) => ({ ...b, accountIds: b.id === bucketId ? (b.accountIds.includes(accountId) ? b.accountIds : [...b.accountIds, accountId]) : b.accountIds.filter((x) => x !== accountId) })) } })
+        // Open shares headed for this account follow the bucket, not the account.
+        set((s) => moveAccount(plan, s.incomes, accountId, bucketId))
+      },
+      addBank: (name) => {
+        const s = get()
+        const hit = s.banks.find((b) => b.name.toLowerCase() === name.trim().toLowerCase())
+        if (hit) return hit
+        const bank = customBank(uid('bank'), name, s.banks.length)
+        set({ banks: [...s.banks, bank] })
+        return bank
       },
       logIncome: ({ amount, accountId, date = todayISO(), original, note, contactId, category = 'Salary' }) => {
         const s = get()
@@ -418,7 +433,7 @@ export const useStore = create<State>()(
       },
       clearAll: () => {
         get().checkpoint()
-        set({ accounts: [], transactions: [], loans: [], settlements: [], note: { text: '', imported: [], updatedAt: todayISO() }, statement: null, plan: null, incomes: [], contacts: [] })
+        set({ accounts: [], transactions: [], loans: [], settlements: [], note: { text: '', imported: [], updatedAt: todayISO() }, statement: null, plan: null, incomes: [], contacts: [], banks: [] })
       },
       replaceData: (d) => {
         get().checkpoint()
@@ -430,7 +445,7 @@ export const useStore = create<State>()(
       // Saves from before Contacts existed start with none, not the sample ones.
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<State>
-        return { ...current, ...p, contacts: p.contacts ?? [] }
+        return { ...current, ...p, contacts: p.contacts ?? [], banks: p.banks ?? [] }
       },
       partialize: (s) => ({ ...snapshot(s), currency: s.currency, theme: s.theme, profile: s.profile, navCollapsed: s.navCollapsed, planPrompted: s.planPrompted }),
       onRehydrateStorage: () => (s) => {

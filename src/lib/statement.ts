@@ -1,3 +1,4 @@
+import { accountWords } from './banks'
 import Papa from 'papaparse'
 import type { Account, LoadedStatement, Loan, Settlement, StatementFlag, StatementRow, Transaction } from './types'
 import { guessCategory } from './categories'
@@ -72,12 +73,7 @@ function matchAccount(desc: string, accounts: Account[], self: string): Account 
   const d = desc.toLowerCase()
   return accounts
     .filter((a) => a.id !== self && !a.archived)
-    .find((a) =>
-      [a.name, a.institution.split('·')[0], ...a.aliases]
-        .map((s) => s.trim().toLowerCase())
-        .filter((s) => s.length >= 3)
-        .some((s) => d.includes(s)),
-    )
+    .find((a) => accountWords(a).some((s) => d.includes(s)))
 }
 
 /**

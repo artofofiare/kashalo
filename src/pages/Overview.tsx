@@ -1,3 +1,4 @@
+import { AccountLogo } from '../components/BankLogo'
 import { useMemo, useState } from 'react'
 import { FileSearch, MoreHorizontal, NotebookPen, PieChart, Scale, Sparkles, Wallet } from 'lucide-react'
 import { NotificationBell, SearchBox } from '../components/HomeTop'
@@ -101,7 +102,7 @@ function NetWorthCard() {
               icon: <span className="dot" style={{ background: g.color, width: 8, height: 8 }} />,
               items: [
                 { id: 'month', label: 'This month, from income', value: g.thisMonth, color: 'transparent' },
-                ...g.accounts.map((a) => ({ id: a.id, label: `${a.name}${a.institution ? ` · ${a.institution}` : ''}`, value: Math.abs(bal[a.id]), color: `var(--series-${a.colorSlot})` })),
+                ...g.accounts.map((a) => ({ id: a.id, label: `${a.name}${a.institution ? ` · ${a.institution.split('·')[0].trim()}` : ''}`, value: Math.abs(bal[a.id]), color: `var(--series-${a.colorSlot})`, icon: <AccountLogo account={a} size={16} /> })),
               ],
             }))}
         />
@@ -115,7 +116,7 @@ function NetWorthCard() {
             sub: [a.institution, a.purpose].filter(Boolean).join(' · '),
             value: Math.abs(bal[a.id]),
             color: `var(--series-${a.colorSlot})`,
-            icon: <span className="dot" style={{ background: `var(--series-${a.colorSlot})`, width: 8, height: 8 }} />,
+            icon: <AccountLogo account={a} size={16} />,
           }))}
         />
       )}

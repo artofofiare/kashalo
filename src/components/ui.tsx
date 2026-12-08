@@ -1,3 +1,4 @@
+import { AccountLogo } from './BankLogo'
 import { useEffect, useState, type ReactNode } from 'react'
 import { X, Sparkles } from 'lucide-react'
 import { byPlan, labelOf, useStore } from '../lib/store'
@@ -21,8 +22,8 @@ export function AccountChip({ id, muted }: { id: string; muted?: boolean }) {
   const bucket = grouped ? bucketOfAccount(plan, acc.id) : undefined
   return (
     <span className="acc-chip" style={muted ? { fontWeight: 500 } : undefined}>
-      <span className="dot" style={{ background: bucket && plan ? bucketColor(plan, bucket.id) : `var(--series-${acc.colorSlot})` }} />
-      {bucket ? <>{bucket.name} <span className="faint" style={{ fontWeight: 400 }}>({acc.name})</span></> : acc.name}
+      {bucket && plan ? <span className="dot" style={{ background: bucketColor(plan, bucket.id) }} /> : <AccountLogo account={acc} size={16} />}
+      {bucket ? <>{bucket.name} <span className="acc-chip-bank"><AccountLogo account={acc} size={14} />{acc.name}</span></> : acc.name}
     </span>
   )
 }

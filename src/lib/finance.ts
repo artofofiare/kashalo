@@ -1,3 +1,4 @@
+import { bankOfAccount } from './banks'
 import type { Account, Loan, Plan, Settlement, Transaction } from './types'
 import { addDays, monthKey, todayISO } from './format'
 
@@ -211,7 +212,9 @@ export function findAccount(accounts: Account[], text: string | undefined | null
     live.find((a) => a.name.toLowerCase() === q) ??
     live.find((a) => a.aliases.some((al) => al.toLowerCase() === q)) ??
     live.find((a) => a.name.toLowerCase().includes(q) || q.includes(a.name.toLowerCase())) ??
-    live.find((a) => a.institution.toLowerCase() === q)
+    live.find((a) => a.institution.toLowerCase() === q) ??
+    live.find((a) => a.last4 === q.replace(/\D/g, '') && q.replace(/\D/g, '').length === 4) ??
+    live.find((a) => bankOfAccount(a)?.name.toLowerCase() === q)
   )
 }
 

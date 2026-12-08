@@ -481,3 +481,72 @@ export function notesOf(b: Pick<Bucket, 'purpose' | 'usedFor' | 'floorMonths' | 
     b.target && `Target ${currencySymbol}${b.target.toLocaleString()}.`,
   ].filter(Boolean).join(' ')
 }
+
+const isOpen = (s: Share) => s.status === 'todo' || s.status === 'part'
+
+/**
+ * Moves an account into another bucket. Open shares that were headed for the account on behalf of
+ * its old bucket are re-pointed to that bucket's next account; if the new bucket had no account,
+ * its open shares now head here.
+ */
+export function moveAccount(plan: Plan, incomes: Income[], accountId: string, toBucketId: string): { plan: Plan; incomes: Income[]; repointed: number } {
+  const from = plan.buckets.find((b) => b.accountIds.includes(accountId))
+  const to = plan.buckets.find((b) => b.id === toBucketId)
+  if (!to || from?.id === toBucketId) return { plan, incomes, repointed: 0 }
+  const buckets = plan.buckets.map((b) => ({
+    ...b,
+    accountIds: b.id === toBucketId ? [...b.accountIds.filter((x) => x !== accountId), accountId] : b.accountIds.filter((x) => x !== accountId),
+  }))
+  const fromNext = from ? buckets.find((b) => b.id === from.id)!.accountIds[0] : undefined
+  const toWasEmpty = to.accountIds.filter((x) => x !== accountId).length === 0
+  let repointed = 0
+  const next = incomes.map((inc) => {
+    let changed = false
+    const shares = inc.shares.map((s) => {
+      if (!isOpen(s)) return s
+      if (from && fromNext && s.bucketId === from.id && s.toAccountId === accountId) { changed = true; repointed++; return { ...s, toAccountId: fromNext } }
+      if (toWasEmpty && s.bucketId === toBucketId && s.toAccountId !== accountId) { changed = true; repointed++; return { ...s, toAccountId: accountId } }
+      return s
+    })
+    return changed ? { ...inc, shares } : inc
+  })
+  return { plan: { ...plan, buckets }, incomes: next, repointed }
+}
+
+export interface MoveImpact {
+  account: Account
+  from?: BucketSummary
+  to: BucketSummary
+  amount: number
+  fromAfter: number
+  toAfter: number
+  repointed: number
+  /** The old bucket is left with no account, so its open shares have nowhere new to go. */
+  leavesEmpty: boolean
+  /** The account becomes where the new bucket's future shares land. */
+  becomesMain: boolean
+}
+
+/** What moving an account changes, worked out before anything is saved. */
+export function moveImpact(plan: Plan, accounts: Account[], bal: Record<string, number>, incomes: Income[], accountId: string, toBucketId: string): MoveImpact | null {
+  const account = accounts.find((a) => a.id === accountId)
+  if (!account) return null
+  const before = bucketSummary(plan, accounts, bal, incomes)
+  const moved = moveAccount(plan, incomes, accountId, toBucketId)
+  const after = bucketSummary(moved.plan, accounts, bal, moved.incomes)
+  const from = before.find((g) => g.accounts.some((a) => a.id === accountId))
+  const to = before.find((g) => g.bucket.id === toBucketId)
+  if (!to) return null
+  const fromB = from && moved.plan.buckets.find((b) => b.id === from.bucket.id)
+  return {
+    account,
+    from,
+    to,
+    amount: bal[accountId] ?? 0,
+    fromAfter: from ? after.find((g) => g.bucket.id === from.bucket.id)?.total ?? 0 : 0,
+    toAfter: after.find((g) => g.bucket.id === toBucketId)?.total ?? 0,
+    repointed: moved.repointed,
+    leavesEmpty: !!fromB && fromB.accountIds.length === 0,
+    becomesMain: moved.plan.buckets.find((b) => b.id === toBucketId)!.accountIds[0] === accountId,
+  }
+}

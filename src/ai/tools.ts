@@ -1,3 +1,4 @@
+import { bankOfAccount } from '../lib/banks'
 import { labelOf, noteOptions, useStore } from '../lib/store'
 import {
   balances,
@@ -291,7 +292,7 @@ export function runTool(tool: string, input: Record<string, unknown>): ToolOutco
       return {
         result: s.accounts
           .filter((a) => !a.archived)
-          .map((a) => ({ id: a.id, name: a.name, bucket: bucketOfAccount(s.plan, a.id)?.name ?? null, held_at: a.institution, kind: a.kind, purpose: a.purpose, pays_for: a.categories, balance: b[a.id], target: a.target ?? null, owed_to_it: pos[a.id] > 0 ? pos[a.id] : 0, it_owes: pos[a.id] < 0 ? -pos[a.id] : 0 })),
+          .map((a) => ({ id: a.id, name: a.name, bucket: bucketOfAccount(s.plan, a.id)?.name ?? null, held_at: a.institution, bank: bankOfAccount(a, s.banks)?.name ?? null, last4: a.last4 ?? null, kind: a.kind, purpose: a.purpose, pays_for: a.categories, balance: b[a.id], target: a.target ?? null, owed_to_it: pos[a.id] > 0 ? pos[a.id] : 0, it_owes: pos[a.id] < 0 ? -pos[a.id] : 0 })),
         summary: 'Read your accounts',
         mutated: false,
       }
@@ -524,7 +525,7 @@ export function contextSnapshot(): string {
   const b = balances(s)
   const lines = s.accounts
     .filter((a) => !a.archived)
-    .map((a) => `- ${a.name}${bucketOfAccount(s.plan, a.id) ? ` [bucket ${bucketOfAccount(s.plan, a.id)!.name}]` : ''} (${a.institution}; ${a.kind}) balance ${money(b[a.id])}${a.target ? `, target ${money(a.target)}` : ''}. For: ${a.purpose}`)
+    .map((a) => `- ${a.name}${bucketOfAccount(s.plan, a.id) ? ` [bucket ${bucketOfAccount(s.plan, a.id)!.name}]` : ''} (${bankOfAccount(a, s.banks)?.name ?? a.institution}${a.last4 ? ` ··${a.last4}` : ''}; ${a.kind}) balance ${money(b[a.id])}${a.target ? `, target ${money(a.target)}` : ''}. For: ${a.purpose}`)
   const open = openLoans(s.loans)
   const loans = open.map((l) => `- ${name(l.borrowerId)} owes ${name(l.lenderId)} ${money(outstanding(l))} (${l.reason}, ${l.date}, id ${l.id})`)
   const plan = s.plan ? [`Plan "${s.plan.name}": ${s.plan.buckets.map((b) => `${b.name} ${b.percent}% (in ${b.accountIds.map(bankName).join(', ') || 'no account yet'})`).join('; ')}. Shares still to send: ${openShares(s.incomes).length}.`] : ['No income plan yet.']
