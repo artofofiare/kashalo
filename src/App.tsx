@@ -8,6 +8,7 @@ import { Toast } from './components/Toast'
 import { New } from './pages/New'
 import { Overview } from './pages/Overview'
 import { Accounts } from './pages/Accounts'
+import { Contacts } from './pages/Contacts'
 import { Ledger } from './pages/Ledger'
 import { Balance } from './pages/Balance'
 import { Note } from './pages/Note'
@@ -24,6 +25,7 @@ const PAGES = {
   overview: Overview,
   plan: PlanPage,
   accounts: Accounts,
+  contacts: Contacts,
   ledger: Ledger,
   balance: Balance,
   note: Note,

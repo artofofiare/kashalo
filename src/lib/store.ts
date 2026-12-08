@@ -1,8 +1,8 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-import type { Account, EntrySource, ForeignAmount, FxSetting, Income, LoadedStatement, Loan, NoteState, Page, Plan, Settlement, ShareStatus, StatementFlag, Transaction } from './types'
+import type { Account, Contact, EntrySource, ForeignAmount, FxSetting, Income, LoadedStatement, Loan, NoteState, Page, Plan, Settlement, ShareStatus, StatementFlag, Transaction } from './types'
 import { accountLabel, adviseAll, autoAssign, shareKey, splitIncome } from './plan'
-import { buildSampleData } from './sampleData'
+import { SAMPLE_CONTACTS, buildSampleData } from './sampleData'
 import { applySettlement } from './finance'
 import { parseNote, fingerprint, type NoteEntry, type NoteOptions } from './noteParser'
 import { buildStatement } from './statement'
@@ -20,6 +20,7 @@ interface Data {
   incomes: Income[]
   /** A second currency used in notes and income, with its rate. */
   fx: FxSetting | null
+  contacts: Contact[]
 }
 
 export interface Toast {
@@ -91,11 +92,15 @@ interface State extends Data {
   /** The plan chooser has been offered once on first run. */
   planPrompted: boolean
   setPlanSetup: (v: State['planSetup']) => void
+  addContact: (c: Omit<Contact, 'id'>) => Contact
+  updateContact: (id: string, patch: Partial<Contact>) => void
+  /** Removes a contact; entries that named them keep their amounts and lose the name. */
+  removeContact: (id: string) => void
   /** Moves an account into one bucket of the plan (and out of any other). */
   assignAccount: (accountId: string, bucketId: string) => void
   setFx: (fx: FxSetting | null) => void
   /** Records income in an account and splits it by the plan into shares to send. */
-  logIncome: (i: { amount: number; accountId: string; date?: string; original?: ForeignAmount; note?: string; category?: string }) => Income | null
+  logIncome: (i: { amount: number; accountId: string; date?: string; original?: ForeignAmount; note?: string; contactId?: string; category?: string }) => Income | null
   /**
    * Updates one share. "sent" and "part" move `amount` (default: the advised send) from the
    * receiving account to the bucket's account and close loans the send nets off.
@@ -114,7 +119,7 @@ function sampleData(): Data {
     .filter((e) => e.kind === 'loan')
     .slice(0, 3)
     .map((e) => e.fingerprint)
-  return { ...s, note: { ...s.note, imported: sampleLoaded }, statement: null, plan: null, incomes: [], fx: null }
+  return { ...s, note: { ...s.note, imported: sampleLoaded }, statement: null, plan: null, incomes: [], fx: null, contacts: SAMPLE_CONTACTS }
 }
 
 /** What the note parser needs from the store: bucket names (for "Rewards owes Growth") and the second currency. */
@@ -146,6 +151,7 @@ const snapshot = (s: State): Data => ({
   plan: s.plan,
   incomes: s.incomes,
   fx: s.fx,
+  contacts: s.contacts,
 })
 
 export const useStore = create<State>()(
@@ -325,17 +331,36 @@ export const useStore = create<State>()(
       planPrompted: false,
       setPlanSetup: (planSetup) => set((s) => ({ planSetup, planPrompted: s.planPrompted || !!planSetup })),
       setFx: (fx) => set({ fx }),
+      addContact: (c) => {
+        const contact = { ...c, name: c.name.trim(), id: uid('ct') }
+        get().checkpoint()
+        set((s) => ({ contacts: [...s.contacts, contact] }))
+        return contact
+      },
+      updateContact: (id, patch) => {
+        get().checkpoint()
+        set((s) => ({ contacts: s.contacts.map((c) => (c.id === id ? { ...c, ...patch } : c)) }))
+      },
+      removeContact: (id) => {
+        get().checkpoint()
+        set((s) => ({
+          contacts: s.contacts.filter((c) => c.id !== id),
+          transactions: s.transactions.map((t) => (t.contactId === id ? { ...t, contactId: undefined } : t)),
+          incomes: s.incomes.map((i) => (i.contactId === id ? { ...i, contactId: undefined } : i)),
+        }))
+      },
       assignAccount: (accountId, bucketId) => {
         const plan = get().plan
         if (!plan) return
         set({ plan: { ...plan, buckets: plan.buckets.map((b) => ({ ...b, accountIds: b.id === bucketId ? (b.accountIds.includes(accountId) ? b.accountIds : [...b.accountIds, accountId]) : b.accountIds.filter((x) => x !== accountId) })) } })
       },
-      logIncome: ({ amount, accountId, date = todayISO(), original, note, category = 'Salary' }) => {
+      logIncome: ({ amount, accountId, date = todayISO(), original, note, contactId, category = 'Salary' }) => {
         const s = get()
         if (!s.plan || !(amount > 0)) return null
         s.checkpoint()
-        const txn: Transaction = { id: uid('t'), date, accountId, amount: +amount.toFixed(2), description: note || 'Income', category, kind: 'income', source: 'manual' }
-        const income: Income = { id: uid('inc'), date, accountId, amount: txn.amount, original, note, planId: s.plan.id, shares: splitIncome(s.plan, txn.amount, accountId), txnIds: [txn.id] }
+        const from = s.contacts.find((c) => c.id === contactId)?.name
+        const txn: Transaction = { id: uid('t'), date, accountId, amount: +amount.toFixed(2), description: from ? `From ${from}` : note?.split('\n')[0] || 'Income', category, kind: 'income', source: 'manual', contactId }
+        const income: Income = { id: uid('inc'), date, accountId, amount: txn.amount, original, note, contactId, planId: s.plan.id, shares: splitIncome(s.plan, txn.amount, accountId), txnIds: [txn.id] }
         set((x) => ({ incomes: [...x.incomes, income], transactions: [...x.transactions, txn] }))
         return income
       },
@@ -393,7 +418,7 @@ export const useStore = create<State>()(
       },
       clearAll: () => {
         get().checkpoint()
-        set({ accounts: [], transactions: [], loans: [], settlements: [], note: { text: '', imported: [], updatedAt: todayISO() }, statement: null, plan: null, incomes: [] })
+        set({ accounts: [], transactions: [], loans: [], settlements: [], note: { text: '', imported: [], updatedAt: todayISO() }, statement: null, plan: null, incomes: [], contacts: [] })
       },
       replaceData: (d) => {
         get().checkpoint()
@@ -402,6 +427,11 @@ export const useStore = create<State>()(
     }),
     {
       name: 'kashalo:data:v1',
+      // Saves from before Contacts existed start with none, not the sample ones.
+      merge: (persisted, current) => {
+        const p = (persisted ?? {}) as Partial<State>
+        return { ...current, ...p, contacts: p.contacts ?? [] }
+      },
       partialize: (s) => ({ ...snapshot(s), currency: s.currency, theme: s.theme, profile: s.profile, navCollapsed: s.navCollapsed, planPrompted: s.planPrompted }),
       onRehydrateStorage: () => (s) => {
         if (s) setFormatCurrency(s.currency)

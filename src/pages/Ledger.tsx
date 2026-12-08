@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Download, Plus, Trash2, Search } from 'lucide-react'
 import Papa from 'papaparse'
-import { labelOf, useStore } from '../lib/store'
+import { useStore } from '../lib/store'
 import { outstanding } from '../lib/finance'
 import { money, monthKey, monthLabel, todayISO } from '../lib/format'
 import { CATEGORIES } from '../lib/categories'
@@ -66,7 +66,8 @@ export function Ledger() {
     return hint
   })
   const [status, setStatus] = useState<'open' | 'all' | 'balanced'>('open')
-  const accOptions = s.accounts.filter((a) => !a.archived).map((a) => ({ value: a.id, label: labelOf(s, a.id) }))
+  const accOptions = s.accounts.filter((a) => !a.archived).map((a) => ({ value: a.id, label: a.name }))
+  const contactOptions = [{ value: '', label: '—' }, ...[...s.contacts].sort((a, b) => a.name.localeCompare(b.name)).map((c) => ({ value: c.id, label: c.name }))]
   const months = useMemo(() => [...new Set(s.transactions.map((t) => monthKey(t.date)))].sort().reverse(), [s.transactions])
 
   const editTxn = (id: string, patch: Partial<Transaction>) => {
@@ -79,7 +80,7 @@ export function Ledger() {
   }
 
   const txns = s.transactions
-    .filter((t) => (acct === 'all' || t.accountId === acct) && (month === 'all' || monthKey(t.date) === month) && (cat === 'all' || t.category === cat) && (!q || t.description.toLowerCase().includes(q.toLowerCase())))
+    .filter((t) => (acct === 'all' || t.accountId === acct) && (month === 'all' || monthKey(t.date) === month) && (cat === 'all' || t.category === cat) && (!q || t.description.toLowerCase().includes(q.toLowerCase()) || !!s.contacts.find((c) => c.id === t.contactId)?.name.toLowerCase().includes(q.toLowerCase())))
     .sort((a, b) => b.date.localeCompare(a.date))
   const loans = s.loans
     .filter((l) => (acct === 'all' || l.lenderId === acct || l.borrowerId === acct) && (status === 'all' || l.status === status) && (!q || l.reason.toLowerCase().includes(q.toLowerCase())))
@@ -100,24 +101,24 @@ export function Ledger() {
           <Search size={15} />
           <input placeholder="Search entries" aria-label="Search entries" value={q} onChange={(e) => setQ(e.target.value)} />
         </label>
-        <select className="select" value={acct} onChange={(e) => setAcct(e.target.value)}>
+        <select className="select sm" value={acct} onChange={(e) => setAcct(e.target.value)}>
           <option value="all">All accounts</option>
           {accOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
         </select>
         {tab === 'spending' && (
           <>
-            <select className="select" value={month} onChange={(e) => setMonth(e.target.value)}>
+            <select className="select sm" value={month} onChange={(e) => setMonth(e.target.value)}>
               <option value="all">All months</option>
               {months.map((m) => <option key={m} value={m}>{monthLabel(m)} {m.slice(0, 4)}</option>)}
             </select>
-            <select className="select" value={cat} onChange={(e) => setCat(e.target.value)}>
+            <select className="select sm" value={cat} onChange={(e) => setCat(e.target.value)}>
               <option value="all">All categories</option>
               {CATEGORIES.map((c) => <option key={c}>{c}</option>)}
             </select>
           </>
         )}
         {tab === 'loans' && (
-          <select className="select" value={status} onChange={(e) => setStatus(e.target.value as typeof status)}>
+          <select className="select sm" value={status} onChange={(e) => setStatus(e.target.value as typeof status)}>
             <option value="open">Open</option>
             <option value="balanced">Balanced</option>
             <option value="all">All</option>
@@ -140,7 +141,7 @@ export function Ledger() {
           className="btn sm"
           onClick={() =>
             tab === 'spending'
-              ? download('kashalo-spending.csv', txns.map((t) => ({ date: t.date, account: nameOf(t.accountId), description: t.description, category: t.category, amount: t.amount })))
+              ? download('kashalo-spending.csv', txns.map((t) => ({ date: t.date, account: nameOf(t.accountId), contact: s.contacts.find((c) => c.id === t.contactId)?.name ?? '', description: t.description, category: t.category, amount: t.amount })))
               : tab === 'loans'
                 ? download('kashalo-loans.csv', loans.map((l) => ({ date: l.date, from: nameOf(l.lenderId), to: nameOf(l.borrowerId), reason: l.reason, mode: l.mode, amount: l.amount, repaid: l.repaid, outstanding: outstanding(l), status: l.status })))
                 : download('kashalo-repayments.csv', reps.map((r) => ({ date: r.date, from: nameOf(r.fromId), to: nameOf(r.toId), amount: r.amount, note: r.note ?? '' })))
@@ -160,7 +161,7 @@ export function Ledger() {
           getId={(t) => t.id}
           numbered
           fixed
-          minWidth={860}
+          minWidth={1000}
           pageSize={50}
           initialSort={{ id: 'date', desc: true }}
           hasFooter
@@ -169,6 +170,7 @@ export function Ledger() {
             { id: 'date', header: 'Date', width: 132, edit: true, sort: (t) => t.date, cell: (t) => <Cell type="date" value={t.date} onCommit={(v) => v && editTxn(t.id, { date: v })} />, footer: `${txns.length} rows · in ${money(totalIn)} · out ${money(totalOut)}`, footerSpan: 4 },
             { id: 'account', header: 'Account', width: 160, edit: true, sort: (t) => nameOf(t.accountId), cell: (t) => <SelectCell value={t.accountId} options={accOptions} onCommit={(v) => editTxn(t.id, { accountId: v })} /> },
             { id: 'description', header: 'Description', edit: true, sort: (t) => t.description.toLowerCase(), cell: (t) => <Cell value={t.description} onCommit={(v) => editTxn(t.id, { description: v })} /> },
+            { id: 'contact', header: 'Contact', width: 150, edit: true, sort: (t) => s.contacts.find((c) => c.id === t.contactId)?.name ?? '', cell: (t) => <SelectCell value={t.contactId ?? ''} options={contactOptions} onCommit={(v) => editTxn(t.id, { contactId: v || undefined })} /> },
             { id: 'category', header: 'Category', width: 150, edit: true, sort: (t) => t.category, cell: (t) => <SelectCell value={t.category} options={CATEGORIES.map((c) => ({ value: c, label: c }))} onCommit={(v) => editTxn(t.id, { category: v, kind: v === 'Transfer' ? 'transfer' : t.amount < 0 ? 'expense' : 'income' })} /> },
             { id: 'amount', header: 'Amount', width: 120, align: 'right', edit: true, sort: (t) => t.amount, cell: (t) => <Cell type="number" align="r" value={t.amount} onCommit={(v) => { const n = Number(v); if (Number.isFinite(n)) editTxn(t.id, { amount: n, kind: t.kind === 'transfer' ? 'transfer' : n < 0 ? 'expense' : 'income' }) }} />, footer: money(totalIn - totalOut, { sign: true }) },
             { id: 'source', header: 'Source', width: 96, sort: (t) => t.source ?? '', cell: (t) => t.source && <SourceBadge source={t.source} /> },

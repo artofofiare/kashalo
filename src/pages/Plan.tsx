@@ -5,7 +5,8 @@ import { bucketSummary, floorStatus, openShares, adviseAll, pendingPaybacks, sha
 import { balances, outstanding, pairwiseTransfers } from '../lib/finance'
 import { CURRENCIES, money, prettyDate, todayISO } from '../lib/format'
 import { PageHeader } from '../components/PageHeader'
-import { AccountChip, Empty, Field, Modal } from '../components/ui'
+import { AccountChip, Empty, Modal } from '../components/ui'
+import { AccountSelect, AmountInput, ContactAvatar, ContactSelect, Field, FieldRow, FormFooter, NotesInput } from '../components/forms'
 import type { Income, Share } from '../lib/types'
 
 /** The Plan page: buckets for this month, the shares still to send, and what buckets owe each other. */
@@ -206,7 +207,10 @@ function RecentIncome() {
         <div key={i.id} className="row small" style={{ gap: 8, padding: '5px 0', borderTop: '1px solid var(--line)' }}>
           <span className="faint" style={{ width: 64 }}>{prettyDate(i.date)}</span>
           <AccountChip id={i.accountId} />
-          <span className="muted" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1 }}>{i.note}</span>
+          <span className="muted row" style={{ gap: 6, overflow: 'hidden', whiteSpace: 'nowrap', flex: 1, minWidth: 0 }} title={i.note}>
+            {i.contactId && <ContactAvatar contact={s.contacts.find((c) => c.id === i.contactId)} size={18} />}
+            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{s.contacts.find((c) => c.id === i.contactId)?.name ?? i.note?.split('\n')[0]}</span>
+          </span>
           <span className="num">{money(i.amount)}</span>
           {i.original && <span className="tiny faint num">{CURRENCIES[i.original.currency]?.symbol ?? i.original.currency}{i.original.amount.toLocaleString()}</span>}
           <button className="icon-btn" aria-label="Remove this income" title="Remove (undo-able)" onClick={() => { s.deleteIncome(i.id); s.notify('Income removed', true) }}>×</button>
@@ -225,51 +229,46 @@ export function LogIncome({ onClose }: { onClose: () => void }) {
   const [rate, setRate] = useState(String(s.fx?.rate ?? ''))
   const [accountId, setAccountId] = useState(live[0]?.id ?? '')
   const [date, setDate] = useState(todayISO())
-  const [note, setNote] = useState('')
+  const [contactId, setContactId] = useState<string | undefined>()
+  const [notes, setNotes] = useState('')
   const foreign = currency !== s.currency
-  const raw = Number(amount)
+  const raw = Number(amount.replace(/,/g, ''))
   const r = Number(rate)
   const base = foreign ? (r > 0 ? raw / r : 0) : raw
   const preview = s.plan && base > 0 ? splitIncome(s.plan, +base.toFixed(2), accountId) : []
+  const currencies = [...new Set([s.currency, ...(s.fx ? [s.fx.currency] : []), ...Object.keys(CURRENCIES)])]
   const save = () => {
     if (!(base > 0) || !accountId) return
     if (foreign) s.setFx({ currency, rate: r })
-    const inc = s.logIncome({ amount: +base.toFixed(2), accountId, date, note: note.trim() || undefined, original: foreign ? { amount: raw, currency, rate: r } : undefined })
+    const inc = s.logIncome({ amount: +base.toFixed(2), accountId, date, contactId, note: notes.trim() || undefined, original: foreign ? { amount: raw, currency, rate: r } : undefined })
     if (inc) s.notify(`${money(inc.amount)} split into ${inc.shares.length} shares · ${inc.shares.filter((x) => x.status === 'todo').length} to send`, true)
     onClose()
   }
   return (
     <Modal title="Log income" onClose={onClose}>
-      <div className="stack" style={{ gap: 12 }}>
-        <div className="grid g-2" style={{ gap: 12 }}>
-          <Field label="Amount">
-            <div className="row" style={{ gap: 6 }}>
-              <select className="select" style={{ width: 92 }} value={currency} onChange={(e) => { setCurrency(e.target.value); if (s.fx?.currency === e.target.value) setRate(String(s.fx.rate)) }} aria-label="Currency">
-                {Object.keys(CURRENCIES).map((c) => <option key={c} value={c}>{c}</option>)}
-              </select>
-              <input className="input" style={{ flex: 1 }} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.00" autoFocus />
-            </div>
+      <form className="stack" style={{ gap: 16 }} onSubmit={(e) => { e.preventDefault(); save() }}>
+        <FieldRow>
+          <Field label="Amount" help={foreign && r > 0 && raw > 0 ? `${money(base)} in ${s.currency}` : undefined}>
+            <AmountInput value={amount} onChange={setAmount} currency={currency} currencies={currencies} onCurrency={(c) => { setCurrency(c); if (s.fx?.currency === c) setRate(String(s.fx.rate)) }} autoFocus />
           </Field>
-          <Field label="Came into">
-            <select className="select" value={accountId} onChange={(e) => setAccountId(e.target.value)}>
-              {live.map((a) => <option key={a.id} value={a.id}>{labelOf(s, a.id)}</option>)}
-            </select>
-          </Field>
-          {foreign && (
-            <Field label="Rate" help={r > 0 && raw > 0 ? `${money(base)} in ${s.currency}` : undefined}>
-              <div className="row small" style={{ gap: 6 }}>1 {s.currency} = <input className="input" style={{ flex: 1 }} inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value)} placeholder="1350" /> {currency}</div>
-            </Field>
-          )}
           <Field label="Date"><input className="input" type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
-          <Field label="From (optional)"><input className="input" value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Client payment" /></Field>
-        </div>
+        </FieldRow>
+        {foreign && (
+          <Field label={`Rate · ${currency} per 1 ${s.currency}`}>
+            <input className="input num" inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value)} placeholder="e.g. 1400" />
+          </Field>
+        )}
+        <FieldRow>
+          <Field label="Came into"><AccountSelect value={accountId} onChange={setAccountId} label="Came into" /></Field>
+          <Field label="Contact"><ContactSelect value={contactId} onChange={setContactId} placeholder="Who paid you?" /></Field>
+        </FieldRow>
         {preview.length > 0 && (
           <div className="plan-preview">
             {preview.map((p) => {
               const b = s.plan!.buckets.find((x) => x.id === p.bucketId)!
               return (
                 <div key={p.bucketId} className="row small" style={{ gap: 8 }}>
-                  <span style={{ width: 96 }}>{b.name} {b.percent}%</span>
+                  <span style={{ width: 110 }}>{b.name} <span className="faint">{b.percent}%</span></span>
                   <b className="num" style={{ width: 90 }}>{money(p.amount)}</b>
                   <span className="faint tiny">{p.status === 'kept' ? `stays in ${labelOf(s, accountId)}` : `send to ${labelOf(s, p.toAccountId)}`}</span>
                 </div>
@@ -277,13 +276,18 @@ export function LogIncome({ onClose }: { onClose: () => void }) {
             })}
           </div>
         )}
-        <div className="row"><span className="spacer" /><button className="btn primary" disabled={!(base > 0) || !accountId} onClick={save}>Split it</button></div>
-      </div>
+        <Field label="Notes" counter={notes ? `${notes.length}/500` : undefined}>
+          <NotesInput value={notes} onChange={setNotes} max={500} placeholder="Anything to remember about this money: invoice number, what it was for…" />
+        </Field>
+        <FormFooter
+          secondary={<button type="button" className="btn" onClick={onClose}>Cancel</button>}
+          primary={<button className="btn primary" disabled={!(base > 0) || !accountId}>Split it</button>}
+        />
+      </form>
     </Modal>
   )
 }
 
-/** Small Home card: shares still to send, linking to the Plan page. */
 /** Home's one transfers card: income shares and loan paybacks together, with how much borrowed money is back. */
 export function ToSendCard() {
   const s = useStore()

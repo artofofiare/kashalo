@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { PRESETS, accountLabel, adviseAll, autoAssign, bucketSummary, groupAccounts, pendingPaybacks, bucketDebts, bucketPeriod, floorStatus, makePlan, owedBetween, planTotal, recommendPlan, sendAdvice, shareKey, splitIncome } from '../plan'
+import { PRESETS, accountLabel, notesOf, readBucketNotes, adviseAll, autoAssign, bucketSummary, groupAccounts, pendingPaybacks, bucketDebts, bucketPeriod, floorStatus, makePlan, owedBetween, planTotal, recommendPlan, sendAdvice, shareKey, splitIncome } from '../plan'
 import type { Account, Income, Loan } from '../types'
 import { findAccount } from '../finance'
 
@@ -187,5 +187,26 @@ describe('every account in one bucket', () => {
     const incomes: Income[] = [{ id: 'i', date: '2026-01-02', accountId: 'daily', amount: 200, planId: plan.id, shares: splitIncome(plan, 200, 'daily') }]
     const left = pendingPaybacks([{ fromId: 'nest', toId: 'daily', amount: 300, loanIds: ['l1'] }], incomes, loans)
     expect(left).toEqual([{ fromId: 'nest', toId: 'daily', amount: 100, loanIds: ['l1'] }])
+  })
+})
+
+describe('bucket notes', () => {
+  it('reads purpose, used for, floor, split and target from one note', () => {
+    const n = readBucketNotes('Emergency money only. Used for repairs, medical and job gaps. Keep at least 6 months of essentials. Split 50 active / 50 pending. Target $12,000.')
+    expect(n).toEqual({ purpose: 'Emergency money only', usedFor: ['repairs', 'medical', 'job gaps'], floorMonths: 6, split: [{ label: 'Active', percent: 50 }, { label: 'Pending', percent: 50 }], target: 12000 })
+  })
+  it('understands looser wording', () => {
+    expect(readBucketNotes('hold 3 months here').floorMonths).toBe(3)
+    expect(readBucketNotes('Split it into Active 60, Pending 40').split).toEqual([{ label: 'Active', percent: 60 }, { label: 'Pending', percent: 40 }])
+    expect(readBucketNotes('goal: 5k by June').target).toBe(5000)
+    expect(readBucketNotes('Fun money for weekends').purpose).toBe('Fun money for weekends')
+    expect(readBucketNotes('Fun money for weekends').floorMonths).toBeUndefined()
+  })
+  it('writes a note from a preset bucket and reads the same back', () => {
+    const b = PRESETS.find((p) => p.id === 'growth-first')!.buckets[0]
+    const back = readBucketNotes(notesOf(b))
+    expect(back.purpose).toBe(b.purpose)
+    expect(back.usedFor).toEqual(b.usedFor)
+    expect(back.split).toEqual(b.split)
   })
 })

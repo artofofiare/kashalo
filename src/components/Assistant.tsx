@@ -12,6 +12,7 @@ const SUGGESTIONS: Record<Page, string[]> = {
   new: ['What do I need to send today?', 'How am I doing overall?'],
   overview: ['What do I need to send today?', 'How much did I spend this month?', 'How am I doing overall?'],
   plan: ['What do I still need to send?', 'Recommend a plan for me', '1200 came into Everyday'],
+  contacts: ['Who paid me the most this year?', 'Add a contact', 'What did I spend with each contact?'],
   accounts: ['Which account owes the most?', 'Is Bills on target?', 'Explain what each account is for'],
   ledger: ['Add 24.50 Chipotle to Everyday', 'Biggest spending categories this month', 'Bills lent Everyday 25 for lunch'],
   balance: ['What do I need to send?', 'Give me the fewest transfers', 'Sent 120 from Everyday to Bills'],
@@ -31,7 +32,7 @@ export function useKashConnected() {
 }
 
 const PAGE_LABEL: Record<Page, string> = {
-  new: 'New', overview: 'Home', plan: 'Plan', accounts: 'Accounts', ledger: 'Ledger', balance: 'Balance', note: 'Shared note', statements: 'Statements', settings: 'Settings',
+  new: 'New', overview: 'Home', plan: 'Plan', accounts: 'Accounts', contacts: 'Contacts', ledger: 'Ledger', balance: 'Balance', note: 'Shared note', statements: 'Statements', settings: 'Settings',
 }
 
 function Message({ m, onUndo }: { m: ChatMessage; onUndo: () => void }) {

@@ -1,9 +1,10 @@
 import { useState } from 'react'
-import { ArrowLeft, Plus, Sparkles, Trash2, Wand2 } from 'lucide-react'
+import { ArrowLeft, Plus, Sparkles, Wand2, X } from 'lucide-react'
 import { useStore } from '../lib/store'
-import { PRESETS, autoAssign, essentialsBaseline, makePlan, planTotal, recommendPlan, type BucketDraft, type Goal } from '../lib/plan'
+import { PRESETS, applyNotes, autoAssign, essentialsBaseline, makePlan, notesOf, planTotal, readBucketNotes, recommendPlan, type BucketDraft, type Goal } from '../lib/plan'
+import { FormFooter, NotesInput } from './forms'
 import { monthlyCashflow } from '../lib/finance'
-import { money } from '../lib/format'
+import { CURRENCIES, money } from '../lib/format'
 import { Field, Modal } from './ui'
 import type { Plan } from '../lib/types'
 
@@ -70,7 +71,7 @@ function KashQuestions({ onBack, onDone }: { onBack: () => void; onDone: (d: Buc
   const ok = Number(income) > 0 && Number(ess) >= 0
   return (
     <div className="stack" style={{ gap: 12 }}>
-      <div className="grid g-2" style={{ gap: 12 }}>
+      <div className="field-grid">
         <Field label="1. Monthly income" help={avgIncome ? `Your last 3 months average ${money(avgIncome, { cents: false })}` : undefined}>
           <input className="input" inputMode="decimal" value={income} onChange={(e) => setIncome(e.target.value)} autoFocus />
         </Field>
@@ -98,18 +99,44 @@ function KashQuestions({ onBack, onDone }: { onBack: () => void; onDone: (d: Buc
           ))}
         </div>
       )}
-      <div className="row" style={{ gap: 8 }}>
-        <button className="btn ghost" onClick={onBack}><ArrowLeft size={14} /> Back</button>
-        <span className="spacer" />
-        {!out ? (
-          <button className="btn primary" disabled={!ok} onClick={() => setOut(recommendPlan({ monthlyIncome: Number(income), essentials: Number(ess), goal, bufferMonths: Number(buffer) }))}><Wand2 size={14} /> Suggest a plan</button>
-        ) : (
-          <>
-            <button className="btn" onClick={() => setOut(null)}>Change answers</button>
-            <button className="btn primary" onClick={() => onDone(out)}>Use this plan</button>
-          </>
-        )}
-      </div>
+      <FormFooter
+        danger={<button type="button" className="btn ghost" onClick={onBack}><ArrowLeft size={14} /> Back</button>}
+        secondary={out ? <button type="button" className="btn" onClick={() => setOut(null)}>Change answers</button> : undefined}
+        primary={!out
+          ? <button type="button" className="btn primary" disabled={!ok} onClick={() => setOut(recommendPlan({ monthlyIncome: Number(income), essentials: Number(ess), goal, bufferMonths: Number(buffer) }))}><Wand2 size={14} /> Suggest a plan</button>
+          : <button type="button" className="btn primary" onClick={() => onDone(out)}>Use this plan</button>}
+      />
+    </div>
+  )
+}
+
+/** Common buckets to add with one click, each with a starter note. */
+const SUGGESTED: { name: string; notes: string }[] = [
+  { name: 'Essentials', notes: 'Running costs of life. Used for rent, food, transport, bills.' },
+  { name: 'Growth', notes: 'Money that grows. Used for investments, courses. Split 50 active / 50 pending.' },
+  { name: 'Stability', notes: 'Emergency fund. Keep at least 6 months of essentials.' },
+  { name: 'Rewards', notes: 'Joy and generosity. Used for trips, gifts, treats.' },
+  { name: 'Savings', notes: 'Saving for what’s next. Keep at least 3 months of essentials.' },
+  { name: 'Debt payoff', notes: 'Clearing what I owe. Used for loans, cards.' },
+  { name: 'Giving', notes: 'Giving back. Used for charity, family support.' },
+  { name: 'Tax', notes: 'Set aside for tax. Used for income tax, VAT.' },
+  { name: 'Business', notes: 'Running the business. Used for tools, stock, ads.' },
+]
+
+/** What Kash read from a bucket's note, as small chips under it. */
+function NoteChips({ notes }: { notes: string }) {
+  const n = readBucketNotes(notes)
+  const chips = [
+    n.floorMonths && `Floor: ${n.floorMonths} months of essentials`,
+    n.split && `Split: ${n.split.map((x) => `${x.label} ${x.percent}%`).join(' · ')}`,
+    n.target && `Target: ${money(n.target, { cents: false })}`,
+    n.usedFor.length > 0 && `Used for: ${n.usedFor.join(', ')}`,
+  ].filter(Boolean) as string[]
+  if (!chips.length) return <div className="note-chips"><span className="tiny faint">Try “Keep 6 months of essentials”, “Split 50 active / 50 pending” or “Target $5,000”.</span></div>
+  return (
+    <div className="note-chips" aria-label="What Kash understood">
+      <Sparkles size={12} className="faint" />
+      {chips.map((c) => <span key={c} className="note-chip">{c}</span>)}
     </div>
   )
 }
@@ -120,9 +147,11 @@ function PlanEditor({ name, setName, drafts, setDrafts, onBack, onSave }: { name
   const total = planTotal({ buckets: drafts.map((d) => ({ ...d, id: '', accountIds: d.accountIds ?? [] })) })
   const left = +(100 - total).toFixed(2)
   const up = (i: number, p: Partial<BucketDraft>) => setDrafts((all) => all.map((d, j) => (j === i ? { ...d, ...p } : d)))
-  const valid = Math.abs(left) < 0.01 && drafts.every((d) => d.name.trim() && d.percent > 0)
+  const valid = Math.abs(left) < 0.01 && drafts.length > 0 && drafts.every((d) => d.name.trim() && d.percent > 0)
+  const add = (b: { name: string; notes: string }) => setDrafts((all) => [...all, { ...blank(), name: b.name, notes: b.notes, percent: Math.max(0, +(100 - planTotal({ buckets: all.map((d) => ({ ...d, id: '', accountIds: [] })) })).toFixed(2)) }])
+  const suggestions = SUGGESTED.filter((x) => !drafts.some((d) => d.name.trim().toLowerCase() === x.name.toLowerCase()))
   const save = () => {
-    const next: Plan = makePlan(name.trim() || 'My plan', drafts.map((d) => ({ ...d, name: d.name.trim() })))
+    const next: Plan = makePlan(name.trim() || 'My plan', drafts.map((d) => applyNotes({ ...d, name: d.name.trim(), notes: d.notes ?? notesOf(d, CURRENCIES[s.currency]?.symbol) })))
     if (s.plan) {
       // Keep bucket ids where names match so past incomes still line up.
       next.id = s.plan.id
@@ -133,66 +162,62 @@ function PlanEditor({ name, setName, drafts, setDrafts, onBack, onSave }: { name
     onSave()
   }
   return (
-    <div className="stack" style={{ gap: 12 }}>
+    <div className="stack" style={{ gap: 16 }}>
       <Field label="Plan name"><input className="input" value={name} onChange={(e) => setName(e.target.value)} /></Field>
-      <div className={`plan-left ${Math.abs(left) < 0.01 ? 'ok' : left < 0 ? 'over' : ''}`}>
-        <span className="plan-left-bar" aria-hidden>{drafts.map((d, i) => <i key={i} style={{ width: `${Math.max(0, d.percent)}%`, background: `var(--series-${(i % 6) + 1})` }} />)}</span>
-        <span className="small">{Math.abs(left) < 0.01 ? 'Adds up to 100%' : left > 0 ? `${left}% left to give out` : `${-left}% too much`}</span>
-      </div>
-      <p className="tiny faint" style={{ margin: 0 }}>Each account sits in one bucket, so your balances are already sorted. Tap a bank to move it.</p>
-      {drafts.map((d, i) => (
-        <div key={i} className="plan-edit">
-          <div className="row" style={{ gap: 8 }}>
-            <input className="input" style={{ flex: 1 }} placeholder="Bucket name, e.g. Essentials" value={d.name} onChange={(e) => up(i, { name: e.target.value })} aria-label="Bucket name" />
-            <label className="plan-pct"><input className="input" inputMode="decimal" value={d.percent || ''} onChange={(e) => up(i, { percent: Number(e.target.value) || 0 })} aria-label={`${d.name || 'Bucket'} percent`} /><span>%</span></label>
-            <button className="icon-btn" aria-label="Remove bucket" onClick={() => setDrafts(drafts.filter((_, j) => j !== i))}><Trash2 size={14} /></button>
-          </div>
-          <div className="plan-fields">
-            <label className="plan-field"><span className="tiny faint">What it’s for</span>
-              <input className="input" placeholder="e.g. Living costs" value={d.purpose} onChange={(e) => up(i, { purpose: e.target.value })} />
-            </label>
-            <label className="plan-field"><span className="tiny faint">Used for (commas)</span>
-              <input className="input" placeholder="rent, food, internet" value={d.usedFor.join(', ')} onChange={(e) => up(i, { usedFor: e.target.value.split(',').map((x) => x.trim()).filter(Boolean) })} />
-            </label>
-          </div>
-          <div className="plan-accts" role="group" aria-label="Accounts that hold this bucket">
-            <span className="tiny faint">Held in</span>
-            {live.map((a) => {
-              const on = (d.accountIds ?? []).includes(a.id)
-              return (
-                <button key={a.id} type="button" className={`plan-acct ${on ? 'on' : ''}`} aria-pressed={on} onClick={() => !on && setDrafts((all) => all.map((x, j) => ({ ...x, accountIds: j === i ? [...(x.accountIds ?? []), a.id] : (x.accountIds ?? []).filter((id) => id !== a.id) })))}>
-                  <i className="dot" style={{ background: `var(--series-${a.colorSlot})` }} />{a.name}{on && (d.accountIds ?? [])[0] === a.id && (d.accountIds ?? []).length > 1 ? ' · main' : ''}
-                </button>
-              )
-            })}
-          </div>
-          <div className="row tiny faint" style={{ gap: 12, flexWrap: 'wrap' }}>
-            <label className="row" style={{ gap: 6 }}>Keep at least
-              <input className="input sm" style={{ width: 52 }} inputMode="numeric" value={d.floorMonths ?? ''} onChange={(e) => up(i, { floorMonths: Number(e.target.value) || undefined })} aria-label="Floor in months" />
-              months of essentials here
-            </label>
-            <label className="row" style={{ gap: 6 }}>Split inside
-              <input className="input sm" style={{ width: 170 }} placeholder="Active 50, Pending 50" defaultValue={(d.split ?? []).map((x) => `${x.label} ${x.percent}`).join(', ')}
-                onBlur={(e) => up(i, { split: parseSplit(e.target.value) })} aria-label="Split inside the bucket" />
-            </label>
-          </div>
+
+      <div className="stack" style={{ gap: 8 }}>
+        <div className="row" style={{ gap: 8 }}>
+          <span className="field-top"><label>Buckets</label></span>
+          <span className="spacer" />
+          <span className={`plan-left-label ${Math.abs(left) < 0.01 ? 'ok' : left < 0 ? 'over' : ''}`}>{Math.abs(left) < 0.01 ? '100% given out' : left > 0 ? `${left}% left to give out` : `${-left}% too much`}</span>
         </div>
-      ))}
-      <button className="btn ghost sm" style={{ alignSelf: 'flex-start' }} onClick={() => setDrafts([...drafts, blank()])}><Plus size={14} /> Add a bucket</button>
-      <div className="row" style={{ gap: 8 }}>
-        <button className="btn ghost" onClick={onBack}><ArrowLeft size={14} /> Other plans</button>
-        <span className="spacer" />
-        <button className="btn primary" disabled={!valid} onClick={save}>Save plan</button>
+        <span className="plan-left-bar" aria-hidden>{drafts.map((d, i) => <i key={i} style={{ width: `${Math.max(0, Math.min(100, d.percent))}%`, background: `var(--series-${(i % 6) + 1})` }} />)}</span>
+        <p className="tiny faint" style={{ margin: 0 }}>Each account sits in one bucket, so your balances are already sorted. Tap a bank to move it.</p>
       </div>
+
+      {drafts.map((d, i) => {
+        const notes = d.notes ?? notesOf(d, CURRENCIES[s.currency]?.symbol)
+        return (
+          <div key={i} className="plan-edit">
+            <div className="plan-edit-top">
+              <i className="vz-swatch" style={{ background: `var(--series-${(i % 6) + 1})` }} />
+              <input className="input" placeholder="Bucket name" value={d.name} onChange={(e) => up(i, { name: e.target.value })} aria-label="Bucket name" />
+              <label className="plan-pct"><input className="input num" inputMode="decimal" value={d.percent || ''} placeholder="0" onChange={(e) => up(i, { percent: Number(e.target.value.replace(/[^\d.]/g, '')) || 0 })} aria-label={`${d.name || 'Bucket'} percent`} /><span>%</span></label>
+              <button type="button" className="icon-btn" aria-label={`Remove ${d.name || 'bucket'}`} onClick={() => setDrafts((all) => all.filter((_, j) => j !== i))}><X size={15} /></button>
+            </div>
+            <Field label="Notes" counter={`${notes.length}/400`}>
+              <NotesInput value={notes} max={400} rows={2} onChange={(v) => up(i, { notes: v })} placeholder="What it’s for, then any rules: “Keep 6 months of essentials. Split 50 active / 50 pending. Target $10,000.”" />
+            </Field>
+            <NoteChips notes={notes} />
+            <div className="plan-accts" role="group" aria-label="Accounts in this bucket">
+              <span className="tiny faint">Banks</span>
+              {live.map((a) => {
+                const on = (d.accountIds ?? []).includes(a.id)
+                return (
+                  <button key={a.id} type="button" className={`plan-acct ${on ? 'on' : ''}`} aria-pressed={on} title={on ? 'In this bucket' : `Move ${a.name} here`} onClick={() => !on && setDrafts((all) => all.map((x, j) => ({ ...x, accountIds: j === i ? [...(x.accountIds ?? []), a.id] : (x.accountIds ?? []).filter((id) => id !== a.id) })))}>
+                    <i className="dot" style={{ background: `var(--series-${a.colorSlot})` }} />{a.name}{on && (d.accountIds ?? [])[0] === a.id && (d.accountIds ?? []).length > 1 ? ' · main' : ''}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        )
+      })}
+
+      <div className="bucket-adder" onClick={(e) => { if (e.target === e.currentTarget) add({ name: '', notes: '' }) }}>
+        <button type="button" className="bucket-adder-main" onClick={() => add({ name: '', notes: '' })}><Plus size={16} /> Add a bucket</button>
+        {suggestions.length > 0 && (
+          <div className="bucket-adder-chips">
+            <span className="tiny faint">or start from</span>
+            {suggestions.map((x) => <button key={x.name} type="button" className="note-chip add" onClick={() => add(x)}><Plus size={11} /> {x.name}</button>)}
+          </div>
+        )}
+      </div>
+
+      <FormFooter
+        secondary={<button type="button" className="btn" onClick={onBack}><ArrowLeft size={14} /> Other plans</button>}
+        primary={<button type="button" className="btn primary" disabled={!valid} onClick={save} title={valid ? undefined : 'Buckets need a name and must add up to 100%'}>Save plan</button>}
+      />
     </div>
   )
-}
-
-/** "Active 50, Pending 50" → [{ label: 'Active', percent: 50 }, …]. */
-export function parseSplit(text: string) {
-  const parts = text.split(',').map((x) => x.trim()).filter(Boolean).map((x) => {
-    const m = x.match(/^(.*?)[\s:]*(\d+(?:\.\d+)?)\s*%?$/)
-    return m ? { label: m[1].trim() || 'Part', percent: Number(m[2]) } : null
-  }).filter((x): x is { label: string; percent: number } => !!x)
-  return parts.length ? parts : undefined
 }

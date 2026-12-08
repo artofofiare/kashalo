@@ -50,15 +50,7 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
   )
 }
 
-export function Field({ label, help, children }: { label: string; help?: string; children: ReactNode }) {
-  return (
-    <div className="field">
-      <label>{label}</label>
-      {children}
-      {help && <div className="help">{help}</div>}
-    </div>
-  )
-}
+export { Field } from './forms'
 
 export function Seg<T extends string>({ value, options, onChange }: { value: T; options: { value: T; label: string }[]; onChange: (v: T) => void }) {
   return (

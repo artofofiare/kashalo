@@ -68,6 +68,8 @@ export function makePlan(name: string, drafts: BucketDraft[]): Plan {
       accountIds: d.accountIds ?? [],
       floorMonths: d.floorMonths,
       split: d.split,
+      target: d.target,
+      notes: d.notes,
     })),
   }
 }
@@ -98,6 +100,13 @@ const HINTS: [RegExp, RegExp][] = [
 
 const textOfAccount = (a: Account) => [a.name, a.institution, a.purpose, a.kind, ...a.categories].join(' ').toLowerCase()
 const textOfBucket = (b: Pick<Bucket, 'name' | 'purpose' | 'usedFor'>) => [b.name, b.purpose, ...b.usedFor].join(' ').toLowerCase()
+
+/** A bucket draft with floor, split, target and "used for" taken from its note. */
+export function applyNotes<D extends BucketDraft>(d: D): D {
+  if (!d.notes?.trim()) return d
+  const n = readBucketNotes(d.notes)
+  return { ...d, purpose: n.purpose || d.purpose, usedFor: n.usedFor.length ? n.usedFor : [], floorMonths: n.floorMonths, split: n.split, target: n.target }
+}
 
 /** The bucket an account most likely belongs to, from its name, type, purpose and what it pays for. */
 export function guessBucket<B extends Pick<Bucket, 'name' | 'purpose' | 'usedFor' | 'percent'>>(buckets: B[], account: Account): B | undefined {
@@ -413,3 +422,62 @@ export function recommendPlan(input: RecommendInput): BucketDraft[] {
 
 /** Account names for display, e.g. "Bills, Everyday". */
 export const accountNames = (accounts: Account[], ids: string[]) => ids.map((id) => accounts.find((a) => a.id === id)?.name ?? 'Unknown').join(', ')
+
+// ── Bucket notes ──────────────────────────────────────────────────────────────
+// A bucket's details live in one free-text note. These read the parts Kashalo acts on.
+
+export interface BucketNotes {
+  purpose: string
+  usedFor: string[]
+  floorMonths?: number
+  split?: { label: string; percent: number }[]
+  target?: number
+}
+
+const RULE = /\b(used for|keep|hold|floor|at least|minimum|split|target|goal|aim)\b/i
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
+
+function readSplit(text: string) {
+  const body = text.replace(/^.*?\bsplit\b\s*(?:it\s*)?(?:into|as|:)?\s*/i, '')
+  const parts = body.split(/\s*(?:\/|,|;|&|\band\b|\+)\s*/i).map((x) => x.trim()).filter(Boolean)
+  const out: { label: string; percent: number }[] = []
+  for (const p of parts) {
+    const m = p.match(/^(\d+(?:\.\d+)?)\s*%?\s*([a-z][a-z \-']*)$/i) ?? p.match(/^([a-z][a-z \-']*?)\s*:?\s*(\d+(?:\.\d+)?)\s*%?$/i)
+    if (!m) continue
+    const [num, label] = /^\d/.test(m[1]) ? [m[1], m[2]] : [m[2], m[1]]
+    out.push({ label: cap(label.trim()), percent: Number(num) })
+  }
+  return out.length >= 2 ? out : undefined
+}
+
+/** Reads a bucket's note: what it's for, "used for …", "keep N months", "split …", "target …". */
+export function readBucketNotes(notes: string): BucketNotes {
+  const sentences = notes.split(/(?<=[.!?])\s+|\n+/).map((x) => x.trim().replace(/[.!?]+$/, '')).filter(Boolean)
+  const out: BucketNotes = { purpose: '', usedFor: [] }
+  for (const s of sentences) {
+    const used = s.match(/\bused for:?\s*(.+)$/i)
+    if (used) out.usedFor = used[1].split(/\s*(?:,|;|\/|\band\b)\s*/i).map((x) => x.trim().toLowerCase()).filter(Boolean)
+    const floor = s.match(/\b(?:keep|hold|floor|at least|minimum)\b[^.\d]*?(\d+(?:\.\d+)?)\s*months?/i) ?? s.match(/(\d+(?:\.\d+)?)\s*-?\s*months?\s*(?:of essentials|buffer|floor|emergency)/i)
+    if (floor) out.floorMonths = Number(floor[1])
+    if (/\bsplit\b/i.test(s)) out.split = readSplit(s) ?? out.split
+    const target = s.match(/\b(?:target|goal|aim(?:ing)? for|save up to)\b\s*(?:of|is|:)?\s*([^\s]*\d[\d,.]*\s*[km]?)/i)
+    if (target) {
+      const n = Number(target[1].replace(/[^\d.km]/gi, '').replace(/k$/i, 'e3').replace(/m$/i, 'e6'))
+      if (Number.isFinite(n) && n > 0) out.target = n
+    }
+    if (!out.purpose && !RULE.test(s)) out.purpose = s
+  }
+  return out
+}
+
+/** A bucket's note, written from its fields when it has none of its own yet. */
+export function notesOf(b: Pick<Bucket, 'purpose' | 'usedFor' | 'floorMonths' | 'split' | 'target' | 'notes'>, currencySymbol = '$') {
+  if (b.notes?.trim()) return b.notes
+  return [
+    b.purpose && `${b.purpose.replace(/[.]+$/, '')}.`,
+    b.usedFor?.length && `Used for ${b.usedFor.join(', ')}.`,
+    b.floorMonths && `Keep at least ${b.floorMonths} months of essentials.`,
+    b.split?.length && `Split ${b.split.map((x) => `${x.percent} ${x.label.toLowerCase()}`).join(' / ')}.`,
+    b.target && `Target ${currencySymbol}${b.target.toLocaleString()}.`,
+  ].filter(Boolean).join(' ')
+}

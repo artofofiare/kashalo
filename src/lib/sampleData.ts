@@ -1,4 +1,4 @@
-import type { Account, Loan, NoteState, Settlement, Transaction } from './types'
+import type { Account, Contact, Loan, NoteState, Settlement, Transaction } from './types'
 import { addDays, todayISO } from './format'
 
 /** Small deterministic RNG so sample data is stable between reloads. */
@@ -88,6 +88,14 @@ const merchants: Record<string, [string, number, number][]> = {
   Entertainment: [['AMC cinema', 15, 32], ['Ticketmaster', 45, 120]],
   Health: [['Equinox gym', 85, 85], ['CVS Pharmacy', 8, 35]],
 }
+
+/** Made-up people and businesses for the sample data. */
+export const SAMPLE_CONTACTS: Contact[] = [
+  { id: 'ct_studio', name: 'Northwind Studio', kind: 'customer', email: 'billing@northwind.example' },
+  { id: 'ct_landlord', name: 'Elm Street Lettings', kind: 'organisation', phone: '+1 555 0100' },
+  { id: 'ct_friend', name: 'Sam (friend)', kind: 'person', phone: '+1 555 0142' },
+  { id: 'ct_bot', name: 'Auto-invest bot', kind: 'bot' },
+]
 
 export function buildSampleData(): {
   accounts: Account[]

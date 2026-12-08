@@ -6,7 +6,8 @@ import { balances, loanPositions } from '../lib/finance'
 import { money } from '../lib/format'
 import { CATEGORIES } from '../lib/categories'
 import { PageHeader } from '../components/PageHeader'
-import { Field, Modal } from '../components/ui'
+import { Modal } from '../components/ui'
+import { AmountInput, Field, FieldRow, FormFooter, NotesInput } from '../components/forms'
 import type { Account, AccountKind } from '../lib/types'
 
 const KINDS: { value: AccountKind; label: string }[] = [
@@ -51,8 +52,8 @@ function AccountForm({ initial, onDone }: { initial?: Account; onDone: () => voi
     onDone()
   }
   return (
-    <div className="stack" style={{ gap: 14 }}>
-      <div className="grid g-2" style={{ gap: 12 }}>
+    <form className="stack" style={{ gap: 16 }} onSubmit={(e) => { e.preventDefault(); save() }}>
+      <div className="field-grid">
         <Field label="Name"><input className="input" value={a.name} onChange={(e) => up({ name: e.target.value })} placeholder="e.g. Bills" autoFocus /></Field>
         <Field label="Where it lives"><input className="input" value={a.institution} onChange={(e) => up({ institution: e.target.value })} /></Field>
         <Field label="Type">
@@ -61,9 +62,9 @@ function AccountForm({ initial, onDone }: { initial?: Account; onDone: () => voi
           </select>
         </Field>
         <Field label="Colour">
-          <div className="row" style={{ gap: 6, height: 38 }}>
+          <div className="row" style={{ gap: 6, height: 40 }}>
             {[1, 2, 3, 4, 5, 6].map((i) => (
-              <button key={i} onClick={() => up({ colorSlot: i })} aria-label={`Colour ${i}`} style={{ width: 24, height: 24, borderRadius: 99, border: a.colorSlot === i ? '2px solid var(--ink)' : '2px solid transparent', background: `var(--series-${i})`, cursor: 'pointer' }} />
+              <button type="button" key={i} onClick={() => up({ colorSlot: i })} aria-label={`Colour ${i}`} style={{ width: 24, height: 24, borderRadius: 99, border: a.colorSlot === i ? '2px solid var(--ink)' : '2px solid transparent', background: `var(--series-${i})`, cursor: 'pointer' }} />
             ))}
           </div>
         </Field>
@@ -79,31 +80,35 @@ function AccountForm({ initial, onDone }: { initial?: Account; onDone: () => voi
           </div>
         </Field>
       )}
-      <Field label="What it’s for"><textarea className="textarea" rows={2} value={a.purpose} onChange={(e) => up({ purpose: e.target.value })} /></Field>
+
       <Field label="Pays for" help="Kash uses this to spot when another account covered one of these costs.">
         <div className="row wrap" style={{ gap: 6 }}>
           {CATEGORIES.filter((c) => !['Salary', 'Side income', 'Transfer'].includes(c)).map((c) => {
             const on = a.categories.includes(c)
             return (
-              <button key={c} className={`chip`} style={on ? { borderColor: 'var(--accent)', color: 'var(--accent)', background: 'var(--accent-soft)' } : undefined} onClick={() => up({ categories: on ? a.categories.filter((x) => x !== c) : [...a.categories, c] })}>
+              <button type="button" key={c} className={`plan-acct ${on ? 'on' : ''}`} aria-pressed={on} onClick={() => up({ categories: on ? a.categories.filter((x) => x !== c) : [...a.categories, c] })}>
                 {c}
               </button>
             )
           })}
         </div>
       </Field>
-      <div className="grid g-3" style={{ gap: 12 }}>
-        <Field label="Starting balance"><input className="input num" type="number" value={a.openingBalance} onChange={(e) => up({ openingBalance: Number(e.target.value) })} /></Field>
-        <Field label="Target (optional)"><input className="input num" type="number" value={a.target ?? ''} onChange={(e) => up({ target: e.target.value === '' ? undefined : Number(e.target.value) })} /></Field>
-        <Field label="Statement names"><input className="input" value={a.aliases.join(', ')} onChange={(e) => up({ aliases: e.target.value.split(',').map((x) => x.trim()).filter(Boolean) })} /></Field>
-      </div>
-      <div className="row">
-        {initial && <button className="btn danger ghost" onClick={() => { s.archiveAccount(initial.id); s.notify(`${initial.name} archived`, true); onDone() }}>Archive</button>}
-        <span className="spacer" />
-        <button className="btn" onClick={onDone}>Cancel</button>
-        <button className="btn primary" onClick={save} disabled={!a.name.trim()}>{initial ? 'Save' : 'Add account'}</button>
-      </div>
-    </div>
+      <FieldRow>
+        <Field label="Starting balance"><AmountInput value={String(a.openingBalance ?? '')} onChange={(v) => up({ openingBalance: Number(v.replace(/,/g, '')) || 0 })} currency={s.currency} label="Starting balance" /></Field>
+        <Field label="Target" help="Optional"><AmountInput value={a.target === undefined ? '' : String(a.target)} onChange={(v) => up({ target: v === '' ? undefined : Number(v.replace(/,/g, '')) })} currency={s.currency} label="Target" /></Field>
+      </FieldRow>
+      <Field label="Names on statements" help="Comma separated. How this account shows up on other accounts’ statements.">
+        <input className="input" value={a.aliases.join(', ')} onChange={(e) => up({ aliases: e.target.value.split(',').map((x) => x.trim()).filter(Boolean) })} placeholder="e.g. BILLS ACCT, 4421" />
+      </Field>
+      <Field label="Notes" counter={`${a.purpose.length}/300`}>
+        <NotesInput value={a.purpose} onChange={(v) => up({ purpose: v })} max={300} placeholder="What it’s for and anything Kash should know about it" />
+      </Field>
+      <FormFooter
+        danger={initial && <button type="button" className="btn danger" onClick={() => { s.archiveAccount(initial.id); s.notify(`${initial.name} archived`, true); onDone() }}>Archive</button>}
+        secondary={<button type="button" className="btn" onClick={onDone}>Cancel</button>}
+        primary={<button className="btn primary" disabled={!a.name.trim()}>{initial ? 'Save account' : 'Add account'}</button>}
+      />
+    </form>
   )
 }
 

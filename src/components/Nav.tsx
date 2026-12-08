@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Home, Percent, Wallet, Sheet, Scale, NotebookPen, FileSearch, Plus, PanelLeft, ChevronDown, X, Mic } from 'lucide-react'
+import { Home, Percent, Users, Wallet, Sheet, Scale, NotebookPen, FileSearch, Plus, PanelLeft, ChevronDown, X, Mic } from 'lucide-react'
 import { useStore } from '../lib/store'
 import { useChat } from '../ai/chat'
 import { openLoans } from '../lib/finance'
@@ -85,6 +85,7 @@ export function Nav() {
     { id: 'overview', label: 'Home', icon: Home },
     { id: 'plan', label: 'Plan', icon: Percent, count: todo },
     { id: 'accounts', label: 'Accounts', icon: Wallet },
+    { id: 'contacts', label: 'Contacts', icon: Users },
     { id: 'ledger', label: 'Ledger', icon: Sheet },
     { id: 'balance', label: 'Balance', icon: Scale, count: open },
   ]

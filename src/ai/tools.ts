@@ -12,10 +12,11 @@ import {
   spendingByCategory,
 } from '../lib/finance'
 import { parseNote } from '../lib/noteParser'
-import { bucketSummary, floorStatus, makePlan, openShares, pendingPaybacks, recommendPlan, adviseAll, bucketOfAccount, shareKey, type Goal } from '../lib/plan'
+import { bucketSummary, floorStatus, makePlan, openShares, pendingPaybacks, recommendPlan, adviseAll, applyNotes, bucketOfAccount, notesOf, shareKey, type Goal } from '../lib/plan'
+import { contactTotals, findContact } from '../lib/contacts'
 import { money, monthKey, todayISO } from '../lib/format'
 import { CATEGORIES, guessCategory } from '../lib/categories'
-import type { Page } from '../lib/types'
+import type { Contact, Page } from '../lib/types'
 
 /** Provider-neutral tool description (JSON Schema parameters). */
 export interface ToolDef {
@@ -106,6 +107,7 @@ export const TOOLS: ToolDef[] = [
         description: str('Merchant or description.'),
         category: { type: 'string', enum: [...CATEGORIES] },
         date: str('YYYY-MM-DD, default today.'),
+        contact: str('Optional: who was paid or who paid. A contact name; a new one is added if needed.'),
       },
       ['account', 'amount', 'description'],
     ),
@@ -137,6 +139,25 @@ export const TOOLS: ToolDef[] = [
     description:
       'The person’s plan. Every account sits in exactly one bucket. Per bucket: percent, purpose, its banks, "this_month" (its share of income logged this month, how much is placed) and "total" (the balance of all its banks). Also everything still to send: income shares (already netted against loans) and loan paybacks.',
     parameters: obj({}),
+  },
+  {
+    name: 'list_contacts',
+    description: 'The person’s contacts (people, organisations, customers, bots) with phone, email and money in/out with each.',
+    parameters: obj({}),
+  },
+  {
+    name: 'add_contact',
+    description: 'Add a contact: someone money comes from or goes to.',
+    parameters: obj(
+      {
+        name: str('Name.'),
+        kind: { type: 'string', enum: ['person', 'organisation', 'customer', 'bot'] },
+        phone: str('Optional phone.'),
+        email: str('Optional email.'),
+      },
+      ['name'],
+    ),
+    mutates: true,
   },
   {
     name: 'move_account',
@@ -175,6 +196,7 @@ export const TOOLS: ToolDef[] = [
               used_for: { type: 'array', items: { type: 'string' } },
               accounts: { type: 'array', items: { type: 'string' }, description: 'Optional. Accounts left out are sorted into their best-guess bucket.' },
               floor_months: num('Optional: keep at least this many months of essentials in it.'),
+              notes: str('Optional: the bucket’s notes in plain words, e.g. "Emergency fund. Keep 6 months of essentials. Split 50 active / 50 pending. Target $10,000." Floor, split and target are read from them.'),
             },
             required: ['name', 'percent'],
             additionalProperties: false,
@@ -194,7 +216,8 @@ export const TOOLS: ToolDef[] = [
         account: str('Account it came into. Name or id.'),
         currency: str('Optional currency code of the amount, e.g. NGN, when not the main currency.'),
         rate: num('Units of that currency per one main-currency unit, e.g. 1350.'),
-        note: str('Who or what it was from.'),
+        from: str('Optional: the contact it came from (person, organisation, customer or bot). Added to Contacts if new.'),
+        note: str('Optional notes about this money.'),
         date: str('YYYY-MM-DD, default today.'),
       },
       ['amount', 'account'],
@@ -219,9 +242,17 @@ export const TOOLS: ToolDef[] = [
   {
     name: 'open_page',
     description: 'Show a page of the app to the person.',
-    parameters: obj({ page: { type: 'string', enum: ['overview', 'plan', 'accounts', 'ledger', 'balance', 'note', 'statements', 'settings'] } }, ['page']),
+    parameters: obj({ page: { type: 'string', enum: ['overview', 'plan', 'accounts', 'contacts', 'ledger', 'balance', 'note', 'statements', 'settings'] } }, ['page']),
   },
 ]
+
+/** A contact's id from a name: an existing one, or a new person added on the spot. */
+function contactFor(text: string | undefined) {
+  const t = text?.trim()
+  if (!t) return undefined
+  const s = useStore.getState()
+  return (findContact(s.contacts, t) ?? s.addContact({ name: t, kind: 'person' })).id
+}
 
 /** How Kash names an account in replies: "Bucket (Bank)" when the person groups by plan. */
 const name = (id: string) => labelOf(useStore.getState(), id)
@@ -323,7 +354,8 @@ export function runTool(tool: string, input: Record<string, unknown>): ToolOutco
       const amount = Number(input.amount)
       const description = String(input.description ?? 'Entry')
       const category = (input.category as string) || guessCategory(description, amount)
-      s.addTransaction({ date: (input.date as string) || todayISO(), accountId: acc.id, amount, description, category, kind: amount < 0 ? 'expense' : 'income', source: 'assistant' })
+      const contactId = contactFor(input.contact as string | undefined)
+      s.addTransaction({ date: (input.date as string) || todayISO(), accountId: acc.id, amount, description, category, kind: amount < 0 ? 'expense' : 'income', source: 'assistant', contactId })
       return { result: { ok: true }, summary: `Added ${money(amount, { sign: true })} · ${description} to ${name(acc.id)}`, mutated: true }
     }
     case 'spending_summary': {
@@ -382,7 +414,7 @@ export function runTool(tool: string, input: Record<string, unknown>): ToolOutco
           buckets: bucketSummary(plan, s.accounts, balances(s), s.incomes).map((r) => ({
             name: r.bucket.name, percent: r.bucket.percent, purpose: r.bucket.purpose, used_for: r.bucket.usedFor, banks: r.accounts.map((a) => a.name),
             this_month: r.thisMonth, placed_this_month: r.placed, still_to_send_this_month: r.toSend, total: r.total,
-            floor_months: r.bucket.floorMonths ?? null, floor: floorStatus(r.bucket, s),
+            notes: notesOf(r.bucket), floor_months: r.bucket.floorMonths ?? null, split: r.bucket.split ?? null, target: r.bucket.target ?? null, floor: floorStatus(r.bucket, s),
           })),
           to_send: [
             ...todos.map(({ income, share }) => {
@@ -395,6 +427,22 @@ export function runTool(tool: string, input: Record<string, unknown>): ToolOutco
         summary: `Read your plan · ${todos.length} share${todos.length === 1 ? '' : 's'} to send`,
         mutated: false,
       }
+    }
+    case 'list_contacts': {
+      const totals = contactTotals(s.transactions)
+      return {
+        result: s.contacts.map((c) => ({ id: c.id, name: c.name, kind: c.kind, phone: c.phone ?? null, email: c.email ?? null, money_in: totals[c.id]?.in ?? 0, money_out: totals[c.id]?.out ?? 0, entries: totals[c.id]?.n ?? 0 })),
+        summary: `Read ${s.contacts.length} contact${s.contacts.length === 1 ? '' : 's'}`,
+        mutated: false,
+      }
+    }
+    case 'add_contact': {
+      const nameIn = String(input.name ?? '').trim()
+      if (!nameIn) throw new Error('A contact needs a name.')
+      const existing = findContact(s.contacts, nameIn)
+      if (existing && existing.name.toLowerCase() === nameIn.toLowerCase()) return { result: { ok: true, id: existing.id, existed: true }, summary: `${existing.name} is already a contact`, mutated: false }
+      const c = s.addContact({ name: nameIn, kind: (input.kind as Contact['kind']) ?? 'person', phone: (input.phone as string) || undefined, email: (input.email as string) || undefined })
+      return { result: { ok: true, id: c.id }, summary: `Added ${c.name} to contacts`, mutated: true, navigateTo: 'contacts' }
     }
     case 'move_account': {
       if (!s.plan) throw new Error('There is no plan yet, so there are no buckets.')
@@ -410,7 +458,7 @@ export function runTool(tool: string, input: Record<string, unknown>): ToolOutco
       return { result: { buckets: buckets.map((b) => ({ name: b.name, percent: b.percent, purpose: b.purpose, reason: b.reason, floor_months: b.floorMonths ?? null })) }, summary: `Suggested ${buckets.map((b) => `${b.name} ${b.percent}%`).join(' · ')}`, mutated: false }
     }
     case 'set_plan': {
-      const raw = (input.buckets as { name: string; percent: number; purpose?: string; used_for?: string[]; accounts?: string[]; floor_months?: number }[]) ?? []
+      const raw = (input.buckets as { name: string; percent: number; purpose?: string; used_for?: string[]; accounts?: string[]; floor_months?: number; notes?: string }[]) ?? []
       const total = raw.reduce((x, b) => x + Number(b.percent), 0)
       if (Math.abs(total - 100) > 0.01) throw new Error(`Percents add up to ${total}, not 100.`)
       const plan = makePlan(String(input.name || 'My plan'), raw.map((b) => ({
@@ -420,7 +468,8 @@ export function runTool(tool: string, input: Record<string, unknown>): ToolOutco
         usedFor: b.used_for ?? [],
         accountIds: (b.accounts ?? []).map((a) => need(findAccount(s.accounts, a, s.plan), a).id),
         floorMonths: b.floor_months || undefined,
-      })))
+        notes: b.notes,
+      })).map(applyNotes))
       s.setPlan(plan)
       return { result: { ok: true }, summary: `Saved plan ${plan.name}: ${plan.buckets.map((b) => `${b.name} ${b.percent}%`).join(' · ')}`, mutated: true, navigateTo: 'plan' }
     }
@@ -434,7 +483,8 @@ export function runTool(tool: string, input: Record<string, unknown>): ToolOutco
       if (foreign && !rate) throw new Error(`I need the rate for ${cur}: how many ${cur} make one ${s.currency}?`)
       const amount = foreign ? +(raw / rate).toFixed(2) : raw
       if (foreign) s.setFx({ currency: cur!, rate })
-      const inc = useStore.getState().logIncome({ amount, accountId: acc.id, date: (input.date as string) || todayISO(), note: input.note as string | undefined, original: foreign ? { amount: raw, currency: cur!, rate } : undefined })
+      const contactId = contactFor(input.from as string | undefined)
+      const inc = useStore.getState().logIncome({ amount, accountId: acc.id, date: (input.date as string) || todayISO(), contactId, note: input.note as string | undefined, original: foreign ? { amount: raw, currency: cur!, rate } : undefined })
       if (!inc) throw new Error('Could not log that income.')
       const now = useStore.getState()
       const advice = adviseAll(now.incomes, now.loans)
@@ -479,5 +529,6 @@ export function contextSnapshot(): string {
   const loans = open.map((l) => `- ${name(l.borrowerId)} owes ${name(l.lenderId)} ${money(outstanding(l))} (${l.reason}, ${l.date}, id ${l.id})`)
   const plan = s.plan ? [`Plan "${s.plan.name}": ${s.plan.buckets.map((b) => `${b.name} ${b.percent}% (in ${b.accountIds.map(bankName).join(', ') || 'no account yet'})`).join('; ')}. Shares still to send: ${openShares(s.incomes).length}.`] : ['No income plan yet.']
   const fx = s.fx ? [`Second currency: ${s.fx.currency}, 1 ${s.currency} = ${s.fx.rate} ${s.fx.currency}.`] : []
-  return [`Accounts:`, ...lines, '', `Open loans (${open.length}):`, ...(loans.length ? loans : ['- none']), '', ...plan, ...fx].join('\n')
+  const people = s.contacts.length ? [`Contacts: ${s.contacts.map((c) => `${c.name} (${c.kind})`).join(', ')}.`] : ['No contacts yet.']
+  return [`Accounts:`, ...lines, '', `Open loans (${open.length}):`, ...(loans.length ? loans : ['- none']), '', ...plan, ...fx, ...people].join('\n')
 }

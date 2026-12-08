@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { ChevronsUpDown, Moon, Settings, Sun, UserRound, UserPen } from 'lucide-react'
 import { useStore, type Profile } from '../lib/store'
 import { Field, Modal } from './ui'
+import { FormFooter } from './forms'
 import { usePopover } from './usePopover'
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -26,19 +27,18 @@ export function ProfileForm({ onClose }: { onClose: () => void }) {
   return (
     <Modal title={profile ? 'Your profile' : 'Set up your account'} onClose={onClose}>
       <form className="stack" style={{ gap: 14 }} onSubmit={(e) => { e.preventDefault(); save() }}>
-        <div className="grid g-2" style={{ gap: 12 }}>
+        <div className="field-row">
           <Field label="First name"><input className="input" value={p.firstName} onChange={(e) => setP({ ...p, firstName: e.target.value })} autoFocus autoComplete="given-name" /></Field>
           <Field label="Last name"><input className="input" value={p.lastName} onChange={(e) => setP({ ...p, lastName: e.target.value })} autoComplete="family-name" /></Field>
         </div>
         <Field label="Email" help="Your account is tied to this email. For now it stays in this browser; signing in from other devices comes next.">
           <input className="input" type="email" value={p.email} onChange={(e) => setP({ ...p, email: e.target.value })} autoComplete="email" />
         </Field>
-        <div className="row">
-          {profile && <button type="button" className="btn ghost danger" onClick={() => { setProfile(null); onClose() }}>Remove profile</button>}
-          <span className="spacer" />
-          <button type="button" className="btn" onClick={onClose}>Cancel</button>
-          <button type="submit" className="btn primary" disabled={!valid}>{profile ? 'Save' : 'Create account'}</button>
-        </div>
+        <FormFooter
+          danger={profile && <button type="button" className="btn danger" onClick={() => { setProfile(null); onClose() }}>Remove profile</button>}
+          secondary={<button type="button" className="btn" onClick={onClose}>Cancel</button>}
+          primary={<button type="submit" className="btn primary" disabled={!valid}>{profile ? 'Save profile' : 'Create account'}</button>}
+        />
       </form>
     </Modal>
   )

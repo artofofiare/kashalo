@@ -7,7 +7,7 @@ import { money, parseAmount } from '../lib/format'
 type Exec = (name: string, input: Record<string, unknown>, hooks: AgentHooks, actions: ActionRecord[]) => { content: string; isError: boolean }
 
 const HELP = `I’m Kash, running in local mode (no AI model connected), so I understand short commands like:
-• “$500 came into Everyday” (splits it by your plan)
+• “$500 came into Everyday from Northwind” (splits it by your plan)
 • “What’s left to send?” · “Recommend a plan”
 • “What do I need to send?”
 • “Emergency Fund lent Everyday 50 for lunch”
@@ -38,13 +38,15 @@ export async function runLocalAgent(text: string, hooks: AgentHooks, exec: Exec)
     // Income plan: "$500 came into Everyday", "received 2,000 in Bills"
     const income = q.match(/^(?:i\s+)?(?:got|received|income(?: of)?)?\s*(.+?)\s+(?:came into|landed in|arrived in|hit|into|in)\s+(.+?)[.!]?$/)
     if (income && parseAmount(income[1]) && /\b(came|landed|arrived|hit|got|received|income|salary|paid me)\b/.test(q)) {
-      const accName = income[2].replace(/\s+(today|yesterday)$/, '')
+      const fromM = income[2].match(/^(.+?)\s+from\s+(.+)$/)
+      const accName = (fromM ? fromM[1] : income[2]).replace(/\s+(today|yesterday)$/, '')
+      const from = fromM?.[2].replace(/\s+(today|yesterday)$/, '')
       const acc = findAccount(s.accounts, accName, s.plan)
       if (!acc) return { text: `Which account did it come into? I don’t know “${accName}”.`, actions }
       if (!s.plan) return { text: 'Pick a plan first, then I can split income for you.', actions, navigateTo: 'plan' }
       const amt = income[1].trim()
       const foreign = s.fx && fxPrefixes(s.fx).some((p) => amt.toUpperCase().startsWith(p.toUpperCase()) || amt.toUpperCase().endsWith(p.toUpperCase()))
-      const r = call('log_income', { amount: parseAmount(amt), account: acc.name, ...(foreign ? { currency: s.fx!.currency, rate: s.fx!.rate } : {}) }) as {
+      const r = call('log_income', { amount: parseAmount(amt), account: acc.name, from, ...(foreign ? { currency: s.fx!.currency, rate: s.fx!.rate } : {}) }) as {
         amount: number
         shares: { bucket: string; amount: number; status: string; send_to: string; send_now: number; netted_against_loans: number }[]
       }

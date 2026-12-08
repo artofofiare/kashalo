@@ -31,6 +31,21 @@ export interface Transaction {
   category: string
   kind: TxnKind
   source?: EntrySource
+  /** Who paid or was paid: a person, organisation, customer or bot from Contacts. */
+  contactId?: string
+}
+
+export type ContactKind = 'person' | 'organisation' | 'customer' | 'bot'
+
+/** Someone money comes from or goes to. Kept simple: a name and how to reach them. */
+export interface Contact {
+  id: string
+  name: string
+  kind: ContactKind
+  phone?: string
+  email?: string
+  /** A small picture as a data URL. */
+  avatar?: string
 }
 
 export type EntrySource = 'manual' | 'note' | 'statement' | 'assistant' | 'sample'
@@ -85,6 +100,10 @@ export interface Bucket {
   floorMonths?: number
   /** Optional split inside the bucket, e.g. 50% active / 50% pending. Percents of this bucket. */
   split?: { label: string; percent: number }[]
+  /** A balance to aim for in this bucket. */
+  target?: number
+  /** The person's own notes. Floor, split, target and "used for" are read from them. */
+  notes?: string
 }
 
 /** A percentage plan: how every income is divided. */
@@ -119,6 +138,8 @@ export interface Income {
   amount: number
   original?: ForeignAmount
   note?: string
+  /** Who it came from. */
+  contactId?: string
   planId: string
   shares: Share[]
   /** Ledger entries this income created (the income itself and any sends), removed with it. */
@@ -171,4 +192,4 @@ export interface LoadedStatement {
   loadedAt: string
 }
 
-export type Page = 'new' | 'overview' | 'plan' | 'accounts' | 'ledger' | 'balance' | 'note' | 'statements' | 'settings'
+export type Page = 'new' | 'overview' | 'plan' | 'accounts' | 'contacts' | 'ledger' | 'balance' | 'note' | 'statements' | 'settings'
