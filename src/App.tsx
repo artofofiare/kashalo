@@ -16,6 +16,7 @@ import { Statements } from './pages/Statements'
 import { Settings } from './pages/Settings'
 import { PlanPage } from './pages/Plan'
 import { PlanSetup } from './components/PlanSetup'
+import { AuthScreens } from './components/Auth'
 
 // Agentation: click-to-annotate feedback toolbar for working with AI agents. Dev builds only.
 const Agentation = import.meta.env.DEV ? lazy(() => import('agentation').then((m) => ({ default: m.Agentation }))) : null
@@ -51,6 +52,8 @@ export default function App() {
   useTheme()
   const page = useStore((s) => s.page)
   const Page = PAGES[page] ?? Overview
+  // Redraw amounts when the display currency or its rate changes.
+  const fmt = useStore((s) => `${s.currency}:${s.displayCurrency}:${s.rates?.[s.displayCurrency]}:${s.rates?.[s.currency]}`)
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -102,11 +105,12 @@ export default function App() {
       <Nav />
       <main className="main soft-stage">
         <div className={`main-inner soft-panel ${page === 'new' ? 'full' : ''}`}>
-          <Page />
+          <Page key={fmt} />
         </div>
       </main>
       <Assistant hidden={page === 'new'} />
       <PlanSetup />
+      <AuthScreens />
       <Toast />
       {Agentation && (
         <Suspense fallback={null}>

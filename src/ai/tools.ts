@@ -1,3 +1,4 @@
+import { rateBetween } from '../lib/format'
 import { bankOfAccount } from '../lib/banks'
 import { labelOf, noteOptions, useStore } from '../lib/store'
 import {
@@ -480,7 +481,7 @@ export function runTool(tool: string, input: Record<string, unknown>): ToolOutco
       const raw = Math.abs(Number(input.amount))
       const cur = (input.currency as string | undefined)?.toUpperCase()
       const foreign = cur && cur !== s.currency
-      const rate = Number(input.rate) || (foreign && s.fx?.currency === cur ? s.fx.rate : 0)
+      const rate = Number(input.rate) || (foreign && s.fx?.currency === cur ? s.fx.rate : foreign && s.rates?.[cur!] ? rateBetween(s.rates, s.currency, cur!) : 0)
       if (foreign && !rate) throw new Error(`I need the rate for ${cur}: how many ${cur} make one ${s.currency}?`)
       const amount = foreign ? +(raw / rate).toFixed(2) : raw
       if (foreign) s.setFx({ currency: cur!, rate })

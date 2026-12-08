@@ -76,21 +76,10 @@ export function PlanPage() {
                 <span className="spacer" />
                 <span className="plan-pct-tag num">{b.percent}%</span>
               </div>
-              <div className="tiny faint plan-for" title={[b.purpose, ...b.usedFor].filter(Boolean).join(' · ')}>{b.purpose || b.usedFor.join(', ') || 'No purpose yet'}</div>
-              <div className="plan-figs">
-                <div><span className="k">This month</span><span className="num">{money(thisMonth, { cents: false })}</span></div>
-                <div><span className="k">Total</span><span className="num">{money(total, { cents: false })}</span></div>
+              <div className="plan-figure num">{money(total, { cents: false })}</div>
+              <div className="tiny faint">
+                {toSend > 0 ? <span style={{ color: 'var(--warn)' }}>{money(toSend, { cents: false })} to send</span> : thisMonth > 0 ? `${money(placed, { cents: false })} placed this month` : 'Nothing in yet this month'}
               </div>
-              {thisMonth > 0 && (
-                <>
-                  <div className="plan-meter" aria-label={`${money(placed)} placed of ${money(thisMonth)}`}><span style={{ width: `${Math.min(100, (placed / thisMonth) * 100)}%` }} /></div>
-                  <div className="row tiny" style={{ gap: 6 }}>
-                    <span className="faint">{money(placed, { cents: false })} placed</span>
-                    <span className="spacer" />
-                    {toSend > 0 && <span style={{ color: 'var(--warn)' }}>{money(toSend, { cents: false })} to send</span>}
-                  </div>
-                </>
-              )}
               <div className="plan-banks">
                 {accounts.length ? accounts.map((a) => <span key={a.id} className="plan-bank"><AccountLogo account={a} size={16} />{a.name}</span>) : <span className="tiny faint">No account yet</span>}
               </div>

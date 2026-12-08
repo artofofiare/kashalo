@@ -28,9 +28,17 @@ The app opens with realistic sample data so you can click around. Swap it out an
 
 The sidebar also lists **Recents**, your latest chats with Kash (each opens full screen), and your **account**: first name, last name and email, with Settings, Edit profile and light/dark inside. Home greets you by first name, has a search bar (accounts, transactions, pages; Enter with no match asks Kash) and a notifications bell (loans to balance, new shared-note lines, statement flags).
 
-### User accounts (for now)
+### Guest first, accounts when you want them
 
-Your profile is saved in this browser only, along with your data. There is no server yet, so nothing is uploaded and there is no password. **Next step:** real sign-in tied to your email (a magic link or one-time code) needs a small backend that stores each person's data under their account, so it follows you across devices.
+You land straight in the app as a guest; everything is saved in this browser. When you've done something worth keeping (say, logged your first income) Kashalo quietly offers to save it. Nothing blocks you.
+
+Signing in opens a split screen: the form on the left, a calm preview on the right. There's Log in, Sign up (name, email, password, plus Google and Apple buttons), Verify email (6-digit code), and Forgot → Reset password. After signing up, three quick steps: what you'll use Kashalo for, your main currency, and a plan.
+
+**This is a working mock, not real sign-in.** `src/lib/auth.ts` defines one `AuthService` interface; `LocalAuthService` implements it in the browser (`kashalo:auth:v1`). Passwords are never stored, only a salted SHA-256 hash, and since no email goes out the code is shown on screen. Google and Apple make a placeholder account. **Real auth needs a server**: one that stores password hashes properly (argon2/bcrypt), sends the codes by email, handles Google/Apple OAuth, and keeps each person's data under their account so it follows them across devices. Swap the `auth` export for a server-backed class with the same interface and the screens keep working.
+
+### Currencies
+
+Amounts are recorded in your main currency (Settings). The account menu's **Show amounts in** switch (USD, NGN, EUR, GBP) converts what you see everywhere, using rates you can edit in Settings. Forms still take amounts in the main currency.
 
 ### Loans between accounts
 

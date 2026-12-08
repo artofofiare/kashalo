@@ -3,7 +3,8 @@ import { Bot, Cpu, Laptop, Sparkles, Download, Upload, RotateCcw, Trash2, Shield
 import { useStore } from '../lib/store'
 import { useAISettings, ANTHROPIC_MODELS, HF_SUGGESTED, type ProviderId } from '../ai/settings'
 import { useChat } from '../ai/chat'
-import { CURRENCIES } from '../lib/format'
+import { CURRENCIES, DISPLAY_CURRENCIES, rateBetween } from '../lib/format'
+import { FieldRow } from '../components/forms'
 import { PageHeader } from '../components/PageHeader'
 import { Field, Seg } from '../components/ui'
 
@@ -94,19 +95,34 @@ export function Settings() {
       <div className="grid g-2 section-gap">
         <section className="card stack">
           <h2 className="card-title">Preferences</h2>
-          <Field label="Currency">
-            <select className="select" value={s.currency} onChange={(e) => s.setCurrency(e.target.value)}>
-              {Object.entries(CURRENCIES).map(([k, v]) => <option key={k} value={k}>{v.symbol} {k} · {v.label}</option>)}
-            </select>
-          </Field>
-          <Field label="Second currency" help="Amounts written with it in notes or income (e.g. N20,000) are converted at this rate.">
-            <div className="row small" style={{ gap: 6 }}>
-              <select className="select" style={{ width: 96 }} value={s.fx?.currency ?? ''} onChange={(e) => s.setFx(e.target.value ? { currency: e.target.value, rate: s.fx?.rate ?? 1 } : null)} aria-label="Second currency">
-                <option value="">None</option>
-                {Object.keys(CURRENCIES).filter((k) => k !== s.currency).map((k) => <option key={k} value={k}>{k}</option>)}
+          <FieldRow>
+            <Field label="Main currency" help="What your amounts are recorded in.">
+              <select className="select" value={s.currency} onChange={(e) => s.setCurrency(e.target.value)}>
+                {Object.entries(CURRENCIES).map(([k, v]) => <option key={k} value={k}>{v.symbol} {k} · {v.label}</option>)}
               </select>
-              {s.fx && <>1 {s.currency} = <input className="input" style={{ width: 90 }} inputMode="decimal" defaultValue={s.fx.rate} onBlur={(e) => Number(e.target.value) > 0 && s.setFx({ ...s.fx!, rate: Number(e.target.value) })} aria-label="Rate" /> {s.fx.currency}</>}
+            </Field>
+            <Field label="Show amounts in" help="Converted for display only.">
+              <select className="select" value={s.displayCurrency || s.currency} onChange={(e) => s.setDisplayCurrency(e.target.value)}>
+                {[...new Set([s.currency, ...DISPLAY_CURRENCIES.map((c) => c.code)])].map((k) => <option key={k} value={k}>{DISPLAY_CURRENCIES.find((c) => c.code === k)?.flag ?? CURRENCIES[k]?.symbol} {k}</option>)}
+              </select>
+            </Field>
+          </FieldRow>
+          <Field label="Rates" help="Used to show amounts in another currency and to read notes like N20,000.">
+            <div className="rates">
+              {DISPLAY_CURRENCIES.filter((c) => c.code !== s.currency).map((c) => (
+                <label key={c.code + s.currency} className="rate-row">
+                  <span className="faint">1 {s.currency} =</span>
+                  <input className="input sm num" inputMode="decimal" defaultValue={+rateBetween(s.rates, s.currency, c.code).toPrecision(6)} onBlur={(e) => s.setRate(c.code, Number(e.target.value.replace(/,/g, '')))} aria-label={`${c.code} per 1 ${s.currency}`} />
+                  <span>{c.flag} {c.code}</span>
+                </label>
+              ))}
             </div>
+          </Field>
+          <Field label="Currency in your notes" help="Amounts written with it in notes or income are converted at the rate above.">
+            <select className="select" value={s.fx?.currency ?? ''} onChange={(e) => s.setFx(e.target.value ? { currency: e.target.value, rate: rateBetween(s.rates, s.currency, e.target.value) } : null)} aria-label="Second currency">
+              <option value="">None</option>
+              {Object.keys(CURRENCIES).filter((k) => k !== s.currency).map((k) => <option key={k} value={k}>{k}</option>)}
+            </select>
           </Field>
           <Field label="Income plan" help={s.plan ? s.plan.buckets.map((b) => `${b.name} ${b.percent}%`).join(' · ') : 'How each income is split between your buckets.'}>
             <div className="row" style={{ gap: 6 }}>

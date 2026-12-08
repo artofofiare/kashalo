@@ -442,7 +442,6 @@ export function Accounts() {
                     <ChevronDown size={15} className="bk-chev" />
                     <span className="bk-name"><i className="dot" />{g.bucket.name}</span>
                     <span className="bk-pct">{g.bucket.percent}%</span>
-                    <span className="bk-count tiny faint">{g.accounts.length} account{g.accounts.length === 1 ? '' : 's'}</span>
                     <span className="spacer" />
                     <span className="bk-fig"><span className="k">This month</span><span className="num">{money(g.thisMonth, { cents: false })}</span></span>
                     <span className="bk-fig strong"><span className="k">Total</span><span className="num">{money(g.total, { cents: false })}</span></span>
@@ -468,7 +467,6 @@ export function Accounts() {
         <aside className="card acc-summary">
           <div className="k">Total balance</div>
           <div className="acc-total num">{money(total)}</div>
-          <div className="tiny faint">{live.length} accounts{grouped ? ` · ${groups.length} buckets` : ''}</div>
           {grouped && (
             <>
               <div className="split-bar" aria-hidden>
@@ -487,7 +485,6 @@ export function Accounts() {
               </ul>
             </>
           )}
-          <button className="btn acc-summary-add" onClick={() => setEditing('new')}><Plus size={14} /> Add account</button>
         </aside>
       </div>
 

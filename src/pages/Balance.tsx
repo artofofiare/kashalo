@@ -98,13 +98,6 @@ export function Balance() {
             <div style={{ marginTop: 12 }}>
               <AskKash prompt="Walk me through what I need to send to balance everything, and in what order." label="Ask Kash to walk me through it" />
             </div>
-            {open.length > 0 && (
-              <div className="stat-row" style={{ marginTop: 22, paddingTop: 18, borderTop: '1px solid var(--line)' }}>
-                <div className="stat"><div className="eyebrow">Open loans</div><div className="v num">{open.length}</div></div>
-                <div className="stat"><div className="eyebrow">Owed to savings</div><div className="v num">{money(owedToSavings, { cents: false })}</div></div>
-                <div className="stat"><div className="eyebrow">Oldest</div><div className="v num">{daysBetween(oldest, today)} days</div></div>
-              </div>
-            )}
           </div>
         </div>
       </section>

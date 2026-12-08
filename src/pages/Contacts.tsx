@@ -168,7 +168,6 @@ export function Contacts() {
                     <>
                       {t.in > 0 && <span className="amount-pos">{money(t.in, { cents: false })} in</span>}
                       {t.out > 0 && <span>{money(t.out, { cents: false })} out</span>}
-                      <span className="faint">{t.n} entr{t.n === 1 ? 'y' : 'ies'}</span>
                     </>
                   ) : (
                     <span className="faint">No entries yet</span>

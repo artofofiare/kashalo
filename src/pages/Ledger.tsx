@@ -1,12 +1,12 @@
 import { useMemo, useState } from 'react'
-import { Download, Plus, Trash2, Search } from 'lucide-react'
+import { ArrowRight, Download, MoreHorizontal, Plus, Search } from 'lucide-react'
 import Papa from 'papaparse'
 import { useStore } from '../lib/store'
 import { outstanding } from '../lib/finance'
-import { money, monthKey, monthLabel, todayISO } from '../lib/format'
+import { money, monthKey, monthLabel, prettyDate, todayISO } from '../lib/format'
 import { CATEGORIES } from '../lib/categories'
 import { PageHeader } from '../components/PageHeader'
-import { AccountChip, AskKash, Modal, Seg, SourceBadge, useAccountName } from '../components/ui'
+import { AccountChip, AskKash, Modal, Seg, useAccountName } from '../components/ui'
 import { AccountSelect, AmountInput, ContactSelect, Field, FieldRow, FormFooter } from '../components/forms'
 import { AccountLogo } from '../components/BankLogo'
 import type { Loan, Transaction } from '../lib/types'
@@ -55,21 +55,28 @@ function SelectCell({ value, options, onCommit }: { value: string; options: { va
   )
 }
 
-function EntryForm({ accountId, onDone }: { accountId?: string; onDone: () => void }) {
+function EntryForm({ accountId, initial, onDone }: { accountId?: string; initial?: Transaction; onDone: () => void }) {
   const s = useStore()
   const live = s.accounts.filter((a) => !a.archived)
-  const [dir, setDir] = useState<'out' | 'in'>('out')
-  const [amount, setAmount] = useState('')
-  const [date, setDate] = useState(todayISO())
-  const [acc, setAcc] = useState(accountId ?? live[0]?.id ?? '')
-  const [contactId, setContactId] = useState<string | undefined>()
-  const [category, setCategory] = useState('Other')
-  const [description, setDescription] = useState('')
+  const [dir, setDir] = useState<'out' | 'in'>(initial && initial.amount > 0 ? 'in' : 'out')
+  const [amount, setAmount] = useState(initial ? String(Math.abs(initial.amount)) : '')
+  const [date, setDate] = useState(initial?.date ?? todayISO())
+  const [acc, setAcc] = useState(initial?.accountId ?? accountId ?? live[0]?.id ?? '')
+  const [contactId, setContactId] = useState<string | undefined>(initial?.contactId)
+  const [category, setCategory] = useState(initial?.category ?? 'Other')
+  const [description, setDescription] = useState(initial?.description ?? '')
   const n = Number(amount.replace(/,/g, ''))
   const save = () => {
     if (!(n > 0) || !acc) return
-    s.addTransaction({ date, accountId: acc, amount: dir === 'out' ? -n : n, description: description.trim() || s.contacts.find((c) => c.id === contactId)?.name || category, category, kind: category === 'Transfer' ? 'transfer' : dir === 'out' ? 'expense' : 'income', source: 'manual', contactId })
-    s.notify(`${dir === 'out' ? 'Spending' : 'Income'} of ${money(n)} added`, true)
+    const t = { date, accountId: acc, amount: dir === 'out' ? -n : n, description: description.trim() || s.contacts.find((c) => c.id === contactId)?.name || category, category, kind: (category === 'Transfer' ? 'transfer' : dir === 'out' ? 'expense' : 'income') as Transaction['kind'], contactId }
+    if (initial) {
+      s.checkpoint()
+      s.updateTransaction(initial.id, t)
+      s.notify('Entry saved', true)
+    } else {
+      s.addTransaction({ ...t, source: 'manual' })
+      s.notify(`${dir === 'out' ? 'Spending' : 'Income'} of ${money(n)} added`, true)
+    }
     onDone()
   }
   return (
@@ -94,27 +101,35 @@ function EntryForm({ accountId, onDone }: { accountId?: string; onDone: () => vo
       <Field label="Description"><input className="input" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="e.g. Groceries at the market" /></Field>
       <FormFooter
         secondary={<button type="button" className="btn" onClick={onDone}>Cancel</button>}
-        primary={<button className="btn primary" disabled={!(n > 0) || !acc}>Add entry</button>}
+        danger={initial && <button type="button" className="btn danger" onClick={() => { s.deleteTransaction(initial.id); s.notify('Entry deleted', true); onDone() }}>Delete</button>}
+        primary={<button className="btn primary" disabled={!(n > 0) || !acc}>{initial ? 'Save entry' : 'Add entry'}</button>}
       />
     </form>
   )
 }
 
-function LoanForm({ onDone }: { onDone: () => void }) {
+function LoanForm({ initial, onDone }: { initial?: Loan; onDone: () => void }) {
   const s = useStore()
   const live = s.accounts.filter((a) => !a.archived)
-  const [amount, setAmount] = useState('')
-  const [date, setDate] = useState(todayISO())
-  const [lender, setLender] = useState(live[0]?.id ?? '')
-  const [borrower, setBorrower] = useState(live[1]?.id ?? '')
-  const [mode, setMode] = useState<Loan['mode']>('transfer')
-  const [reason, setReason] = useState('')
+  const [amount, setAmount] = useState(initial ? String(initial.amount) : '')
+  const [date, setDate] = useState(initial?.date ?? todayISO())
+  const [lender, setLender] = useState(initial?.lenderId ?? live[0]?.id ?? '')
+  const [borrower, setBorrower] = useState(initial?.borrowerId ?? live[1]?.id ?? '')
+  const [mode, setMode] = useState<Loan['mode']>(initial?.mode ?? 'transfer')
+  const [reason, setReason] = useState(initial?.reason ?? '')
   const n = Number(amount.replace(/,/g, ''))
   const ok = n > 0 && lender && borrower && lender !== borrower
   const save = () => {
     if (!ok) return
-    s.addLoan({ date, lenderId: lender, borrowerId: borrower, amount: n, reason: reason.trim() || (mode === 'covered' ? 'Covered a cost' : 'Money moved'), mode, source: 'manual' })
-    s.notify(`Loan of ${money(n)} added to balance`, true)
+    const l = { date, lenderId: lender, borrowerId: borrower, amount: n, reason: reason.trim() || (mode === 'covered' ? 'Covered a cost' : 'Money moved'), mode }
+    if (initial) {
+      s.checkpoint()
+      s.updateLoan(initial.id, l)
+      s.notify('Loan saved', true)
+    } else {
+      s.addLoan({ ...l, source: 'manual' })
+      s.notify(`Loan of ${money(n)} added to balance`, true)
+    }
     onDone()
   }
   return (
@@ -134,7 +149,8 @@ function LoanForm({ onDone }: { onDone: () => void }) {
       <Field label="Reason"><input className="input" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Groceries before payday" /></Field>
       <FormFooter
         secondary={<button type="button" className="btn" onClick={onDone}>Cancel</button>}
-        primary={<button className="btn primary" disabled={!ok}>Add loan</button>}
+        danger={initial && <button type="button" className="btn danger" onClick={() => { s.deleteLoan(initial.id); s.notify('Loan deleted', true); onDone() }}>Delete</button>}
+        primary={<button className="btn primary" disabled={!ok}>{initial ? 'Save loan' : 'Add loan'}</button>}
       />
     </form>
   )
@@ -165,8 +181,9 @@ export function Ledger() {
   })
   const [status, setStatus] = useState<'open' | 'all' | 'balanced'>('open')
   const [adding, setAdding] = useState<'entry' | 'loan' | null>(null)
+  const [editingTxn, setEditingTxn] = useState<Transaction | null>(null)
+  const [editingLoan, setEditingLoan] = useState<Loan | null>(null)
   const accOptions = s.accounts.filter((a) => !a.archived).map((a) => ({ value: a.id, label: a.name }))
-  const contactOptions = [{ value: '', label: '—' }, ...[...s.contacts].sort((a, b) => a.name.localeCompare(b.name)).map((c) => ({ value: c.id, label: c.name }))]
   const months = useMemo(() => [...new Set(s.transactions.map((t) => monthKey(t.date)))].sort().reverse(), [s.transactions])
 
   const editTxn = (id: string, patch: Partial<Transaction>) => {
@@ -258,20 +275,18 @@ export function Ledger() {
           getId={(t) => t.id}
           numbered
           fixed
-          minWidth={1000}
+          minWidth={760}
           pageSize={50}
           initialSort={{ id: 'date', desc: true }}
           hasFooter
           empty="No entries match these filters."
           columns={[
-            { id: 'date', header: 'Date', width: 132, edit: true, sort: (t) => t.date, cell: (t) => <Cell type="date" value={t.date} onCommit={(v) => v && editTxn(t.id, { date: v })} />, footer: `${txns.length} rows · in ${money(totalIn)} · out ${money(totalOut)}`, footerSpan: 4 },
-            { id: 'account', header: 'Account', width: 160, edit: true, sort: (t) => nameOf(t.accountId), cell: (t) => <AccountCell value={t.accountId} options={accOptions} onCommit={(v) => editTxn(t.id, { accountId: v })} /> },
+            { id: 'date', header: 'Date', width: 132, edit: true, sort: (t) => t.date, cell: (t) => <Cell type="date" value={t.date} onCommit={(v) => v && editTxn(t.id, { date: v })} />, footer: `${txns.length} rows · in ${money(totalIn)} · out ${money(totalOut)}`, footerSpan: 3 },
             { id: 'description', header: 'Description', edit: true, sort: (t) => t.description.toLowerCase(), cell: (t) => <Cell value={t.description} onCommit={(v) => editTxn(t.id, { description: v })} /> },
-            { id: 'contact', header: 'Contact', width: 150, edit: true, sort: (t) => s.contacts.find((c) => c.id === t.contactId)?.name ?? '', cell: (t) => <SelectCell value={t.contactId ?? ''} options={contactOptions} onCommit={(v) => editTxn(t.id, { contactId: v || undefined })} /> },
+            { id: 'account', header: 'Account', width: 160, edit: true, sort: (t) => nameOf(t.accountId), cell: (t) => <AccountCell value={t.accountId} options={accOptions} onCommit={(v) => editTxn(t.id, { accountId: v })} /> },
             { id: 'category', header: 'Category', width: 150, edit: true, sort: (t) => t.category, cell: (t) => <SelectCell value={t.category} options={CATEGORIES.map((c) => ({ value: c, label: c }))} onCommit={(v) => editTxn(t.id, { category: v, kind: v === 'Transfer' ? 'transfer' : t.amount < 0 ? 'expense' : 'income' })} /> },
             { id: 'amount', header: 'Amount', width: 120, align: 'right', edit: true, sort: (t) => t.amount, cell: (t) => <Cell type="number" align="r" value={t.amount} onCommit={(v) => { const n = Number(v); if (Number.isFinite(n)) editTxn(t.id, { amount: n, kind: t.kind === 'transfer' ? 'transfer' : n < 0 ? 'expense' : 'income' }) }} />, footer: money(totalIn - totalOut, { sign: true }) },
-            { id: 'source', header: 'Source', width: 96, sort: (t) => t.source ?? '', cell: (t) => t.source && <SourceBadge source={t.source} /> },
-            { id: 'del', header: '', width: 44, cell: (t) => <button className="icon-btn" aria-label="Delete row" onClick={() => { s.deleteTransaction(t.id); s.notify('Row deleted', true) }}><Trash2 size={14} /></button> },
+            { id: 'more', header: '', width: 44, cell: (t) => <button className="icon-btn" aria-label="Entry details" title="Details" onClick={() => setEditingTxn(t)}><MoreHorizontal size={15} /></button> },
           ]}
         />
       )}
@@ -283,18 +298,15 @@ export function Ledger() {
           getId={(l) => l.id}
           numbered
           fixed
-          minWidth={1180}
+          minWidth={820}
           pageSize={50}
           initialSort={{ id: 'date', desc: true }}
           hasFooter
           empty="No loans match these filters."
           columns={[
-            { id: 'date', header: 'Date', width: 132, edit: true, sort: (l) => l.date, cell: (l) => <Cell type="date" value={l.date} onCommit={(v) => v && editLoan(l.id, { date: v })} />, footer: `${loans.length} loans`, footerSpan: 6 },
-            { id: 'from', header: 'Taken from', width: 150, edit: true, sort: (l) => nameOf(l.lenderId), cell: (l) => <AccountCell value={l.lenderId} options={accOptions} onCommit={(v) => editLoan(l.id, { lenderId: v })} /> },
-            { id: 'by', header: 'Owed by', width: 150, edit: true, sort: (l) => nameOf(l.borrowerId), cell: (l) => <AccountCell value={l.borrowerId} options={accOptions} onCommit={(v) => editLoan(l.id, { borrowerId: v })} /> },
+            { id: 'date', header: 'Date', width: 132, edit: true, sort: (l) => l.date, cell: (l) => <Cell type="date" value={l.date} onCommit={(v) => v && editLoan(l.id, { date: v })} />, footer: `${loans.length} loans`, footerSpan: 3 },
+            { id: 'between', header: 'Owed by → to', width: 260, sort: (l) => nameOf(l.borrowerId), cell: (l) => <span className="row" style={{ gap: 6, paddingLeft: 8, minWidth: 0 }}><AccountChip id={l.borrowerId} /> <ArrowRight size={12} className="faint" /> <AccountChip id={l.lenderId} /></span> },
             { id: 'reason', header: 'Reason', edit: true, sort: (l) => l.reason.toLowerCase(), cell: (l) => <Cell value={l.reason} onCommit={(v) => editLoan(l.id, { reason: v })} /> },
-            { id: 'mode', header: 'Type', width: 130, edit: true, sort: (l) => l.mode, cell: (l) => <SelectCell value={l.mode} options={[{ value: 'transfer', label: 'Money moved' }, { value: 'covered', label: 'Covered a cost' }]} onCommit={(v) => editLoan(l.id, { mode: v as Loan['mode'] })} /> },
-            { id: 'amount', header: 'Amount', width: 110, align: 'right', edit: true, sort: (l) => l.amount, cell: (l) => <Cell type="number" align="r" value={l.amount} onCommit={(v) => { const n = Math.abs(Number(v)); if (Number.isFinite(n)) editLoan(l.id, { amount: n }) }} /> },
             { id: 'out', header: 'Outstanding', width: 120, align: 'right', sort: (l) => outstanding(l), cell: (l) => <span style={{ color: outstanding(l) > 0 ? 'var(--warn)' : 'var(--ink-3)' }}>{money(outstanding(l))}</span>, footer: money(loans.reduce((x, l) => x + outstanding(l), 0)) },
             {
               id: 'status', header: 'Balanced', width: 130, sort: (l) => l.status,
@@ -314,8 +326,7 @@ export function Ledger() {
                 </Checkbox>
               ),
             },
-            { id: 'source', header: 'Source', width: 90, sort: (l) => l.source, cell: (l) => <SourceBadge source={l.source} /> },
-            { id: 'del', header: '', width: 44, cell: (l) => <button className="icon-btn" aria-label="Delete loan" onClick={() => { s.deleteLoan(l.id); s.notify('Loan deleted', true) }}><Trash2 size={14} /></button> },
+            { id: 'more', header: '', width: 44, cell: (l) => <button className="icon-btn" aria-label="Loan details" title="Details" onClick={() => setEditingLoan(l)}><MoreHorizontal size={15} /></button> },
           ]}
         />
       )}
@@ -330,18 +341,26 @@ export function Ledger() {
           initialSort={{ id: 'date', desc: true }}
           empty="No repayments yet. They appear here when you mark loans balanced."
           columns={[
-            { id: 'date', header: 'Date', width: 132, sort: (r) => r.date, cell: (r) => <span className="num">{r.date}</span> },
-            { id: 'from', header: 'Sent from', sort: (r) => nameOf(r.fromId), cell: (r) => <AccountChip id={r.fromId} /> },
-            { id: 'to', header: 'Sent to', sort: (r) => nameOf(r.toId), cell: (r) => <AccountChip id={r.toId} /> },
+            { id: 'date', header: 'Date', width: 132, sort: (r) => r.date, cell: (r) => <span className="faint">{prettyDate(r.date)}</span> },
+            { id: 'route', header: 'From → to', sort: (r) => nameOf(r.fromId), cell: (r) => <span className="row" style={{ gap: 6 }}><AccountChip id={r.fromId} /> <ArrowRight size={12} className="faint" /> <AccountChip id={r.toId} /></span> },
             { id: 'note', header: 'Note', cell: (r) => <span className="muted">{r.note ?? ''}</span> },
             { id: 'amount', header: 'Amount', width: 120, align: 'right', sort: (r) => r.amount, cell: (r) => money(r.amount) },
-            { id: 'loans', header: 'Loans cleared', width: 130, align: 'right', sort: (r) => r.loanIds.length, cell: (r) => r.loanIds.length },
           ]}
         />
       )}
       {adding && (
         <Modal title={adding === 'loan' ? 'New loan between accounts' : 'New entry'} sub={adding === 'loan' ? 'It goes on the Balance page as something to pay back.' : undefined} onClose={() => setAdding(null)}>
           {adding === 'loan' ? <LoanForm onDone={() => setAdding(null)} /> : <EntryForm accountId={acct !== 'all' ? acct : undefined} onDone={() => setAdding(null)} />}
+        </Modal>
+      )}
+      {editingTxn && (
+        <Modal title="Entry" sub={editingTxn.source && editingTxn.source !== 'manual' ? `Added from your ${editingTxn.source}` : undefined} onClose={() => setEditingTxn(null)}>
+          <EntryForm initial={editingTxn} onDone={() => setEditingTxn(null)} />
+        </Modal>
+      )}
+      {editingLoan && (
+        <Modal title="Loan between accounts" sub={editingLoan.source !== 'manual' ? `Added from your ${editingLoan.source}` : undefined} onClose={() => setEditingLoan(null)}>
+          <LoanForm initial={editingLoan} onDone={() => setEditingLoan(null)} />
         </Modal>
       )}
     </>

@@ -8,7 +8,7 @@ import { SAMPLE_CONTACTS, buildSampleData } from './sampleData'
 import { applySettlement } from './finance'
 import { parseNote, fingerprint, type NoteEntry, type NoteOptions } from './noteParser'
 import { buildStatement } from './statement'
-import { setFormatCurrency, todayISO, uid } from './format'
+import { DEFAULT_RATES, rateBetween, setFormatCurrency, todayISO, uid } from './format'
 
 interface Data {
   accounts: Account[]
@@ -59,6 +59,13 @@ interface State extends Data {
 
   setPage: (p: Page) => void
   setCurrency: (c: string) => void
+  /** The currency amounts are shown in. Stored amounts stay in `currency`. */
+  displayCurrency: string
+  setDisplayCurrency: (c: string) => void
+  /** Units of each currency per 1 US dollar. */
+  rates: Record<string, number>
+  /** Sets how many `code` make 1 of the main currency. */
+  setRate: (code: string, perMain: number) => void
   setTheme: (t: State['theme']) => void
   notify: (text: string, undoable?: boolean) => void
   dismissToast: () => void
@@ -95,6 +102,12 @@ interface State extends Data {
   planSetup: null | 'choose' | 'kash' | 'build'
   /** The plan chooser has been offered once on first run. */
   planPrompted: boolean
+  /** What they use Kashalo for, from onboarding. */
+  uses: string[]
+  setUses: (u: string[]) => void
+  /** The quiet "save your data" card was closed. */
+  saveNudgeDismissed: boolean
+  dismissSaveNudge: () => void
   /** List or cards, remembered per section. */
   views: Record<string, 'list' | 'cards'>
   setView: (key: string, v: 'list' | 'cards') => void
@@ -146,6 +159,9 @@ export function labelOf(s: Pick<State, 'plan' | 'accounts'>, id: string) {
   return accountLabel(s.plan, s.accounts.find((a) => a.id === id))
 }
 
+/** Point the formatter at the display currency, converting from the main one. */
+const applyFormat = (s: Pick<State, 'currency' | 'displayCurrency' | 'rates'>) => setFormatCurrency(s.displayCurrency || s.currency, rateBetween(s.rates ?? DEFAULT_RATES, s.currency, s.displayCurrency || s.currency))
+
 /** A plan with every live account in exactly one bucket. */
 const withAccounts = (plan: Plan, accounts: Account[]): Plan => ({ ...plan, buckets: autoAssign(plan.buckets, accounts) })
 
@@ -181,9 +197,22 @@ export const useStore = create<State>()(
       toast: null,
 
       setPage: (page) => set((s) => ({ page, lastPage: page === 'new' ? s.lastPage : page })),
+      displayCurrency: 'USD',
+      rates: { ...DEFAULT_RATES },
+      setDisplayCurrency: (displayCurrency) => {
+        set({ displayCurrency })
+        applyFormat(get())
+      },
+      setRate: (code, perMain) => {
+        if (!(perMain > 0)) return
+        const s = get()
+        const main = s.rates[s.currency] ?? DEFAULT_RATES[s.currency] ?? 1
+        set({ rates: { ...s.rates, [code]: perMain * main }, fx: s.fx?.currency === code ? { ...s.fx, rate: perMain } : s.fx })
+        applyFormat(get())
+      },
       setCurrency: (currency) => {
-        setFormatCurrency(currency)
-        set({ currency })
+        set((s) => ({ currency, displayCurrency: s.displayCurrency === s.currency ? currency : s.displayCurrency }))
+        applyFormat(get())
       },
       setTheme: (theme) => set({ theme }),
       notify: (text, undoable = false) => set({ toast: { id: uid('toast'), text, undoable } }),
@@ -338,10 +367,19 @@ export const useStore = create<State>()(
       },
       planSetup: null,
       planPrompted: false,
+      uses: [],
+      setUses: (uses) => set({ uses }),
+      saveNudgeDismissed: false,
+      dismissSaveNudge: () => set({ saveNudgeDismissed: true }),
       views: {},
       setView: (key, v) => set((s) => ({ views: { ...s.views, [key]: v } })),
       setPlanSetup: (planSetup) => set((s) => ({ planSetup, planPrompted: s.planPrompted || !!planSetup })),
-      setFx: (fx) => set({ fx }),
+      setFx: (fx) => {
+        const s = get()
+        const main = s.rates[s.currency] ?? DEFAULT_RATES[s.currency] ?? 1
+        set({ fx, rates: fx ? { ...s.rates, [fx.currency]: fx.rate * main } : s.rates })
+        applyFormat(get())
+      },
       addContact: (c) => {
         const contact = { ...c, name: c.name.trim(), id: uid('ct') }
         get().checkpoint()
@@ -451,11 +489,11 @@ export const useStore = create<State>()(
       merge: (persisted, current) => {
         if (!persisted) return current
         const p = persisted as Partial<State>
-        return { ...current, ...p, contacts: p.contacts ?? [], banks: p.banks ?? [] }
+        return { ...current, ...p, contacts: p.contacts ?? [], banks: p.banks ?? [], displayCurrency: p.displayCurrency ?? p.currency ?? current.displayCurrency, rates: { ...DEFAULT_RATES, ...p.rates } }
       },
-      partialize: (s) => ({ ...snapshot(s), currency: s.currency, theme: s.theme, profile: s.profile, navCollapsed: s.navCollapsed, planPrompted: s.planPrompted, views: s.views }),
+      partialize: (s) => ({ ...snapshot(s), currency: s.currency, displayCurrency: s.displayCurrency, rates: s.rates, theme: s.theme, profile: s.profile, navCollapsed: s.navCollapsed, planPrompted: s.planPrompted, views: s.views, uses: s.uses, saveNudgeDismissed: s.saveNudgeDismissed }),
       onRehydrateStorage: () => (s) => {
-        if (s) setFormatCurrency(s.currency)
+        if (s) applyFormat({ currency: s.currency, displayCurrency: s.displayCurrency ?? s.currency, rates: { ...DEFAULT_RATES, ...s.rates } })
         // Older saves could leave accounts outside every bucket: sort them in.
         if (s?.plan) queueMicrotask(() => useStore.setState((x) => (x.plan ? { plan: withAccounts(x.plan, x.accounts) } : {})))
       },
