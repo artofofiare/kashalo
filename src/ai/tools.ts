@@ -21,6 +21,7 @@ import { CATEGORIES, guessCategory } from '../lib/categories'
 import type { Cadence, Contact, Page } from '../lib/types'
 import { detectRecurring, dueWithin, monthlyTotal, nextDue } from '../lib/bills'
 import { LIMIT_CATEGORIES, goalStatus, limitStatus } from '../lib/goals'
+import { cashForecast, unusualSpending, weeklyDigest } from '../lib/insights'
 
 /** Provider-neutral tool description (JSON Schema parameters). */
 export interface ToolDef {
@@ -278,6 +279,11 @@ export const TOOLS: ToolDef[] = [
   {
     name: 'limits_and_goals',
     description: 'How each spending limit and savings goal is going this month.',
+    parameters: obj({}),
+  },
+  {
+    name: 'get_insights',
+    description: 'Kash’s proactive read: this week in a few lines, categories running above their usual pace, and a 30-day cash forecast from income, bills and average spending.',
     parameters: obj({}),
   },
   {
@@ -585,6 +591,20 @@ export function runTool(tool: string, input: Record<string, unknown>): ToolOutco
           goals: s.goals.map((g) => { const st = goalStatus(g, bal, s.plan); return { name: g.name, target: g.target, by: g.date, saved: +st.saved.toFixed(2), percent: Math.round(st.pct), per_month_needed: +st.perMonth.toFixed(2) } }),
         },
         summary: 'Read limits and goals',
+        mutated: false,
+      }
+    }
+    case 'get_insights': {
+      const bal = balances(s)
+      const r2 = (n: number) => +n.toFixed(2)
+      const f = cashForecast(s, bal)
+      return {
+        result: {
+          this_week: weeklyDigest(s, bal, (n) => money(n, { cents: false })).map((i) => i.text),
+          unusual_spending: unusualSpending(s.transactions).map((u) => ({ category: u.category, this_month: r2(u.thisMonth), usual_by_now: r2(u.usual), percent_up: Math.round(u.change) })),
+          forecast_30_days: { today: r2(f.start), in_30_days: r2(f.end), lowest: r2(f.low.balance), lowest_on: f.low.date, income_expected: r2(f.incomeIn), bills_due: r2(f.billsOut), daily_spend: r2(f.dailySpend) },
+        },
+        summary: 'Read this week and the 30-day forecast',
         mutated: false,
       }
     }

@@ -15,6 +15,7 @@ import { CategoryGlyph, CategoryIcon, categoryColor } from '../components/catego
 import { CardTitle, ChartHead, Period, StatTiles, pct } from '../components/viz/kit'
 import { LineChartViz } from '../components/viz/LineChartCard'
 import { COMBO_COLORS, ComboChart, type ComboSeries } from '../components/viz/ComboChart'
+import { KashWeek } from '../components/KashWeek'
 import { TrackBars } from '../components/viz/TrackBars'
 import { RadialRings } from '../components/viz/RadialRings'
 import { StageBars } from '../components/viz/StageBars'
@@ -586,6 +587,8 @@ function SoftHome() {
       </div>
 
       <SoftAsk />
+
+      <KashWeek />
 
       <h2 className="soft-h2">The details</h2>
       <div className="grid g-home g-level">

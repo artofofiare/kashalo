@@ -11,7 +11,7 @@ import type { Page } from '../lib/types'
 
 const SUGGESTIONS: Record<Page, string[]> = {
   new: ['What do I need to send today?', 'How am I doing overall?'],
-  overview: ['What do I need to send today?', 'How much did I spend this month?', 'How am I doing overall?'],
+  overview: ['How was my week?', 'What do I need to send today?', 'What will my cash look like in 30 days?'],
   plan: ['What do I still need to send?', 'Recommend a plan for me', '1200 came into Everyday'],
   contacts: ['Who paid me the most this year?', 'Add a contact', 'What did I spend with each contact?'],
   accounts: ['Which account owes the most?', 'Is Bills on target?', 'Explain what each account is for'],

@@ -122,6 +122,18 @@ export async function runLocalAgent(text: string, hooks: AgentHooks, exec: Exec)
       return { text: 'Tell me the category and amount, like “limit Food to 150k a month”, or a goal like “save 1.2m for a laptop by June”.', actions }
     }
 
+    // Proactive read: "how was my week", "forecast", "cash in 30 days", "anything unusual"
+    if (!parseAmount(q) && /(\bmy week\b|\bthis week\b|\bweekly\b|\bforecast\b|\bnext 30 days\b|\bnext month\b|\bin 30 days\b|\bunusual\b|\bwatch out\b|\brun out\b|\bwill i (have|be ok)\b)/.test(q)) {
+      const r = call('get_insights') as { this_week: string[]; unusual_spending: { category: string; percent_up: number }[]; forecast_30_days: { today: number; in_30_days: number; lowest: number; lowest_on: string; income_expected: number; bills_due: number; daily_spend: number } }
+      const f = r.forecast_30_days
+      const wantsForecast = /forecast|30 days|next month|run out|will i/.test(q)
+      const fc = `In 30 days you should have about ${money(f.in_30_days, { cents: false })} (today ${money(f.today, { cents: false })}): ${money(f.income_expected, { cents: false })} coming in, ${money(f.bills_due, { cents: false })} in bills and about ${money(f.daily_spend, { cents: false })} a day on the rest.${f.lowest < 0 ? ` Careful: it dips below zero around ${f.lowest_on}.` : f.lowest < f.today * 0.5 ? ` Lowest point is ${money(f.lowest, { cents: false })} on ${f.lowest_on}.` : ''}`
+      const unusual = r.unusual_spending.length ? `\n\nRunning high: ${r.unusual_spending.slice(0, 3).map((u) => `${u.category} +${u.percent_up}%`).join(', ')} vs your usual.` : ''
+      if (wantsForecast) return { text: fc + unusual, actions, navigateTo: 'overview' }
+      const week = r.this_week.length ? r.this_week.map((x) => `• ${x}`).join('\n') : 'A quiet week, nothing logged yet.'
+      return { text: `Your week:\n${week}\n\n${fc}`, actions, navigateTo: 'overview' }
+    }
+
     if (!parseAmount(q) && /(\bsubscriptions?\b|\bdue\b|\bmy bills\b|\bbills (are|due|this|coming|cost)|\bupcoming\b)/.test(q)) {
       const r = call('list_bills') as { monthly_total: number; due_this_week: string[]; bills: { name: string; amount: number; next_due: string }[]; spotted_not_added: { name: string }[] }
       if (!r.bills.length) return { text: r.spotted_not_added.length ? `No bills added yet, but I spotted ${r.spotted_not_added.length} repeats: ${r.spotted_not_added.slice(0, 4).map((x) => x.name).join(', ')}. Add them on the Bills page.` : 'No bills yet. Add them on the Bills page and I’ll remind you before each one.', actions, navigateTo: 'bills' }

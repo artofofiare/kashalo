@@ -3,6 +3,7 @@ import { useStore } from './store'
 import { toRemind, dueLabel } from './bills'
 import { money, monthKey, todayISO } from './format'
 import { limitStatus } from './goals'
+import { unusualSpending } from './insights'
 
 /**
  * Bill reminders. In the app they show in the notification bell and the Bills page. When the person
@@ -32,6 +33,18 @@ export function sendDueReminders() {
     if (s.notified[key]) continue
     try {
       new Notification(st.level === 'over' ? `${l.category} is over its limit` : `${l.category} is at ${Math.round(st.pct)}% of its limit`, { body: `${money(st.spent)} of ${money(l.amount)} this month.`, tag: key })
+      s.markNotified(key)
+      sent++
+    } catch {
+      /* in-app alert still shows */
+    }
+  }
+  // Unusual spending: once per category per month.
+  for (const u of unusualSpending(s.transactions)) {
+    const key = `unusual:${u.category}:${monthKey(todayISO())}`
+    if (s.notified[key]) continue
+    try {
+      new Notification(`${u.category} +${Math.round(u.change)}% vs usual`, { body: `${money(u.thisMonth)} so far this month, against about ${money(u.usual)} by now.`, tag: key })
       s.markNotified(key)
       sent++
     } catch {

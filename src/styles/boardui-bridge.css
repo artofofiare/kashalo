@@ -630,3 +630,16 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
 .lg-row.goal.done .lg-note { color: var(--good); }
 .lg-found { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 14px; background: var(--accent-soft); color: var(--ink); font-size: 13px; }
 .lg-found > svg { color: var(--accent); flex: none; }
+
+/* ---------- Kash's week ---------- */
+.kash-week { margin-top: 20px; }
+.digest { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.digest li { display: flex; gap: 10px; align-items: flex-start; font-size: 13.5px; line-height: 1.45; color: var(--ink); }
+.digest li > svg { flex: none; margin-top: 2px; color: var(--ink-3); }
+.digest li.warn > svg { color: var(--warn); }
+.digest li.bad > svg { color: var(--bad); }
+.digest li.good > svg { color: var(--good); }
+.digest-dot { flex: none; width: 6px; height: 6px; border-radius: 99px; background: var(--ink-3); margin: 7px 4px 0; }
+.fc-head { display: flex; flex-direction: column; gap: 4px; margin-bottom: 6px; }
+.warn-text { color: var(--warn); display: inline-flex; align-items: center; gap: 3px; }
+.good-text { color: var(--good); display: inline-flex; align-items: center; gap: 3px; }
