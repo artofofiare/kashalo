@@ -211,13 +211,13 @@ export const TOOLS: ToolDef[] = [
   },
   {
     name: 'log_income',
-    description: 'Record money that came into an account and split it by the plan into shares to send. Use currency + rate when the amount is in the second currency.',
+    description: 'Record money that came into an account and split it by the plan into shares to send. When the amount is in another currency (₦50k, £20, 50 usd), pass its currency; today’s live rate is used unless you give one.',
     parameters: obj(
       {
         amount: num('Amount as received.'),
         account: str('Account it came into. Name or id.'),
         currency: str('Optional currency code of the amount, e.g. NGN, when not the main currency.'),
-        rate: num('Units of that currency per one main-currency unit, e.g. 1350.'),
+        rate: num('Optional. Units of that currency per one main-currency unit; leave out to use the live rate.'),
         from: str('Optional: the contact it came from (person, organisation, customer or bot). Added to Contacts if new.'),
         note: str('Optional notes about this money.'),
         date: str('YYYY-MM-DD, default today.'),

@@ -91,6 +91,13 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
+  // Live exchange rates: on start, then every half hour (it only fetches when they're a few hours old).
+  useEffect(() => {
+    void useStore.getState().refreshRates()
+    const t = setInterval(() => void useStore.getState().refreshRates(), 30 * 60 * 1000)
+    return () => clearInterval(t)
+  }, [])
+
   // First run: offer the plan chooser once, after the page settles.
   useEffect(() => {
     const t = setTimeout(() => {

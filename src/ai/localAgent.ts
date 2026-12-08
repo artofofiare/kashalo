@@ -2,7 +2,7 @@ import type { AgentHooks, AgentResult, ActionRecord } from './providers'
 import { labelOf, noteOptions, useStore } from '../lib/store'
 import { fxPrefixes, parseNoteLine } from '../lib/noteParser'
 import { findAccount } from '../lib/finance'
-import { money, parseAmount } from '../lib/format'
+import { money, parseAmount, parseMoney, rateBetween } from '../lib/format'
 
 type Exec = (name: string, input: Record<string, unknown>, hooks: AgentHooks, actions: ActionRecord[]) => { content: string; isError: boolean }
 
@@ -45,8 +45,13 @@ export async function runLocalAgent(text: string, hooks: AgentHooks, exec: Exec)
       if (!acc) return { text: `Which account did it come into? I don’t know “${accName}”.`, actions }
       if (!s.plan) return { text: 'Pick a plan first, then I can split income for you.', actions, navigateTo: 'plan' }
       const amt = income[1].trim()
-      const foreign = s.fx && fxPrefixes(s.fx).some((p) => amt.toUpperCase().startsWith(p.toUpperCase()) || amt.toUpperCase().endsWith(p.toUpperCase()))
-      const r = call('log_income', { amount: parseAmount(amt), account: acc.name, from, ...(foreign ? { currency: s.fx!.currency, rate: s.fx!.rate } : {}) }) as {
+      // Any marked currency ("₦50k", "£20", "50 usd") is converted to the main currency at today's rate.
+      const written = parseMoney(amt, s.currency)
+      const legacy = !written?.currency && s.fx && fxPrefixes(s.fx).some((p) => amt.toUpperCase().startsWith(p.toUpperCase()) || amt.toUpperCase().endsWith(p.toUpperCase()))
+      const foreign = written?.currency && written.currency !== s.currency
+        ? { currency: written.currency, rate: rateBetween(s.rates, s.currency, written.currency) }
+        : legacy ? { currency: s.fx!.currency, rate: s.fx!.rate } : null
+      const r = call('log_income', { amount: written?.amount ?? parseAmount(amt), account: acc.name, from, ...(foreign ?? {}) }) as {
         amount: number
         shares: { bucket: string; amount: number; status: string; send_to: string; send_now: number; netted_against_loans: number }[]
       }

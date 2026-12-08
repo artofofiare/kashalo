@@ -1,5 +1,5 @@
 import type { Account, ForeignAmount, FxSetting, NoteEdit } from './types'
-import { CURRENCIES, parseAmount, todayISO } from './format'
+import { CURRENCIES, convert, parseAmount, parseMoney, todayISO } from './format'
 
 export type NoteEntry =
   | {
@@ -100,6 +100,9 @@ export interface NoteOptions {
   fx?: FxSetting | null
   /** Plan bucket names and the account each stands for, so "Rewards owes Growth" reads. */
   buckets?: { name: string; accountId: string }[]
+  /** Main currency and rates per US dollar: amounts written in any other currency are converted. */
+  main?: string
+  rates?: Record<string, number>
 }
 
 /** Accounts with plan bucket names added as extra nicknames. */
@@ -143,7 +146,13 @@ export function parseNoteLine(raw: string, accountsIn: Account[], opts: NoteOpti
   let amount = amountMatch ? parseAmount(amountMatch[0]) : null
   if (!amount || amount <= 0) return { kind: 'unclear', line, fingerprint: fp, why: 'No amount found' }
   let original: ForeignAmount | undefined
-  if (opts.fx && opts.fx.rate > 0 && amountMatch) {
+  // Any marked currency other than the main one ("₦50k", "£20", "15 euros") is converted at today's rates.
+  const written = opts.main && opts.rates ? parseMoney(body.replace(/\d{4}-\d{2}-\d{2}/g, (d) => ' '.repeat(d.length)), opts.main) : null
+  if (written?.currency && written.currency !== opts.main && opts.rates && opts.main && (CURRENCIES[written.currency] || opts.rates[written.currency])) {
+    const c = convert(written.amount, written.currency, opts.main, opts.rates)
+    original = { amount: written.amount, currency: written.currency, rate: c.rate }
+    amount = c.amount
+  } else if (opts.fx && opts.fx.rate > 0 && amountMatch) {
     const at = body.replace(/\d{4}-\d{2}-\d{2}/g, (d) => ' '.repeat(d.length)).indexOf(amountMatch[0])
     const before = body.slice(Math.max(0, at - 4), at + amountMatch[0].search(/\d/)).replace(/\s+$/, '')
     if (fxPrefixes(opts.fx).some((p) => before.toUpperCase().endsWith(p.toUpperCase()) && !/[a-z]$/i.test(before.slice(0, before.length - p.length)))) {

@@ -9,6 +9,7 @@ import { applySettlement } from './finance'
 import { parseNote, fingerprint, type NoteEntry, type NoteOptions } from './noteParser'
 import { buildStatement } from './statement'
 import { DEFAULT_RATES, rateBetween, setFormatCurrency, todayISO, uid } from './format'
+import { fetchLiveRates, ratesStale } from './rates'
 
 interface Data {
   accounts: Account[]
@@ -58,6 +59,13 @@ interface State extends Data {
   toast: Toast | null
 
   setPage: (p: Page) => void
+  /** When the rates last came from the live service; null if never. */
+  ratesUpdatedAt: string | null
+  /** Keep rates live (refreshed every few hours). Off once a rate is set by hand. */
+  ratesLive: boolean
+  setRatesLive: (on: boolean) => void
+  /** Fetches live rates if they're stale (or `force`). Keeps the last rates when offline. */
+  refreshRates: (force?: boolean) => Promise<'updated' | 'fresh' | 'offline' | 'manual'>
   /** Something to scroll to and flash once its page opens, e.g. "loan:l_12". Not saved. */
   focus: string | null
   goTo: (p: Page, focus: string) => void
@@ -150,9 +158,11 @@ function sampleData(): Data {
 }
 
 /** What the note parser needs from the store: bucket names (for "Rewards owes Growth") and the second currency. */
-export function noteOptions(s: Pick<Data, 'plan' | 'fx'> & { note?: NoteState }): NoteOptions & { edits?: Record<string, NoteEdit> } {
+export function noteOptions(s: Pick<Data, 'plan' | 'fx'> & { note?: NoteState; currency?: string; rates?: Record<string, number> }): NoteOptions & { edits?: Record<string, NoteEdit> } {
   return {
     fx: s.fx,
+    main: s.currency,
+    rates: s.rates,
     edits: s.note?.edits,
     buckets: s.plan?.buckets.filter((b) => b.accountIds[0]).map((b) => ({ name: b.name, accountId: b.accountIds[0] })) ?? [],
   }
@@ -209,6 +219,28 @@ export const useStore = create<State>()(
       clearFocus: () => set({ focus: null }),
       displayCurrency: 'USD',
       rates: { ...DEFAULT_RATES },
+      ratesUpdatedAt: null,
+      ratesLive: true,
+      setRatesLive: (ratesLive) => {
+        set({ ratesLive })
+        if (ratesLive) void get().refreshRates(true)
+      },
+      refreshRates: async (force = false) => {
+        const s = get()
+        if (!s.ratesLive && !force) return 'manual'
+        if (!force && !ratesStale(s.ratesUpdatedAt)) return 'fresh'
+        try {
+          const live = await fetchLiveRates()
+          const cur = get()
+          const rates = { ...cur.rates, ...live }
+          const fx = cur.fx ? { ...cur.fx, rate: rateBetween(rates, cur.currency, cur.fx.currency) } : cur.fx
+          set({ rates, fx, ratesUpdatedAt: new Date().toISOString(), ratesLive: true })
+          applyFormat(get())
+          return 'updated'
+        } catch {
+          return 'offline'
+        }
+      },
       setDisplayCurrency: (displayCurrency) => {
         set({ displayCurrency })
         applyFormat(get())
@@ -217,7 +249,7 @@ export const useStore = create<State>()(
         if (!(perMain > 0)) return
         const s = get()
         const main = s.rates[s.currency] ?? DEFAULT_RATES[s.currency] ?? 1
-        set({ rates: { ...s.rates, [code]: perMain * main }, fx: s.fx?.currency === code ? { ...s.fx, rate: perMain } : s.fx })
+        set({ rates: { ...s.rates, [code]: perMain * main }, fx: s.fx?.currency === code ? { ...s.fx, rate: perMain } : s.fx, ratesLive: false })
         applyFormat(get())
       },
       setCurrency: (currency) => {
@@ -515,7 +547,7 @@ export const useStore = create<State>()(
         const p = persisted as Partial<State>
         return { ...current, ...p, contacts: p.contacts ?? [], banks: p.banks ?? [], displayCurrency: p.displayCurrency ?? p.currency ?? current.displayCurrency, rates: { ...DEFAULT_RATES, ...p.rates } }
       },
-      partialize: (s) => ({ ...snapshot(s), currency: s.currency, displayCurrency: s.displayCurrency, rates: s.rates, theme: s.theme, profile: s.profile, navCollapsed: s.navCollapsed, planPrompted: s.planPrompted, views: s.views, uses: s.uses, saveNudgeDismissed: s.saveNudgeDismissed }),
+      partialize: (s) => ({ ...snapshot(s), currency: s.currency, displayCurrency: s.displayCurrency, rates: s.rates, ratesUpdatedAt: s.ratesUpdatedAt, ratesLive: s.ratesLive, theme: s.theme, profile: s.profile, navCollapsed: s.navCollapsed, planPrompted: s.planPrompted, views: s.views, uses: s.uses, saveNudgeDismissed: s.saveNudgeDismissed }),
       onRehydrateStorage: () => (s) => {
         if (s) applyFormat({ currency: s.currency, displayCurrency: s.displayCurrency ?? s.currency, rates: { ...DEFAULT_RATES, ...s.rates } })
         // Older saves could leave accounts outside every bucket: sort them in.

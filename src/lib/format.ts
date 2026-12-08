@@ -86,6 +86,55 @@ export function daysBetween(a: string, b: string) {
 export const uid = (p = 'id') => `${p}_${Math.random().toString(36).slice(2, 9)}${Date.now().toString(36).slice(-3)}`
 
 /** Parses "1,200", "1.2k", "$45.50", "₦50,000" into a number. */
+const SYMBOLS: Record<string, string> = { '₦': 'NGN', '£': 'GBP', '€': 'EUR', '₵': 'GHS', ksh: 'KES', n: 'NGN', r: 'ZAR' }
+const WORDS: Record<string, string> = {
+  naira: 'NGN', dollar: 'USD', dollars: 'USD', bucks: 'USD', euro: 'EUR', euros: 'EUR', pound: 'GBP', pounds: 'GBP', quid: 'GBP',
+  cedi: 'GHS', cedis: 'GHS', shilling: 'KES', shillings: 'KES', rand: 'ZAR',
+}
+const CODES = 'usd|ngn|eur|gbp|cad|ghs|kes|zar'
+const MONEY_RE = new RegExp(
+  `(₦|£|€|\\$|₵|ksh|\\b(?:${CODES})|\\bN(?=\\s?\\d)|\\bR(?=\\s?\\d))?\\s?(\\d[\\d,]*(?:\\.\\d+)?)\\s?(k|m|bn|million|thousand)?(?![\\w])\\s?(${CODES}|naira|dollars?|bucks|euros?|pounds?|quid|cedis?|shillings?|rand)?(?![a-z])`,
+  'i',
+)
+
+/**
+ * Reads an amount and, when written, its currency: "₦50k", "N50,000", "£20", "€15", "50 usd", "NGN 5000", "20 pounds".
+ * A plain "$" means the main currency when that uses a dollar sign. No marker: currency is undefined.
+ */
+export function parseMoney(raw: string, main = 'USD'): { amount: number; currency?: string; text: string; index: number } | null {
+  const m = MONEY_RE.exec(raw)
+  if (!m) return null
+  let n = parseFloat(m[2].replace(/,/g, ''))
+  const mult = (m[3] ?? '').toLowerCase()
+  if (mult === 'k' || mult === 'thousand') n *= 1_000
+  else if (mult === 'm' || mult === 'million') n *= 1_000_000
+  else if (mult === 'bn') n *= 1_000_000_000
+  if (!Number.isFinite(n)) return null
+  const pre = (m[1] ?? '').trim().toLowerCase()
+  const post = (m[4] ?? '').toLowerCase()
+  let currency: string | undefined
+  if (pre === '$') currency = CURRENCIES[main]?.symbol === '$' ? main : 'USD'
+  else if (pre) currency = SYMBOLS[pre] ?? pre.toUpperCase()
+  if (post) currency = WORDS[post] ?? post.toUpperCase()
+  return { amount: n, currency, text: m[0].trim(), index: m.index }
+}
+
+/** An amount in a given currency, without the display conversion. */
+export function moneyIn(n: number, code: string, opts: { cents?: boolean } = {}) {
+  const c = CURRENCIES[code] ?? CURRENCIES.USD
+  const abs = Math.abs(n)
+  const cents = opts.cents ?? abs < 1000
+  const body = new Intl.NumberFormat(c.locale, { minimumFractionDigits: cents ? 2 : 0, maximumFractionDigits: cents ? 2 : 0 }).format(abs)
+  return `${n < 0 ? '−' : ''}${c.symbol}${body}`
+}
+
+/** Converts an amount written in `from` into `to`, with the rate used (units of `from` per one `to`). */
+export function convert(amount: number, from: string, to: string, rates: Record<string, number>) {
+  if (from === to) return { amount, rate: 1 }
+  const perTo = rateBetween(rates, to, from)
+  return { amount: +(amount / perTo).toFixed(2), rate: perTo }
+}
+
 export function parseAmount(raw: string): number | null {
   const m = raw.replace(/[,\s]/g, '').match(/-?\d+(?:\.\d+)?(k|m)?/i)
   if (!m) return null

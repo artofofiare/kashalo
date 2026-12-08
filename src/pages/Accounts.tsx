@@ -4,11 +4,11 @@ import { Plus, MoreHorizontal, ChevronDown, Pencil, Archive, ArrowRight, GripVer
 import { byPlan, useStore } from '../lib/store'
 import { bucketColor, bucketOfAccount, bucketSummary, guessBucket, moveImpact, type BucketSummary, type MoveImpact } from '../lib/plan'
 import { balances, loanPositions } from '../lib/finance'
-import { money } from '../lib/format'
+import { money, moneyIn, rateBetween } from '../lib/format'
 import { bankOfAccount, colourSlotFor, kindForBank, type Bank } from '../lib/banks'
 import { PageHeader } from '../components/PageHeader'
 import { Modal, ViewToggle, useView } from '../components/ui'
-import { AmountInput, Field, FieldRow, FormFooter, NotesInput } from '../components/forms'
+import { AmountInput, Field, FieldRow, FormFooter, NotesInput, useMoneyField } from '../components/forms'
 import { AccountLogo, BankSelect } from '../components/BankLogo'
 import { usePopover } from '../components/usePopover'
 import type { Account, AccountKind } from '../lib/types'
@@ -32,6 +32,11 @@ function AccountForm({ initial, onDone }: { initial?: Account; onDone: () => voi
     initial ?? { name: '', institution: '', kind: 'checking', purpose: '', categories: [], openingBalance: 0, aliases: [], colorSlot: (s.accounts.length % 6) + 1 },
   )
   const up = (p: Partial<Account>) => setA((x) => ({ ...x, ...p }))
+  // Opening balance is typed in the account's own currency and stored in the main one.
+  const cur0 = initial?.currency && initial.currency !== s.currency ? initial.currency : undefined
+  const m = useMoneyField(cur0
+    ? { original: { amount: +(initial!.openingBalance * rateBetween(s.rates, s.currency, cur0)).toFixed(2), currency: cur0, rate: rateBetween(s.rates, s.currency, cur0) } }
+    : { amount: initial?.openingBalance || undefined })
   const [named, setNamed] = useState(!!initial)
   const [noteOpen, setNoteOpen] = useState(!!initial?.purpose)
   const bankId = a.bankId ?? (initial ? bankOfAccount(initial, s.banks)?.id : undefined)
@@ -48,10 +53,15 @@ function AccountForm({ initial, onDone }: { initial?: Account; onDone: () => voi
       colorSlot: colourSlotFor(bk.color),
       name: named ? x.name : bk.kind === 'cash' ? 'Cash' : `${bk.name} account`,
     }))
+  const onBankPicked = (bk: Bank) => {
+    onBank(bk)
+    // A Nigerian bank usually holds naira: suggest it while nothing is typed yet.
+    if (!initial && !m.amount && bk.group === 'Nigeria') m.setCurrency('NGN')
+  }
 
   const save = () => {
     if (!a.name.trim()) return
-    const clean = { ...a, name: a.name.trim(), last4: a.last4?.trim() || undefined }
+    const clean = { ...a, name: a.name.trim(), last4: a.last4?.trim() || undefined, openingBalance: +(m.inMain || 0), currency: m.currency !== s.currency ? m.currency : undefined }
     if (initial) {
       s.checkpoint()
       s.updateAccount(initial.id, clean)
@@ -67,7 +77,7 @@ function AccountForm({ initial, onDone }: { initial?: Account; onDone: () => voi
   return (
     <form className="stack" style={{ gap: 16 }} onSubmit={(e) => { e.preventDefault(); save() }}>
       <Field label="Bank" help={initial ? undefined : 'Its logo and colour follow, and Kash uses it to tell which statement is which.'}>
-        <BankSelect value={bankId} onChange={onBank} autoFocus={!initial} />
+        <BankSelect value={bankId} onChange={onBankPicked} autoFocus={!initial} />
       </Field>
       <FieldRow>
         <Field label="Name">
@@ -88,8 +98,8 @@ function AccountForm({ initial, onDone }: { initial?: Account; onDone: () => voi
           </div>
         </Field>
       )}
-      <Field label="Opening balance">
-        <AmountInput value={String(a.openingBalance ?? '')} onChange={(v) => up({ openingBalance: Number(v.replace(/,/g, '')) || 0 })} currency={s.currency} label="Opening balance" />
+      <Field label="Opening balance" help={m.help}>
+        <AmountInput value={m.amount} onChange={m.setAmount} currency={m.currency} currencies={m.currencies} onCurrency={m.setCurrency} label="Opening balance" />
       </Field>
       {noteOpen ? (
         <Field label="Notes" counter={`${a.purpose.length}/300`}>
@@ -134,9 +144,18 @@ function RowBody({ a, balance, owed }: { a: Account; balance: number; owed: numb
           </span>
         )}
       </span>
-      <span className="acc-row-bal num">{money(balance)}</span>
+      <span className="acc-row-bal num">{money(balance)}<NativeBal a={a} balance={balance} /></span>
     </>
   )
+}
+
+/** The balance in the account's own currency, when that differs from what's on screen. */
+function NativeBal({ a, balance }: { a: Account; balance: number }) {
+  const main = useStore((s) => s.currency)
+  const shown = useStore((s) => s.displayCurrency || s.currency)
+  const rates = useStore((s) => s.rates)
+  if (!a.currency || a.currency === shown) return null
+  return <span className="acc-native">{moneyIn(balance * rateBetween(rates, main, a.currency), a.currency, { cents: false })}</span>
 }
 
 function TileBody({ a, balance, owed }: { a: Account; balance: number; owed: number }) {
@@ -152,7 +171,7 @@ function TileBody({ a, balance, owed }: { a: Account; balance: number; owed: num
           <span className="acc-row-sub">{[bank?.name ?? a.institution.split('·')[0].trim(), KIND_LABEL[a.kind]].filter(Boolean).join(' · ')}</span>
         </span>
       </span>
-      <span className="acc-tile-bal num">{money(balance)}</span>
+      <span className="acc-tile-bal num">{money(balance)}<NativeBal a={a} balance={balance} /></span>
       {a.purpose && <span className="acc-tile-note">{a.purpose}</span>}
       {pct !== null && (
         <span className="acc-target wide">

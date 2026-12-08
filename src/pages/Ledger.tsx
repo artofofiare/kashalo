@@ -7,7 +7,7 @@ import { money, monthKey, monthLabel, prettyDate, todayISO } from '../lib/format
 import { CATEGORIES } from '../lib/categories'
 import { PageHeader } from '../components/PageHeader'
 import { AccountChip, AskKash, Modal, Seg, useAccountName } from '../components/ui'
-import { AccountSelect, AmountInput, ContactSelect, Field, FieldRow, FormFooter } from '../components/forms'
+import { AccountSelect, AmountInput, ContactSelect, Field, FieldRow, FormFooter, useMoneyField } from '../components/forms'
 import { AccountLogo } from '../components/BankLogo'
 import type { Loan, Transaction } from '../lib/types'
 import { KTable } from '../components/KTable'
@@ -59,16 +59,16 @@ function EntryForm({ accountId, initial, onDone }: { accountId?: string; initial
   const s = useStore()
   const live = s.accounts.filter((a) => !a.archived)
   const [dir, setDir] = useState<'out' | 'in'>(initial && initial.amount > 0 ? 'in' : 'out')
-  const [amount, setAmount] = useState(initial ? String(Math.abs(initial.amount)) : '')
-  const [date, setDate] = useState(initial?.date ?? todayISO())
   const [acc, setAcc] = useState(initial?.accountId ?? accountId ?? live[0]?.id ?? '')
+  const m = useMoneyField({ amount: initial ? Math.abs(initial.amount) : undefined, original: initial?.original, currency: s.accounts.find((a) => a.id === acc)?.currency })
+  const [date, setDate] = useState(initial?.date ?? todayISO())
   const [contactId, setContactId] = useState<string | undefined>(initial?.contactId)
   const [category, setCategory] = useState(initial?.category ?? 'Other')
   const [description, setDescription] = useState(initial?.description ?? '')
-  const n = Number(amount.replace(/,/g, ''))
+  const n = m.inMain
   const save = () => {
     if (!(n > 0) || !acc) return
-    const t = { date, accountId: acc, amount: dir === 'out' ? -n : n, description: description.trim() || s.contacts.find((c) => c.id === contactId)?.name || category, category, kind: (category === 'Transfer' ? 'transfer' : dir === 'out' ? 'expense' : 'income') as Transaction['kind'], contactId }
+    const t = { original: m.original, date, accountId: acc, amount: dir === 'out' ? -n : n, description: description.trim() || s.contacts.find((c) => c.id === contactId)?.name || category, category, kind: (category === 'Transfer' ? 'transfer' : dir === 'out' ? 'expense' : 'income') as Transaction['kind'], contactId }
     if (initial) {
       s.checkpoint()
       s.updateTransaction(initial.id, t)
@@ -86,7 +86,7 @@ function EntryForm({ accountId, initial, onDone }: { accountId?: string; initial
         <button type="button" role="radio" aria-checked={dir === 'in'} className={dir === 'in' ? 'on' : ''} onClick={() => setDir('in')}>Money in</button>
       </div>
       <FieldRow>
-        <Field label="Amount"><AmountInput value={amount} onChange={setAmount} currency={s.currency} autoFocus /></Field>
+        <Field label="Amount" help={m.help}><AmountInput value={m.amount} onChange={m.setAmount} currency={m.currency} currencies={m.currencies} onCurrency={m.setCurrency} autoFocus /></Field>
         <Field label="Date"><input className="input" type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
       </FieldRow>
       <FieldRow>
@@ -111,17 +111,17 @@ function EntryForm({ accountId, initial, onDone }: { accountId?: string; initial
 function LoanForm({ initial, onDone }: { initial?: Loan; onDone: () => void }) {
   const s = useStore()
   const live = s.accounts.filter((a) => !a.archived)
-  const [amount, setAmount] = useState(initial ? String(initial.amount) : '')
+  const m = useMoneyField({ amount: initial?.amount, original: initial?.original })
   const [date, setDate] = useState(initial?.date ?? todayISO())
   const [lender, setLender] = useState(initial?.lenderId ?? live[0]?.id ?? '')
   const [borrower, setBorrower] = useState(initial?.borrowerId ?? live[1]?.id ?? '')
   const [mode, setMode] = useState<Loan['mode']>(initial?.mode ?? 'transfer')
   const [reason, setReason] = useState(initial?.reason ?? '')
-  const n = Number(amount.replace(/,/g, ''))
+  const n = m.inMain
   const ok = n > 0 && lender && borrower && lender !== borrower
   const save = () => {
     if (!ok) return
-    const l = { date, lenderId: lender, borrowerId: borrower, amount: n, reason: reason.trim() || (mode === 'covered' ? 'Covered a cost' : 'Money moved'), mode }
+    const l = { original: m.original, date, lenderId: lender, borrowerId: borrower, amount: n, reason: reason.trim() || (mode === 'covered' ? 'Covered a cost' : 'Money moved'), mode }
     if (initial) {
       s.checkpoint()
       s.updateLoan(initial.id, l)
@@ -139,8 +139,8 @@ function LoanForm({ initial, onDone }: { initial?: Loan; onDone: () => void }) {
         <button type="button" role="radio" aria-checked={mode === 'covered'} className={mode === 'covered' ? 'on' : ''} onClick={() => setMode('covered')}>Covered a cost</button>
       </div>
       <FieldRow>
-        <Field label="Amount"><AmountInput value={amount} onChange={setAmount} currency={s.currency} autoFocus /></Field>
-        <Field label="Date"><input className="input" type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+        <Field label="Amount" help={m.help}><AmountInput value={m.amount} onChange={m.setAmount} currency={m.currency} currencies={m.currencies} onCurrency={m.setCurrency} autoFocus /></Field>
+        <Field label="Date borrowed"><input className="input" type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
       </FieldRow>
       <FieldRow>
         <Field label={mode === 'covered' ? 'Paid by' : 'Taken from'}><AccountSelect value={lender} onChange={setLender} /></Field>

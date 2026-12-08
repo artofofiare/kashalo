@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
-import { Bot, Cpu, Laptop, Sparkles, Download, Upload, RotateCcw, Trash2, ShieldCheck } from 'lucide-react'
+import { Bot, Cpu, Laptop, Sparkles, Download, Upload, RotateCcw, Trash2, ShieldCheck, RefreshCw } from 'lucide-react'
+import { ago } from '../lib/rates'
 import { useStore } from '../lib/store'
 import { useAISettings, ANTHROPIC_MODELS, HF_SUGGESTED, type ProviderId } from '../ai/settings'
 import { useChat } from '../ai/chat'
@@ -18,6 +19,7 @@ const PROVIDERS: { id: ProviderId; title: string; body: string; icon: typeof Bot
 export function Settings() {
   const s = useStore()
   const ai = useAISettings()
+  const [refreshing, setRefreshing] = useState(false)
   const send = useChat((c) => c.send)
   const fileRef = useRef<HTMLInputElement>(null)
   const [showKey, setShowKey] = useState(false)
@@ -107,22 +109,44 @@ export function Settings() {
               </select>
             </Field>
           </FieldRow>
-          <Field label="Rates" help="Used to show amounts in another currency and to read notes like N20,000.">
-            <div className="rates">
-              {DISPLAY_CURRENCIES.filter((c) => c.code !== s.currency).map((c) => (
-                <label key={c.code + s.currency} className="rate-row">
-                  <span className="faint">1 {s.currency} =</span>
-                  <input className="input sm num" inputMode="decimal" defaultValue={+rateBetween(s.rates, s.currency, c.code).toPrecision(6)} onBlur={(e) => s.setRate(c.code, Number(e.target.value.replace(/,/g, '')))} aria-label={`${c.code} per 1 ${s.currency}`} />
-                  <span>{c.flag} {c.code}</span>
-                </label>
-              ))}
+          <Field
+            label="Rates"
+            help={s.ratesLive
+              ? `Live rates, updated ${ago(s.ratesUpdatedAt)}. Amounts typed in another currency (₦50k, £20, 15 euros) are converted with these.`
+              : 'Set by you. Live updates are off until you turn them back on.'}
+          >
+            <div className="rates-head">
+              <label className="switch-row">
+                <input type="checkbox" checked={s.ratesLive} onChange={(e) => s.setRatesLive(e.target.checked)} />
+                <span>Keep rates live</span>
+              </label>
+              <span className="spacer" />
+              <button
+                type="button"
+                className="btn sm ghost"
+                disabled={refreshing}
+                onClick={async () => {
+                  setRefreshing(true)
+                  const r = await s.refreshRates(true)
+                  setRefreshing(false)
+                  s.notify(r === 'updated' ? 'Rates updated' : 'Couldn’t reach the rates service. Using the last rates.')
+                }}
+              >
+                <RefreshCw size={13} className={refreshing ? 'spin' : undefined} /> {refreshing ? 'Updating…' : 'Update now'}
+              </button>
             </div>
-          </Field>
-          <Field label="Currency in your notes" help="Amounts written with it in notes or income are converted at the rate above.">
-            <select className="select" value={s.fx?.currency ?? ''} onChange={(e) => s.setFx(e.target.value ? { currency: e.target.value, rate: rateBetween(s.rates, s.currency, e.target.value) } : null)} aria-label="Second currency">
-              <option value="">None</option>
-              {Object.keys(CURRENCIES).filter((k) => k !== s.currency).map((k) => <option key={k} value={k}>{k}</option>)}
-            </select>
+            <div className="rates">
+              {DISPLAY_CURRENCIES.filter((c) => c.code !== s.currency).map((c) => {
+                const v = +rateBetween(s.rates, s.currency, c.code).toPrecision(6)
+                return (
+                  <label key={c.code + s.currency + v} className="rate-row">
+                    <span className="faint">1 {s.currency} =</span>
+                    <input className="input sm num" inputMode="decimal" defaultValue={v} onBlur={(e) => { const n = Number(e.target.value.replace(/,/g, '')); if (n > 0 && Math.abs(n - v) > 1e-9) s.setRate(c.code, n) }} aria-label={`${c.code} per 1 ${s.currency}`} />
+                    <span>{c.flag} {c.code}</span>
+                  </label>
+                )
+              })}
+            </div>
           </Field>
           <Field label="Income plan" help={s.plan ? s.plan.buckets.map((b) => `${b.name} ${b.percent}%`).join(' · ') : 'How each income is split between your buckets.'}>
             <div className="row" style={{ gap: 6 }}>

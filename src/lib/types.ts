@@ -17,6 +17,8 @@ export interface Account {
   aliases: string[]
   /** Bank from the bank list (or one the user added). Picks the logo and colour, and matches statements. */
   bankId?: string
+  /** The account's own currency, when it isn't the main one. Amounts are still stored in the main currency. */
+  currency?: string
   /** Last 4 digits of the account number, as statements show it. */
   last4?: string
   colorSlot: number
@@ -37,6 +39,8 @@ export interface Transaction {
   source?: EntrySource
   /** Who paid or was paid: a person, organisation, customer or bot from Contacts. */
   contactId?: string
+  /** When written in another currency: the amount as written and the rate used. */
+  original?: ForeignAmount
 }
 
 export type ContactKind = 'person' | 'organisation' | 'customer' | 'bot'
