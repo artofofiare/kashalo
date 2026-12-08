@@ -17,7 +17,7 @@ export function PageHeader<T extends string>({
   tab,
   onTab,
 }: {
-  title: string
+  title: ReactNode
   sub?: ReactNode
   actions?: ReactNode
   tabs?: Tab<T>[]

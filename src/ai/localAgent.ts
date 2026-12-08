@@ -36,6 +36,22 @@ export async function runLocalAgent(text: string, hooks: AgentHooks, exec: Exec)
   try {
     if (!q || /^(help|hi|hello|hey|what can you do)/.test(q)) return { text: HELP, actions }
 
+    // A pasted bank alert (SMS or email): read it into the review list, never straight to the ledger.
+    if (/(debit|credit)\s*alert|\b(amt|acct|a\/c)\s*[:=]|\b(was|been|has been) (debited|credited)\b|\byou(?:'ve| have)? spent\b/i.test(text) && parseMoney(text, s.currency)) {
+      const r = call('read_bank_alerts', { text }) as { new_to_review: number; waiting: number; unmatched_account: number }
+      if (!r.new_to_review) return { text: 'I’ve seen that one already, or couldn’t find an amount in it.', actions, navigateTo: 'bank' }
+      return { text: `Read ${r.new_to_review} transaction${r.new_to_review === 1 ? '' : 's'} from that. They’re waiting on Connect bank for a yes${r.unmatched_account ? `; ${r.unmatched_account} need${r.unmatched_account === 1 ? 's' : ''} an account picked` : ''}.`, actions, navigateTo: 'bank' }
+    }
+    if (/\bbank (password|login|pin)\b|\bpassword safe\b/.test(q)) {
+      return { text: 'I never ask for bank passwords or PINs, and I don’t sign in to bank apps. For now I read the alerts your bank already sends you: paste or forward them and I add them for review. Read-only bank links (Mono, Plaid) come later, through your bank’s own consent screen.', actions }
+    }
+    if (/\b(bank alerts?|alerts work|waiting for review|to review)\b/.test(q)) {
+      const r = call('bank_review') as { description: string; amount: number; account: string | null; looks_like_duplicate: boolean }[]
+      const how = 'Paste the debit or credit alerts your bank sends by SMS or email, here or on Connect bank. I read the amount, date, payee and account on this device, and they wait for your yes before reaching the ledger.'
+      if (!r.length) return { text: `Nothing waiting. ${how}`, actions, navigateTo: 'bank' }
+      return { text: `${r.length} waiting for review:\n${r.slice(0, 6).map((x) => `• ${x.description}: ${money(x.amount, { sign: true })}${x.account ? ` · ${x.account}` : ' · needs an account'}${x.looks_like_duplicate ? ' · maybe already in ledger' : ''}`).join('\n')}`, actions, navigateTo: 'bank' }
+    }
+
     // Income plan: "$500 came into Everyday", "received 2,000 in Bills"
     const income = q.match(/^(?:i\s+)?(?:got|received|income(?: of)?)?\s*(.+?)\s+(?:came into|landed in|arrived in|hit|into|in)\s+(.+?)[.!]?$/)
     if (income && parseAmount(income[1]) && /\b(came|landed|arrived|hit|got|received|income|salary|paid me)\b/.test(q)) {

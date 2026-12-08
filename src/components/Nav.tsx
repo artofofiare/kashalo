@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Home, Percent, Users, Wallet, Sheet, Scale, NotebookPen, FileSearch, Plus, PanelLeft, ChevronDown, X, Mic, CalendarClock } from 'lucide-react'
+import { Home, Percent, Users, Wallet, Sheet, Scale, NotebookPen, FileSearch, Plus, PanelLeft, ChevronDown, X, Mic, CalendarClock, Landmark } from 'lucide-react'
 import { dueWithin } from '../lib/bills'
 import { useStore } from '../lib/store'
 import { useChat } from '../ai/chat'
@@ -94,6 +94,7 @@ export function Nav() {
   const inputs: typeof items = [
     { id: 'note', label: 'Shared note', icon: NotebookPen },
     { id: 'statements', label: 'Statements', icon: FileSearch, count: flags },
+    { id: 'bank', label: 'Connect bank', icon: Landmark, count: s.bankReview.length },
   ]
 
   const renderItem = (it: (typeof items)[number]) =>

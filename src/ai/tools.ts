@@ -282,6 +282,17 @@ export const TOOLS: ToolDef[] = [
     parameters: obj({}),
   },
   {
+    name: 'read_bank_alerts',
+    description: 'Read pasted bank alert SMS or emails (debit/credit) into transactions waiting for review on the Connect bank page. Nothing reaches the ledger until the person says yes. Never ask for bank passwords.',
+    parameters: obj({ text: str('The alerts as pasted, one or many.') }, ['text']),
+    mutates: true,
+  },
+  {
+    name: 'bank_review',
+    description: 'Transactions from bank alerts waiting for review, with the account Kash matched and any that look like duplicates.',
+    parameters: obj({}),
+  },
+  {
     name: 'get_insights',
     description: 'Kash’s proactive read: this week in a few lines, categories running above their usual pace, and a 30-day cash forecast from income, bills and average spending.',
     parameters: obj({}),
@@ -289,7 +300,7 @@ export const TOOLS: ToolDef[] = [
   {
     name: 'open_page',
     description: 'Show a page of the app to the person.',
-    parameters: obj({ page: { type: 'string', enum: ['overview', 'plan', 'accounts', 'contacts', 'ledger', 'balance', 'bills', 'note', 'statements', 'settings'] } }, ['page']),
+    parameters: obj({ page: { type: 'string', enum: ['overview', 'plan', 'accounts', 'contacts', 'ledger', 'balance', 'bills', 'note', 'statements', 'bank', 'settings'] } }, ['page']),
   },
 ]
 
@@ -591,6 +602,18 @@ export function runTool(tool: string, input: Record<string, unknown>): ToolOutco
           goals: s.goals.map((g) => { const st = goalStatus(g, bal, s.plan); return { name: g.name, target: g.target, by: g.date, saved: +st.saved.toFixed(2), percent: Math.round(st.pct), per_month_needed: +st.perMonth.toFixed(2) } }),
         },
         summary: 'Read limits and goals',
+        mutated: false,
+      }
+    }
+    case 'read_bank_alerts': {
+      const n = s.addBankAlerts(String(input.text ?? ''))
+      const st = useStore.getState()
+      return { result: { new_to_review: n, waiting: st.bankReview.length, unmatched_account: st.bankReview.filter((x) => !x.accountId).length }, summary: n ? `${n} bank transaction${n === 1 ? '' : 's'} to review` : 'No new bank transactions', mutated: n > 0, navigateTo: 'bank' }
+    }
+    case 'bank_review': {
+      return {
+        result: s.bankReview.map((x) => ({ date: x.date, description: x.description, amount: x.amount, account: x.accountId ? labelOf(s, x.accountId) : null, category: x.category, looks_like_duplicate: !!x.duplicateOf })),
+        summary: 'Read the bank review list',
         mutated: false,
       }
     }

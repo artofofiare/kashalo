@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { ArrowRight, Bell, TrendingUp, CalendarClock, FileSearch, Gauge, NotebookPen, Scale, Search, Sparkles, Wallet, Receipt, LayoutGrid, Users } from 'lucide-react'
+import { ArrowRight, Bell, TrendingUp, Landmark, CalendarClock, FileSearch, Gauge, NotebookPen, Scale, Search, Sparkles, Wallet, Receipt, LayoutGrid, Users } from 'lucide-react'
 import { labelOf, noteOptions, useStore } from '../lib/store'
 import { useChat } from '../ai/chat'
 import { openLoans, outstanding } from '../lib/finance'
@@ -19,6 +19,7 @@ const PAGES: { id: Page; label: string; words: string }[] = [
   { id: 'balance', label: 'Balance', words: 'balance loans transfers owe' },
   { id: 'note', label: 'Shared note', words: 'shared note to-dos' },
   { id: 'statements', label: 'Statements', words: 'statements csv import' },
+  { id: 'bank', label: 'Connect bank', words: 'bank alerts sms email connect sync mono plaid' },
   { id: 'settings', label: 'Settings', words: 'settings model assistant currency theme backup' },
 ]
 
@@ -122,6 +123,7 @@ export function useNotifications() {
     const first = remind[0]
     items.push({ key: 'bills', icon: CalendarClock, title: remind.length === 1 ? `${first.bill.name} is due ${dueLabel(first.due).text.toLowerCase()}` : `${remind.length} bills due soon`, sub: `${money(remind.reduce((x, r) => x + r.bill.amount, 0))} to cover`, to: 'bills', count: remind.length })
   }
+  if (s.bankReview.length) items.push({ key: 'bank', icon: Landmark, title: `${s.bankReview.length} bank transaction${s.bankReview.length === 1 ? '' : 's'} to review`, sub: 'From your bank alerts', to: 'bank', count: s.bankReview.length })
   if (flags) items.push({ key: 'flags', icon: FileSearch, title: `${flags} statement line${flags === 1 ? '' : 's'} to check`, sub: 'Spotted where balancing is needed', to: 'statements', count: flags })
   return items
 }

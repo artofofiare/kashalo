@@ -64,6 +64,8 @@ const SOURCE_LABEL: Record<EntrySource, string> = {
   statement: 'Statement',
   assistant: 'Kash',
   sample: 'Sample',
+  alert: 'Bank alert',
+  bank: 'Bank',
 }
 export function SourceBadge({ source }: { source: EntrySource }) {
   const color = source === 'assistant' ? 'purple' : source === 'note' ? 'blue' : source === 'statement' ? 'yellow' : 'soft'

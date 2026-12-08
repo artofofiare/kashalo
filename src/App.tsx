@@ -17,6 +17,7 @@ import { Settings } from './pages/Settings'
 import { PlanPage } from './pages/Plan'
 import { PlanSetup } from './components/PlanSetup'
 import { Bills } from './pages/Bills'
+import { Bank } from './pages/Bank'
 import { useReminders } from './lib/reminders'
 import { AuthScreens } from './components/Auth'
 
@@ -34,6 +35,7 @@ const PAGES = {
   bills: Bills,
   note: Note,
   statements: Statements,
+  bank: Bank,
   settings: Settings,
 }
 
@@ -99,7 +101,7 @@ export default function App() {
   // Live exchange rates: on start, then every half hour (it only fetches when they're a few hours old).
   useEffect(() => {
     void useStore.getState().refreshRates()
-    const t = setInterval(() => void useStore.getState().refreshRates(), 30 * 60 * 1000)
+    const t = setInterval(() => { void useStore.getState().refreshRates(); useStore.getState().syncBank() }, 30 * 60 * 1000)
     return () => clearInterval(t)
   }, [])
 

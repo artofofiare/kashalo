@@ -56,7 +56,7 @@ export interface Contact {
   avatar?: string
 }
 
-export type EntrySource = 'manual' | 'note' | 'statement' | 'assistant' | 'sample'
+export type EntrySource = 'manual' | 'note' | 'statement' | 'assistant' | 'sample' | 'alert' | 'bank'
 
 /**
  * Money one account took from (or was covered by) another, which needs paying back.
@@ -265,4 +265,25 @@ export interface Goal {
   createdAt: string
 }
 
-export type Page = 'new' | 'overview' | 'plan' | 'accounts' | 'contacts' | 'ledger' | 'balance' | 'bills' | 'note' | 'statements' | 'settings'
+export type Page = 'new' | 'overview' | 'plan' | 'accounts' | 'contacts' | 'ledger' | 'balance' | 'bills' | 'note' | 'statements' | 'bank' | 'settings'
+
+/** A transaction that came in from a bank connection or a pasted alert, waiting for a yes. */
+export interface BankItem {
+  id: string
+  /** Stable fingerprint, so the same alert is never queued twice. */
+  fp: string
+  date: string
+  /** '' when Kash couldn't tell which account. */
+  accountId: string
+  /** True when Kash matched the account from the alert itself (digits or bank name). */
+  accountGuessed?: boolean
+  /** Signed, in the main currency. */
+  amount: number
+  original?: ForeignAmount
+  description: string
+  category: string
+  /** An entry already in the ledger that looks like the same one. */
+  duplicateOf?: string
+  source: 'alert' | 'mono' | 'plaid'
+  raw?: string
+}

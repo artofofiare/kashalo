@@ -1,8 +1,8 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import type { Bank } from './banks'
-import { customBank } from './banks'
-import type { Account, Bill, Contact, EntrySource, ForeignAmount, FxSetting, Goal, Income, Limit, LoadedStatement, Loan, NoteEdit, NoteState, Page, Plan, Settlement, ShareStatus, StatementFlag, Transaction } from './types'
+import { allBanks, customBank } from './banks'
+import type { Account, BankItem, Bill, Contact, EntrySource, ForeignAmount, FxSetting, Goal, Income, Limit, LoadedStatement, Loan, NoteEdit, NoteState, Page, Plan, Settlement, ShareStatus, StatementFlag, Transaction } from './types'
 import { accountLabel, adviseAll, autoAssign, moveAccount, shareKey, splitIncome } from './plan'
 import { SAMPLE_CONTACTS, buildSampleData } from './sampleData'
 import { applySettlement } from './finance'
@@ -11,6 +11,7 @@ import { buildStatement } from './statement'
 import { DEFAULT_RATES, rateBetween, setFormatCurrency, todayISO, uid } from './format'
 import { fetchLiveRates, ratesStale } from './rates'
 import { dueAfter, nextDue } from './bills'
+import { parseAlerts, toReviewItems } from './bankAlerts'
 
 export interface Data {
   accounts: Account[]
@@ -161,6 +162,24 @@ interface State extends Data {
   /** Last day a reminder went out per bill/alert key, so each fires once a day. Not undoable. */
   notified: Record<string, string>
   markNotified: (key: string) => void
+
+  /** Connect your bank (Beta). Pasted or forwarded alerts, kept so a sync can read them again. */
+  bankInbox: string
+  /** Transactions waiting for a yes before they reach the ledger. */
+  bankReview: BankItem[]
+  /** Fingerprints already queued, added or skipped, so nothing comes in twice. */
+  bankSeen: string[]
+  bankSyncedAt?: string
+  /** The account alerts go to when Kash can't tell from the alert. */
+  bankDefaultAccount?: string
+  setBankDefaultAccount: (id: string) => void
+  /** Adds pasted alerts to the inbox and syncs. Returns how many new items need review. */
+  addBankAlerts: (text: string) => number
+  /** Runs the sources that work today (the alerts inbox) and queues anything new. */
+  syncBank: () => number
+  updateBankItem: (id: string, patch: Partial<BankItem>) => void
+  acceptBankItems: (ids: string[]) => number
+  skipBankItems: (ids: string[]) => void
   setLimit: (l: Omit<Limit, 'id'> & { id?: string }) => void
   removeLimit: (id: string) => void
   setGoal: (g: Omit<Goal, 'id' | 'createdAt'> & { id?: string }) => void
@@ -400,6 +419,49 @@ export const useStore = create<State>()(
       setBillReminders: (billReminders) => set({ billReminders }),
       notified: {},
       markNotified: (key) => set((s) => ({ notified: { ...s.notified, [key]: todayISO() } })),
+
+      bankInbox: '',
+      bankReview: [],
+      bankSeen: [],
+      setBankDefaultAccount: (bankDefaultAccount) => set({ bankDefaultAccount }),
+      addBankAlerts: (text) => {
+        const t = text.trim()
+        if (!t) return 0
+        // Keep the last ~60k characters: plenty for a few months of alerts.
+        set((s) => ({ bankInbox: `${s.bankInbox}\n\n${t}`.trim().slice(-60_000) }))
+        return get().syncBank()
+      },
+      syncBank: () => {
+        const s = get()
+        const seen = new Set(s.bankSeen)
+        const fresh = parseAlerts(s.bankInbox, s.currency).filter((a) => !seen.has(a.fp))
+        const bankNames = Object.fromEntries(allBanks(s.banks).map((b) => [b.id, b.name]))
+        const items = toReviewItems(fresh, { accounts: s.accounts, transactions: s.transactions, main: s.currency, rates: s.rates, defaultAccountId: s.bankDefaultAccount, bankNames })
+        set({ bankReview: [...s.bankReview, ...items], bankSeen: [...s.bankSeen, ...fresh.map((a) => a.fp)].slice(-3000), bankSyncedAt: new Date().toISOString() })
+        return items.length
+      },
+      updateBankItem: (id, patch) => set((s) => ({ bankReview: s.bankReview.map((x) => (x.id === id ? { ...x, ...patch } : x)) })),
+      acceptBankItems: (ids) => {
+        const s = get()
+        const pick = s.bankReview.filter((x) => ids.includes(x.id) && x.accountId)
+        if (!pick.length) return 0
+        s.checkpoint()
+        const txns: Transaction[] = pick.map((x) => ({
+          id: uid('t'),
+          date: x.date,
+          accountId: x.accountId,
+          amount: x.amount,
+          description: x.description,
+          category: x.category,
+          kind: x.amount > 0 ? 'income' : 'expense',
+          source: x.source === 'alert' ? 'alert' : 'bank',
+          ...(x.original ? { original: x.original } : {}),
+        }))
+        const done = new Set(pick.map((x) => x.id))
+        set((st) => ({ transactions: [...st.transactions, ...txns], bankReview: st.bankReview.filter((x) => !done.has(x.id)) }))
+        return txns.length
+      },
+      skipBankItems: (ids) => set((s) => ({ bankReview: s.bankReview.filter((x) => !ids.includes(x.id)) })),
       setLimit: (l) => {
         get().checkpoint()
         set((s) => (l.id && s.limits.some((x) => x.id === l.id)
@@ -624,9 +686,9 @@ export const useStore = create<State>()(
       merge: (persisted, current) => {
         if (!persisted) return current
         const p = persisted as Partial<State>
-        return { ...current, ...p, contacts: p.contacts ?? [], banks: p.banks ?? [], bills: p.bills ?? [], billsDismissed: p.billsDismissed ?? [], limits: p.limits ?? [], goals: p.goals ?? [], displayCurrency: p.displayCurrency ?? p.currency ?? current.displayCurrency, rates: { ...DEFAULT_RATES, ...p.rates } }
+        return { ...current, ...p, contacts: p.contacts ?? [], banks: p.banks ?? [], bills: p.bills ?? [], billsDismissed: p.billsDismissed ?? [], bankReview: p.bankReview ?? [], bankSeen: p.bankSeen ?? [], bankInbox: p.bankInbox ?? '', limits: p.limits ?? [], goals: p.goals ?? [], displayCurrency: p.displayCurrency ?? p.currency ?? current.displayCurrency, rates: { ...DEFAULT_RATES, ...p.rates } }
       },
-      partialize: (s) => ({ ...snapshot(s), currency: s.currency, displayCurrency: s.displayCurrency, rates: s.rates, ratesUpdatedAt: s.ratesUpdatedAt, ratesLive: s.ratesLive, theme: s.theme, profile: s.profile, navCollapsed: s.navCollapsed, planPrompted: s.planPrompted, views: s.views, uses: s.uses, saveNudgeDismissed: s.saveNudgeDismissed, billReminders: s.billReminders, notified: s.notified }),
+      partialize: (s) => ({ ...snapshot(s), currency: s.currency, displayCurrency: s.displayCurrency, rates: s.rates, ratesUpdatedAt: s.ratesUpdatedAt, ratesLive: s.ratesLive, theme: s.theme, profile: s.profile, navCollapsed: s.navCollapsed, planPrompted: s.planPrompted, views: s.views, uses: s.uses, saveNudgeDismissed: s.saveNudgeDismissed, billReminders: s.billReminders, notified: s.notified, bankInbox: s.bankInbox, bankReview: s.bankReview, bankSeen: s.bankSeen, bankSyncedAt: s.bankSyncedAt, bankDefaultAccount: s.bankDefaultAccount }),
       onRehydrateStorage: () => (s) => {
         if (s) applyFormat({ currency: s.currency, displayCurrency: s.displayCurrency ?? s.currency, rates: { ...DEFAULT_RATES, ...s.rates } })
         // Older saves could leave accounts outside every bucket: sort them in.
