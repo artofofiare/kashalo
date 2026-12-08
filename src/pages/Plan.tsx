@@ -56,7 +56,7 @@ export function PlanPage() {
               <i className="dot" style={{ background: color, justifySelf: 'center' }} />
               <span className="lrow-main">
                 <span className="lrow-name">{b.name} <span className="faint" style={{ fontWeight: 400 }}>{b.percent}%</span></span>
-                <span className="lrow-sub">{toSend > 0 ? <span style={{ color: 'var(--warn)' }}>{money(toSend, { cents: false })} to send</span> : `${money(thisMonth, { cents: false })} this month`}</span>
+                <span className="lrow-sub">This month {money(thisMonth, { cents: false })}{toSend > 0 && <span style={{ color: 'var(--warn)' }}> · {money(toSend, { cents: false })} to send</span>}</span>
               </span>
               <span className="logo-stack lrow-hide">{accounts.slice(0, 4).map((a) => <AccountLogo key={a.id} account={a} size={22} />)}</span>
               <span className="lrow-end num" style={{ fontSize: 15, color: 'var(--ink)' }}>{money(total, { cents: false })}</span>
@@ -66,7 +66,7 @@ export function PlanPage() {
         </section>
       ) : (
       <div className="plan-buckets">
-        {rows.map(({ bucket: b, color, accounts, thisMonth, placed, toSend, total }) => {
+        {rows.map(({ bucket: b, color, accounts, thisMonth, toSend, total }) => {
           const floor = floorStatus(b, s)
           return (
             <section key={b.id} className="card plan-bucket" style={{ ['--c' as string]: color }}>
@@ -76,9 +76,10 @@ export function PlanPage() {
                 <span className="spacer" />
                 <span className="plan-pct-tag num">{b.percent}%</span>
               </div>
-              <div className="plan-figure num">{money(total, { cents: false })}</div>
+              <div className="plan-figure num" title="Total">{money(total, { cents: false })}<span className="plan-figure-k">Total</span></div>
               <div className="tiny faint">
-                {toSend > 0 ? <span style={{ color: 'var(--warn)' }}>{money(toSend, { cents: false })} to send</span> : thisMonth > 0 ? `${money(placed, { cents: false })} placed this month` : 'Nothing in yet this month'}
+                This month {money(thisMonth, { cents: false })}
+                {toSend > 0 && <span style={{ color: 'var(--warn)' }}> · {money(toSend, { cents: false })} to send</span>}
               </div>
               <div className="plan-banks">
                 {accounts.length ? accounts.map((a) => <span key={a.id} className="plan-bank"><AccountLogo account={a} size={16} />{a.name}</span>) : <span className="tiny faint">No account yet</span>}

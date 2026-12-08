@@ -545,3 +545,4 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
 .cur-pick .flag { flex: none; width: 30px; height: 30px; display: grid; place-items: center; }
 .cur-pick .flag.sym { font-size: 12px; font-weight: 600; border-radius: 99px; background: var(--sunken); color: var(--ink-2); }
 .auth-forgot { display: flex; justify-content: flex-end; margin-top: -8px; }
+.plan-figure-k { font-size: 11px; letter-spacing: 0; color: var(--ink-3); font-weight: 400; margin-left: 6px; }
