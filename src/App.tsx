@@ -13,6 +13,8 @@ import { Balance } from './pages/Balance'
 import { Note } from './pages/Note'
 import { Statements } from './pages/Statements'
 import { Settings } from './pages/Settings'
+import { PlanPage } from './pages/Plan'
+import { PlanSetup } from './components/PlanSetup'
 
 // Agentation: click-to-annotate feedback toolbar for working with AI agents. Dev builds only.
 const Agentation = import.meta.env.DEV ? lazy(() => import('agentation').then((m) => ({ default: m.Agentation }))) : null
@@ -20,6 +22,7 @@ const Agentation = import.meta.env.DEV ? lazy(() => import('agentation').then((m
 const PAGES = {
   new: New,
   overview: Overview,
+  plan: PlanPage,
   accounts: Accounts,
   ledger: Ledger,
   balance: Balance,
@@ -83,6 +86,15 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
+  // First run: offer the plan chooser once, after the page settles.
+  useEffect(() => {
+    const t = setTimeout(() => {
+      const st = useStore.getState()
+      if (!st.plan && !st.planPrompted && st.accounts.length) st.setPlanSetup('choose')
+    }, 900)
+    return () => clearTimeout(t)
+  }, [])
+
   return (
     <div className="shell soft-on">
       <Nav />
@@ -92,6 +104,7 @@ export default function App() {
         </div>
       </main>
       <Assistant hidden={page === 'new'} />
+      <PlanSetup />
       <Toast />
       {Agentation && (
         <Suspense fallback={null}>

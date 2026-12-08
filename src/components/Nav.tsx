@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { Home, Wallet, Sheet, Scale, NotebookPen, FileSearch, Plus, PanelLeft, ChevronDown, X, Mic } from 'lucide-react'
+import { Home, Percent, Wallet, Sheet, Scale, NotebookPen, FileSearch, Plus, PanelLeft, ChevronDown, X, Mic } from 'lucide-react'
 import { useStore } from '../lib/store'
 import { useChat } from '../ai/chat'
 import { openLoans } from '../lib/finance'
+import { openShares } from '../lib/plan'
 import { AccountButton } from './Account'
 import { useVoiceNote } from '../lib/speech'
 import { appendNoteLine } from '../lib/noteParser'
@@ -77,10 +78,12 @@ export function Nav() {
   const s = useStore()
   const fresh = useChat((c) => c.messages.length === 0)
   const open = openLoans(s.loans).length
+  const todo = openShares(s.incomes).length
   const flags = s.statement?.flags.filter((f) => f.proposal && !f.handled).length ?? 0
 
   const items: { id: Page; label: string; icon: typeof Wallet; count?: number }[] = [
     { id: 'overview', label: 'Home', icon: Home },
+    { id: 'plan', label: 'Plan', icon: Percent, count: todo },
     { id: 'accounts', label: 'Accounts', icon: Wallet },
     { id: 'ledger', label: 'Ledger', icon: Sheet },
     { id: 'balance', label: 'Balance', icon: Scale, count: open },

@@ -198,3 +198,41 @@ button.vz-stage-row { cursor: pointer; }
 .g-level > .stack > .card:last-child { flex: 1; }
 .vz-fill { display: flex; flex-direction: column; }
 .vz-fill-chart { flex: 1; min-height: 150px; }
+
+/* ---------- Plan (income split) ---------- */
+.plan-empty { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 36px 24px; color: var(--ink-2); }
+.plan-empty p { max-width: 52ch; margin: 0 0 6px; }
+.plan-buckets { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+.plan-bucket { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; }
+.plan-pct-tag { font-size: 12px; color: var(--ink-2); background: var(--sunken); border-radius: 999px; padding: 1px 8px; }
+.plan-for { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.plan-figure { font-size: 22px; letter-spacing: -0.02em; color: var(--ink); margin-top: 2px; }
+.plan-meter { height: 6px; border-radius: 999px; background: var(--sunken); overflow: hidden; }
+.plan-meter > span { display: block; height: 100%; background: var(--c); border-radius: 999px; transition: width 500ms var(--ease); }
+.plan-warn { display: flex; align-items: center; gap: 5px; color: var(--warn); background: var(--warn-soft); border-radius: 8px; padding: 4px 8px; }
+.plan-send { align-items: center; }
+.plan-preview { display: flex; flex-direction: column; gap: 6px; background: var(--sunken); border-radius: 12px; padding: 10px 12px; }
+
+.plan-pick { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; text-align: left; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); cursor: pointer; font: inherit; color: var(--ink); transition: border-color 150ms ease, background 150ms ease; }
+.plan-pick:hover { border-color: var(--line-strong); background: var(--sunken); }
+.plan-pick-bar, .plan-left-bar { display: flex; gap: 2px; width: 100%; height: 6px; border-radius: 999px; overflow: hidden; margin-bottom: 6px; }
+.plan-pick-bar i, .plan-left-bar i { display: block; height: 100%; }
+.plan-left-bar { background: var(--sunken); margin: 0; }
+.plan-left { display: flex; flex-direction: column; gap: 6px; }
+.plan-left .small { color: var(--warn); }
+.plan-left.ok .small { color: var(--good); }
+.plan-left.over .small { color: var(--bad); }
+.plan-edit { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 14px; }
+.plan-pct { display: inline-flex; align-items: center; gap: 4px; }
+.plan-pct .input { width: 64px; text-align: right; }
+.plan-accts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.plan-acct { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); font: inherit; font-size: 12px; color: var(--ink-2); cursor: pointer; }
+.plan-acct.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.plan-rec { display: flex; flex-direction: column; gap: 8px; background: var(--sunken); border-radius: 12px; padding: 12px; }
+.plan-rec-row { display: grid; grid-template-columns: 44px 1fr; gap: 8px; align-items: start; }
+.plan-rec-row .num { font-size: 15px; color: var(--ink); }
+.input.sm { height: 28px; padding: 0 8px; font-size: 12.5px; }
+
+.plan-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.plan-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+@media (max-width: 560px) { .plan-fields { grid-template-columns: 1fr; } }

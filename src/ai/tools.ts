@@ -1,4 +1,4 @@
-import { useStore } from '../lib/store'
+import { noteOptions, useStore } from '../lib/store'
 import {
   balances,
   findAccount,
@@ -12,6 +12,7 @@ import {
   spendingByCategory,
 } from '../lib/finance'
 import { parseNote } from '../lib/noteParser'
+import { bucketDebts, bucketPeriod, floorStatus, makePlan, openShares, recommendPlan, adviseAll, shareKey, type Goal } from '../lib/plan'
 import { money, monthKey, todayISO } from '../lib/format'
 import { CATEGORIES, guessCategory } from '../lib/categories'
 import type { Page } from '../lib/types'
@@ -132,9 +133,86 @@ export const TOOLS: ToolDef[] = [
     parameters: obj({}),
   },
   {
+    name: 'get_plan',
+    description: 'The person’s percentage plan (buckets, percents, what each is for, which accounts hold it), this month’s share per bucket, shares still to send, and loans netted between buckets.',
+    parameters: obj({}),
+  },
+  {
+    name: 'recommend_plan',
+    description:
+      'Suggest a percentage plan from four answers. Ask the person for any you do not know: monthly income, monthly essentials cost, main goal (grow / safe / debt) and months of safety buffer. Returns buckets with a one-line reason each; show them and offer to save with set_plan.',
+    parameters: obj(
+      {
+        monthly_income: num('Typical monthly income.'),
+        essentials: num('Monthly cost of rent, food, transport and bills.'),
+        goal: { type: 'string', enum: ['grow', 'safe', 'debt'] },
+        buffer_months: num('Months of essentials to keep as a safety buffer.'),
+      },
+      ['monthly_income', 'essentials', 'goal', 'buffer_months'],
+    ),
+  },
+  {
+    name: 'set_plan',
+    description: 'Create or replace the percentage plan. Percents must add up to 100. Accounts are names or ids; the first account of a bucket is where its shares are sent.',
+    parameters: obj(
+      {
+        name: str('Plan name, e.g. "Growth first".'),
+        buckets: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              name: str('Bucket name.'),
+              percent: num('Percent of each income.'),
+              purpose: str('What it is for.'),
+              used_for: { type: 'array', items: { type: 'string' } },
+              accounts: { type: 'array', items: { type: 'string' } },
+              floor_months: num('Optional: keep at least this many months of essentials in it.'),
+            },
+            required: ['name', 'percent'],
+            additionalProperties: false,
+          },
+        },
+      },
+      ['name', 'buckets'],
+    ),
+    mutates: true,
+  },
+  {
+    name: 'log_income',
+    description: 'Record money that came into an account and split it by the plan into shares to send. Use currency + rate when the amount is in the second currency.',
+    parameters: obj(
+      {
+        amount: num('Amount as received.'),
+        account: str('Account it came into. Name or id.'),
+        currency: str('Optional currency code of the amount, e.g. NGN, when not the main currency.'),
+        rate: num('Units of that currency per one main-currency unit, e.g. 1350.'),
+        note: str('Who or what it was from.'),
+        date: str('YYYY-MM-DD, default today.'),
+      },
+      ['amount', 'account'],
+    ),
+    mutates: true,
+  },
+  {
+    name: 'mark_share',
+    description: 'Mark one bucket’s share of an income as sent, part-sent (with amount) or kept in the receiving account. Use get_plan for income ids and bucket names.',
+    parameters: obj(
+      {
+        income_id: str('Income id from get_plan.'),
+        bucket: str('Bucket name.'),
+        status: { type: 'string', enum: ['sent', 'part', 'kept'] },
+        amount: num('For "part" (or a different sent amount): how much was sent.'),
+        note: str('Optional note.'),
+      },
+      ['income_id', 'bucket', 'status'],
+    ),
+    mutates: true,
+  },
+  {
     name: 'open_page',
     description: 'Show a page of the app to the person.',
-    parameters: obj({ page: { type: 'string', enum: ['overview', 'accounts', 'ledger', 'balance', 'note', 'statements', 'settings'] } }, ['page']),
+    parameters: obj({ page: { type: 'string', enum: ['overview', 'plan', 'accounts', 'ledger', 'balance', 'note', 'statements', 'settings'] } }, ['page']),
   },
 ]
 
@@ -248,7 +326,7 @@ export function runTool(tool: string, input: Record<string, unknown>): ToolOutco
       }
     }
     case 'read_shared_note': {
-      const entries = parseNote(s.note.text, s.accounts)
+      const entries = parseNote(s.note.text, s.accounts, noteOptions(s))
       return {
         result: entries.map((e) =>
           e.kind === 'unclear'
@@ -283,6 +361,81 @@ export function runTool(tool: string, input: Record<string, unknown>): ToolOutco
         navigateTo: 'statements',
       }
     }
+    case 'get_plan': {
+      if (!s.plan) return { result: { plan: null, hint: 'No plan yet. Offer presets (50/30/20, Growth first 50/20/15/15, 70/20/10) or recommend_plan.' }, summary: 'No plan set up yet', mutated: false }
+      const plan = s.plan
+      const todos = openShares(s.incomes)
+      const advice = adviseAll(s.incomes, s.loans)
+      return {
+        result: {
+          name: plan.name,
+          buckets: plan.buckets.map((b) => ({ name: b.name, percent: b.percent, purpose: b.purpose, used_for: b.usedFor, accounts: b.accountIds.map(name), floor_months: b.floorMonths ?? null, floor: floorStatus(b, s) })),
+          this_month: bucketPeriod(plan, s.incomes).map((r) => ({ bucket: r.bucket.name, share: r.share, placed: r.done, to_send: r.toSend })),
+          to_send: todos.map(({ income, share }) => {
+            const adv = advice.get(shareKey(income.id, share.bucketId))
+            return { income_id: income.id, date: income.date, bucket: plan.buckets.find((b) => b.id === share.bucketId)?.name, from: name(income.accountId), to: name(share.toAccountId), send_now: adv?.send, netted_against_loans: adv?.netted }
+          }),
+          between_buckets: bucketDebts(plan, s.loans),
+        },
+        summary: `Read your plan · ${todos.length} share${todos.length === 1 ? '' : 's'} to send`,
+        mutated: false,
+      }
+    }
+    case 'recommend_plan': {
+      const buckets = recommendPlan({ monthlyIncome: Number(input.monthly_income), essentials: Number(input.essentials), goal: (input.goal as Goal) ?? 'grow', bufferMonths: Number(input.buffer_months) || 3 })
+      return { result: { buckets: buckets.map((b) => ({ name: b.name, percent: b.percent, purpose: b.purpose, reason: b.reason, floor_months: b.floorMonths ?? null })) }, summary: `Suggested ${buckets.map((b) => `${b.name} ${b.percent}%`).join(' · ')}`, mutated: false }
+    }
+    case 'set_plan': {
+      const raw = (input.buckets as { name: string; percent: number; purpose?: string; used_for?: string[]; accounts?: string[]; floor_months?: number }[]) ?? []
+      const total = raw.reduce((x, b) => x + Number(b.percent), 0)
+      if (Math.abs(total - 100) > 0.01) throw new Error(`Percents add up to ${total}, not 100.`)
+      const plan = makePlan(String(input.name || 'My plan'), raw.map((b) => ({
+        name: b.name,
+        percent: Number(b.percent),
+        purpose: b.purpose ?? '',
+        usedFor: b.used_for ?? [],
+        accountIds: (b.accounts ?? []).map((a) => need(findAccount(s.accounts, a), a).id),
+        floorMonths: b.floor_months || undefined,
+      })))
+      s.setPlan(plan)
+      return { result: { ok: true }, summary: `Saved plan ${plan.name}: ${plan.buckets.map((b) => `${b.name} ${b.percent}%`).join(' · ')}`, mutated: true, navigateTo: 'plan' }
+    }
+    case 'log_income': {
+      if (!s.plan) throw new Error('There is no plan yet, so income cannot be split. Set one up first (set_plan or recommend_plan).')
+      const acc = need(findAccount(s.accounts, input.account as string), input.account)
+      const raw = Math.abs(Number(input.amount))
+      const cur = (input.currency as string | undefined)?.toUpperCase()
+      const foreign = cur && cur !== s.currency
+      const rate = Number(input.rate) || (foreign && s.fx?.currency === cur ? s.fx.rate : 0)
+      if (foreign && !rate) throw new Error(`I need the rate for ${cur}: how many ${cur} make one ${s.currency}?`)
+      const amount = foreign ? +(raw / rate).toFixed(2) : raw
+      if (foreign) s.setFx({ currency: cur!, rate })
+      const inc = useStore.getState().logIncome({ amount, accountId: acc.id, date: (input.date as string) || todayISO(), note: input.note as string | undefined, original: foreign ? { amount: raw, currency: cur!, rate } : undefined })
+      if (!inc) throw new Error('Could not log that income.')
+      const now = useStore.getState()
+      const advice = adviseAll(now.incomes, now.loans)
+      return {
+        result: {
+          income_id: inc.id,
+          amount: inc.amount,
+          shares: inc.shares.map((sh) => {
+            const adv = advice.get(shareKey(inc.id, sh.bucketId))
+            return { bucket: now.plan!.buckets.find((b) => b.id === sh.bucketId)?.name, amount: sh.amount, status: sh.status, send_to: name(sh.toAccountId), send_now: adv?.send ?? 0, netted_against_loans: adv?.netted ?? 0 }
+          }),
+        },
+        summary: `Logged ${money(inc.amount)} into ${acc.name} and split it by ${now.plan!.name}`,
+        mutated: true,
+        navigateTo: 'plan',
+      }
+    }
+    case 'mark_share': {
+      const inc = s.incomes.find((i) => i.id === input.income_id)
+      const b = s.plan?.buckets.find((x) => x.name.toLowerCase() === String(input.bucket).toLowerCase())
+      if (!inc || !b) throw new Error('No matching income or bucket. Use get_plan first.')
+      const status = input.status as 'sent' | 'part' | 'kept'
+      s.markShare(inc.id, b.id, status, { amount: input.amount ? Number(input.amount) : undefined, note: input.note as string | undefined })
+      return { result: { ok: true }, summary: `${b.name} share marked ${status}`, mutated: true }
+    }
     case 'open_page': {
       const page = input.page as Page
       return { result: { ok: true }, summary: `Opened ${page}`, mutated: false, navigateTo: page }
@@ -300,5 +453,7 @@ export function contextSnapshot(): string {
     .map((a) => `- ${a.name} (${a.institution}; ${a.kind}) balance ${money(b[a.id])}${a.target ? `, target ${money(a.target)}` : ''}. For: ${a.purpose}`)
   const open = openLoans(s.loans)
   const loans = open.map((l) => `- ${name(l.borrowerId)} owes ${name(l.lenderId)} ${money(outstanding(l))} (${l.reason}, ${l.date}, id ${l.id})`)
-  return [`Accounts:`, ...lines, '', `Open loans (${open.length}):`, ...(loans.length ? loans : ['- none'])].join('\n')
+  const plan = s.plan ? [`Plan "${s.plan.name}": ${s.plan.buckets.map((b) => `${b.name} ${b.percent}% (in ${b.accountIds.map(name).join(', ') || 'no account yet'})`).join('; ')}. Shares still to send: ${openShares(s.incomes).length}.`] : ['No income plan yet.']
+  const fx = s.fx ? [`Second currency: ${s.fx.currency}, 1 ${s.currency} = ${s.fx.rate} ${s.fx.currency}.`] : []
+  return [`Accounts:`, ...lines, '', `Open loans (${open.length}):`, ...(loans.length ? loans : ['- none']), '', ...plan, ...fx].join('\n')
 }

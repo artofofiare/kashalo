@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { ArrowRight, Bell, FileSearch, NotebookPen, Scale, Search, Sparkles, Wallet, Receipt, LayoutGrid } from 'lucide-react'
-import { useStore } from '../lib/store'
+import { noteOptions, useStore } from '../lib/store'
 import { useChat } from '../ai/chat'
 import { openLoans, outstanding } from '../lib/finance'
 import { parseNote } from '../lib/noteParser'
@@ -97,7 +97,7 @@ export function useNotifications() {
   const s = useStore()
   const open = openLoans(s.loans)
   const owed = open.reduce((x, l) => x + outstanding(l), 0)
-  const lines = parseNote(s.note.text, s.accounts).filter((e) => e.kind !== 'unclear' && !s.note.imported.includes(e.fingerprint)).length
+  const lines = parseNote(s.note.text, s.accounts, noteOptions(s)).filter((e) => e.kind !== 'unclear' && !s.note.imported.includes(e.fingerprint)).length
   const flags = s.statement?.flags.filter((f) => f.proposal && !f.handled).length ?? 0
   const items: { key: string; icon: typeof Bell; title: string; sub: string; to: Page; count: number }[] = []
   if (open.length) items.push({ key: 'loans', icon: Scale, title: `${open.length} open loan${open.length === 1 ? '' : 's'} to balance`, sub: `${money(owed)} to send back between accounts`, to: 'balance', count: open.length })

@@ -20,6 +20,7 @@ import { Heatmap } from '../components/viz/Heatmap'
 import { Sankey, type FlowNode } from '../components/viz/Sankey'
 import { Gauge } from '../components/viz/Gauge'
 import { KTable } from '../components/KTable'
+import { ToSendCard } from './Plan'
 import { Chip } from '@/components/base/badges/chip'
 import type { Page } from '../lib/types'
 
@@ -639,6 +640,7 @@ function SoftHome() {
           <CategoryCard horizontal />
         </div>
         <div className="stack" style={{ gap: 16, minWidth: 0 }}>
+          <ToSendCard />
           <ToBalanceCard />
           <SpendingCard />
           <WeekdayCard />

@@ -52,6 +52,77 @@ export interface Loan {
   status: 'open' | 'balanced'
   balancedAt?: string
   source: EntrySource
+  /** When the entry was written in a second currency: the amount as written and the rate used. */
+  original?: ForeignAmount
+}
+
+/** An amount written in a second currency, e.g. ₦14,500 at 1,350 per dollar. */
+export interface ForeignAmount {
+  amount: number
+  currency: string
+  /** Units of `currency` per one unit of the main currency. */
+  rate: number
+}
+
+/** The second currency the person also uses, and how many of it make one of the main currency. */
+export interface FxSetting {
+  currency: string
+  rate: number
+}
+
+/** One slice of a percentage plan, e.g. "Essentials, 20%, rent and food, held in Bills". */
+export interface Bucket {
+  id: string
+  name: string
+  percent: number
+  /** What this money is for, in the person's own words. */
+  purpose: string
+  /** Short "used for" tags: rent, food, courses… */
+  usedFor: string[]
+  /** Accounts that hold this bucket's money. The first is where new shares are sent. */
+  accountIds: string[]
+  /** Keep at least this many months of the essentials baseline here; warn below it. */
+  floorMonths?: number
+  /** Optional split inside the bucket, e.g. 50% active / 50% pending. Percents of this bucket. */
+  split?: { label: string; percent: number }[]
+}
+
+/** A percentage plan: how every income is divided. */
+export interface Plan {
+  id: string
+  name: string
+  buckets: Bucket[]
+  createdAt: string
+}
+
+export type ShareStatus = 'todo' | 'sent' | 'part' | 'kept'
+
+/** One bucket's slice of an income, and whether it has been moved to the bucket's account. */
+export interface Share {
+  bucketId: string
+  amount: number
+  /** Where the share should go; the receiving account when the bucket already lives there. */
+  toAccountId: string
+  status: ShareStatus
+  /** How much was actually sent so far. */
+  sent: number
+  note?: string
+  doneAt?: string
+}
+
+/** Money that came in, split by the plan into shares. */
+export interface Income {
+  id: string
+  date: string
+  accountId: string
+  /** In the main currency. */
+  amount: number
+  original?: ForeignAmount
+  note?: string
+  planId: string
+  shares: Share[]
+  /** Ledger entries this income created (the income itself and any sends), removed with it. */
+  txnIds?: string[]
 }
 
 /** A repayment actually sent from one account to another. */
@@ -100,4 +171,4 @@ export interface LoadedStatement {
   loadedAt: string
 }
 
-export type Page = 'new' | 'overview' | 'accounts' | 'ledger' | 'balance' | 'note' | 'statements' | 'settings'
+export type Page = 'new' | 'overview' | 'plan' | 'accounts' | 'ledger' | 'balance' | 'note' | 'statements' | 'settings'

@@ -99,6 +99,21 @@ export function Settings() {
               {Object.entries(CURRENCIES).map(([k, v]) => <option key={k} value={k}>{v.symbol} {k} · {v.label}</option>)}
             </select>
           </Field>
+          <Field label="Second currency" help="Amounts written with it in notes or income (e.g. N14,500) are converted at this rate.">
+            <div className="row small" style={{ gap: 6 }}>
+              <select className="select" style={{ width: 96 }} value={s.fx?.currency ?? ''} onChange={(e) => s.setFx(e.target.value ? { currency: e.target.value, rate: s.fx?.rate ?? 1 } : null)} aria-label="Second currency">
+                <option value="">None</option>
+                {Object.keys(CURRENCIES).filter((k) => k !== s.currency).map((k) => <option key={k} value={k}>{k}</option>)}
+              </select>
+              {s.fx && <>1 {s.currency} = <input className="input" style={{ width: 90 }} inputMode="decimal" defaultValue={s.fx.rate} onBlur={(e) => Number(e.target.value) > 0 && s.setFx({ ...s.fx!, rate: Number(e.target.value) })} aria-label="Rate" /> {s.fx.currency}</>}
+            </div>
+          </Field>
+          <Field label="Income plan" help={s.plan ? s.plan.buckets.map((b) => `${b.name} ${b.percent}%`).join(' · ') : 'How each income is split between your buckets.'}>
+            <div className="row" style={{ gap: 6 }}>
+              <button className="btn sm" onClick={() => s.setPlanSetup(s.plan ? 'build' : 'choose')}>{s.plan ? `Edit ${s.plan.name}` : 'Choose your plan'}</button>
+              {s.plan && <button className="btn sm ghost" onClick={() => s.setPlanSetup('choose')}>Switch plan</button>}
+            </div>
+          </Field>
           <Field label="Appearance">
             <Seg value={s.theme} onChange={s.setTheme} options={[{ value: 'system', label: 'System' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }]} />
           </Field>
