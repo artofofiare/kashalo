@@ -80,11 +80,11 @@ function NetWorthCard() {
         <LineChartViz data={series.map((p) => ({ key: p.date, value: p.total }))} height={190} onActive={setHover} />
       </div>
 
-      <div className="underline-tabs" style={{ marginTop: 14, marginLeft: -20, marginRight: -20, marginBottom: 12 }}>
-        <button className={side === 'assets' ? 'on' : ''} onClick={() => setSide('assets')}>
+      <div className="seg seg-fill" role="tablist" aria-label="Assets or liabilities" style={{ margin: '14px 0 12px' }}>
+        <button role="tab" aria-selected={side === 'assets'} className={side === 'assets' ? 'on' : ''} onClick={() => setSide('assets')}>
           Assets <span className="v num">{money(assetTotal, { cents: false })}</span>
         </button>
-        <button className={side === 'liabilities' ? 'on' : ''} onClick={() => setSide('liabilities')}>
+        <button role="tab" aria-selected={side === 'liabilities'} className={side === 'liabilities' ? 'on' : ''} onClick={() => setSide('liabilities')}>
           Liabilities <span className="v num">{money(liabTotal, { cents: false })}</span>
         </button>
       </div>
@@ -574,7 +574,7 @@ function SoftHome() {
       <div className="soft-top">
         <SearchBox />
         <div className="row" style={{ justifyContent: 'flex-end', gap: 10 }}>
-          <div className="seg soft-seg" role="tablist" aria-label="Home view">
+          <div className="seg" role="tablist" aria-label="Home view">
             {(['overview', 'reports'] as const).map((t) => (
               <button key={t} className={t === tab ? 'on' : ''} role="tab" aria-selected={t === tab} onClick={() => setTab(t)}>{t === 'overview' ? 'Overview' : 'Reports'}</button>
             ))}

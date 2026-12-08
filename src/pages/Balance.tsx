@@ -94,8 +94,8 @@ export function Balance() {
 
       <section className="card">
         <div className="row wrap" style={{ alignItems: 'center', gap: 28 }}>
-          <div style={{ width: 200, flex: 'none' }}>
-            <Scale owed={owedToSavings * 2 - total} total={total} />
+          <div style={{ width: 220, flex: 'none' }}>
+            <Scale out={total} back={s.loans.reduce((x, l) => x + l.repaid, 0)} />
           </div>
           <div style={{ flex: '1 1 320px' }}>
             <div className="eyebrow">Still to balance</div>
@@ -182,34 +182,42 @@ export function Balance() {
           <div className="small muted" style={{ marginBottom: 10 }}>
             What you queued from the note, statements and bank alerts. Nothing changes your accounts until you mark it sent or received.
           </div>
-          <div className="list queue-list">
+          <div className="queue-list">
             {open.length === 0 && s.bankReview.length === 0 && <Empty title="Queue is empty">Queue lines from your shared note and they land here.</Empty>}
             {[...s.bankReview].sort((a, b) => b.date.localeCompare(a.date)).map((x) => (
-              <div className="list-row q-row" key={x.id} data-focus={`in:${x.id}`}>
+              <div className="q-row" key={x.id} data-focus={`in:${x.id}`}>
                 <span className="q-kind in">In</span>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div className="q-title">{x.description}</div>
-                  <div className="tiny faint row" style={{ gap: 5 }}>
-                    {prettyDate(x.date)} · {x.accountId ? <>into <AccountChip id={x.accountId} muted /></> : <select className="select sm" aria-label="Which account" value="" onChange={(e) => s.updateBankItem(x.id, { accountId: e.target.value })}><option value="">Which account?</option>{s.accounts.filter((a) => !a.archived).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>}
-                    {x.duplicateOf && <span className="badge warn">Already in ledger?</span>}
+                <div className="q-main">
+                  <div className="q-line">
+                    <span className="q-title">{x.description}</span>
+                    <span className="num q-amt pos">{money(x.amount, { sign: true })}</span>
+                  </div>
+                  <div className="q-line">
+                    <span className="tiny faint q-meta">
+                      {prettyDate(x.date)} · {x.accountId ? <>into <AccountChip id={x.accountId} muted /></> : <select className="select sm" aria-label="Which account" value="" onChange={(e) => s.updateBankItem(x.id, { accountId: e.target.value })}><option value="">Which account?</option>{s.accounts.filter((a) => !a.archived).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>}
+                      {x.duplicateOf && <span className="badge warn">Already in ledger?</span>}
+                    </span>
+                    <span className="q-acts">
+                      <button className="icon-btn" aria-label={`Remove ${x.description} from the queue`} title="Remove" onClick={() => s.skipBankItems([x.id])}><X size={14} /></button>
+                      <button className="btn xs" disabled={!x.accountId} onClick={() => { s.acceptBankItems([x.id]); s.notify(`Received · ${x.description}`, true) }}>Mark received</button>
+                    </span>
                   </div>
                 </div>
-                <span className="num q-amt pos">{money(x.amount, { sign: true })}</span>
-                <button className="btn sm" disabled={!x.accountId} onClick={() => { s.acceptBankItems([x.id]); s.notify(`Received · ${x.description}`, true) }}>Mark received</button>
-                <button className="icon-btn" aria-label={`Remove ${x.description} from the queue`} title="Remove" onClick={() => s.skipBankItems([x.id])}><X size={14} /></button>
               </div>
             ))}
             {[...open].sort((a, b) => b.date.localeCompare(a.date)).map((l) => (
-              <div className="list-row q-row" key={l.id} data-focus={`loan:${l.id}`}>
+              <div className="q-row" key={l.id} data-focus={`loan:${l.id}`}>
                 <span className="q-kind owe">Owed</span>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div className="q-title">{l.reason}</div>
-                  <div className="tiny faint row" style={{ gap: 5 }}>
-                    {prettyDate(l.date)} · <AccountChip id={l.borrowerId} muted /> sends <AccountChip id={l.lenderId} muted />
+                <div className="q-main">
+                  <div className="q-line">
+                    <span className="q-title">{l.reason}</span>
+                    <span className="num q-amt">{money(outstanding(l))}</span>
+                  </div>
+                  <div className="q-line">
+                    <span className="tiny faint q-meta">{prettyDate(l.date)} · <AccountChip id={l.borrowerId} muted /> → <AccountChip id={l.lenderId} muted /></span>
+                    <button className="btn xs" onClick={() => { s.markLoansBalanced([l.id]); s.notify(`Sent · ${l.reason}`, true) }}>Mark sent</button>
                   </div>
                 </div>
-                <span className="num q-amt">{money(outstanding(l))}</span>
-                <button className="btn sm" onClick={() => { s.markLoansBalanced([l.id]); s.notify(`Sent · ${l.reason}`, true) }}>Mark sent</button>
               </div>
             ))}
           </div>
