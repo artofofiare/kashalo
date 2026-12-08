@@ -219,4 +219,50 @@ export interface LoadedStatement {
   loadedAt: string
 }
 
-export type Page = 'new' | 'overview' | 'plan' | 'accounts' | 'contacts' | 'ledger' | 'balance' | 'note' | 'statements' | 'settings'
+export type Cadence = 'weekly' | 'monthly' | 'quarterly' | 'yearly'
+
+/** A bill or subscription that comes round on a schedule. */
+export interface Bill {
+  id: string
+  name: string
+  /** In the main currency. */
+  amount: number
+  original?: ForeignAmount
+  cadence: Cadence
+  /** The next time it's due (YYYY-MM-DD). */
+  nextDate: string
+  /** Where it's paid from; its bucket follows from the plan. */
+  accountId?: string
+  category?: string
+  /** How many days before the due date to remind. */
+  remindDays: number
+  source: 'detected' | 'manual'
+  /** The payee key it was spotted from, so the same one isn't suggested twice. */
+  key?: string
+  lastPaid?: string
+}
+
+/** A monthly spending cap on one category, optionally inside a plan bucket. */
+export interface Limit {
+  id: string
+  category: string
+  /** Per month, in the main currency. */
+  amount: number
+  bucketId?: string
+}
+
+/** Something to save up for, by a date. */
+export interface Goal {
+  id: string
+  name: string
+  /** In the main currency. */
+  target: number
+  /** YYYY-MM-DD */
+  date: string
+  /** Progress follows this account's balance, or else the bucket's accounts. */
+  accountId?: string
+  bucketId?: string
+  createdAt: string
+}
+
+export type Page = 'new' | 'overview' | 'plan' | 'accounts' | 'contacts' | 'ledger' | 'balance' | 'bills' | 'note' | 'statements' | 'settings'

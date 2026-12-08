@@ -85,7 +85,6 @@ export function daysBetween(a: string, b: string) {
 
 export const uid = (p = 'id') => `${p}_${Math.random().toString(36).slice(2, 9)}${Date.now().toString(36).slice(-3)}`
 
-/** Parses "1,200", "1.2k", "$45.50", "₦50,000" into a number. */
 const SYMBOLS: Record<string, string> = { '₦': 'NGN', '£': 'GBP', '€': 'EUR', '₵': 'GHS', ksh: 'KES', n: 'NGN', r: 'ZAR' }
 const WORDS: Record<string, string> = {
   naira: 'NGN', dollar: 'USD', dollars: 'USD', bucks: 'USD', euro: 'EUR', euros: 'EUR', pound: 'GBP', pounds: 'GBP', quid: 'GBP',
@@ -135,6 +134,7 @@ export function convert(amount: number, from: string, to: string, rates: Record<
   return { amount: +(amount / perTo).toFixed(2), rate: perTo }
 }
 
+/** Parses "1,200", "1.2k", "$45.50", "₦50,000" into a number. */
 export function parseAmount(raw: string): number | null {
   const m = raw.replace(/[,\s]/g, '').match(/-?\d+(?:\.\d+)?(k|m)?/i)
   if (!m) return null

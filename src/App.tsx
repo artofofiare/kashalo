@@ -16,6 +16,8 @@ import { Statements } from './pages/Statements'
 import { Settings } from './pages/Settings'
 import { PlanPage } from './pages/Plan'
 import { PlanSetup } from './components/PlanSetup'
+import { Bills } from './pages/Bills'
+import { useReminders } from './lib/reminders'
 import { AuthScreens } from './components/Auth'
 
 // Agentation: click-to-annotate feedback toolbar for working with AI agents. Dev builds only.
@@ -29,6 +31,7 @@ const PAGES = {
   contacts: Contacts,
   ledger: Ledger,
   balance: Balance,
+  bills: Bills,
   note: Note,
   statements: Statements,
   settings: Settings,
@@ -90,6 +93,8 @@ export default function App() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
+
+  useReminders()
 
   // Live exchange rates: on start, then every half hour (it only fetches when they're a few hours old).
   useEffect(() => {

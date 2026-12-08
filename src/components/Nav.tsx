@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Home, Percent, Users, Wallet, Sheet, Scale, NotebookPen, FileSearch, Plus, PanelLeft, ChevronDown, X, Mic } from 'lucide-react'
+import { Home, Percent, Users, Wallet, Sheet, Scale, NotebookPen, FileSearch, Plus, PanelLeft, ChevronDown, X, Mic, CalendarClock } from 'lucide-react'
+import { dueWithin } from '../lib/bills'
 import { useStore } from '../lib/store'
 import { useChat } from '../ai/chat'
 import { openLoans } from '../lib/finance'
@@ -88,6 +89,7 @@ export function Nav() {
     { id: 'contacts', label: 'Contacts', icon: Users },
     { id: 'ledger', label: 'Ledger', icon: Sheet },
     { id: 'balance', label: 'Balance', icon: Scale, count: open },
+    { id: 'bills', label: 'Bills', icon: CalendarClock, count: dueWithin(s.bills, 3).length },
   ]
   const inputs: typeof items = [
     { id: 'note', label: 'Shared note', icon: NotebookPen },

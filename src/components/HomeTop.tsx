@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react'
-import { ArrowRight, Bell, FileSearch, NotebookPen, Scale, Search, Sparkles, Wallet, Receipt, LayoutGrid, Users } from 'lucide-react'
+import { ArrowRight, Bell, CalendarClock, FileSearch, NotebookPen, Scale, Search, Sparkles, Wallet, Receipt, LayoutGrid, Users } from 'lucide-react'
 import { labelOf, noteOptions, useStore } from '../lib/store'
 import { useChat } from '../ai/chat'
 import { openLoans, outstanding } from '../lib/finance'
 import { parseNote } from '../lib/noteParser'
+import { dueLabel, toRemind } from '../lib/bills'
 import { money, prettyDate } from '../lib/format'
 import { usePopover } from './usePopover'
 import type { Page } from '../lib/types'
@@ -107,6 +108,11 @@ export function useNotifications() {
   const items: { key: string; icon: typeof Bell; title: string; sub: string; to: Page; count: number }[] = []
   if (open.length) items.push({ key: 'loans', icon: Scale, title: `${open.length} open loan${open.length === 1 ? '' : 's'} to balance`, sub: `${money(owed)} to send back between accounts`, to: 'balance', count: open.length })
   if (lines) items.push({ key: 'note', icon: NotebookPen, title: `${lines} new line${lines === 1 ? '' : 's'} in your shared note`, sub: 'Turn them into to-dos', to: 'note', count: lines })
+  const remind = toRemind(s.bills)
+  if (remind.length) {
+    const first = remind[0]
+    items.push({ key: 'bills', icon: CalendarClock, title: remind.length === 1 ? `${first.bill.name} is due ${dueLabel(first.due).text.toLowerCase()}` : `${remind.length} bills due soon`, sub: `${money(remind.reduce((x, r) => x + r.bill.amount, 0))} to cover`, to: 'bills', count: remind.length })
+  }
   if (flags) items.push({ key: 'flags', icon: FileSearch, title: `${flags} statement line${flags === 1 ? '' : 's'} to check`, sub: 'Spotted where balancing is needed', to: 'statements', count: flags })
   return items
 }

@@ -593,3 +593,21 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
 .switch-row input:checked::after { transform: translateX(12px); }
 .spin { animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+/* ---------- Bills ---------- */
+.bills-hero { display: flex; align-items: flex-start; gap: 16px; }
+.bills-hero > div { flex: 1; display: flex; flex-direction: column; gap: 6px; }
+.bill-list { display: flex; flex-direction: column; }
+.bill-row { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto auto auto 30px; align-items: center; gap: 12px; padding: 10px 4px; border-top: 1px solid var(--line); }
+.bill-row:first-child { border-top: 0; }
+.bill-blank { width: 32px; height: 32px; border-radius: 10px; background: var(--sunken); }
+.bill-main { display: flex; flex-direction: column; min-width: 0; }
+.bill-name { font-weight: 500; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bill-sub { font-size: 12px; color: var(--ink-3); display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; overflow: hidden; }
+.bill-sub .dot { width: 7px; height: 7px; }
+.bill-due { font-size: 12px; color: var(--ink-3); white-space: nowrap; }
+.bill-due.warn { color: var(--warn); font-weight: 500; }
+.bill-due.bad { color: var(--bad); font-weight: 500; }
+.bill-amt { font-weight: 500; min-width: 72px; text-align: right; }
+.bill-pay-gap { width: 0; }
+@container (max-width: 560px) { .bill-row { grid-template-columns: 32px minmax(0, 1fr) auto 30px; } .bill-row .bill-due { display: none; } .bill-row .btn { display: none; } }

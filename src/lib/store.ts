@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import type { Bank } from './banks'
 import { customBank } from './banks'
-import type { Account, Contact, EntrySource, ForeignAmount, FxSetting, Income, LoadedStatement, Loan, NoteEdit, NoteState, Page, Plan, Settlement, ShareStatus, StatementFlag, Transaction } from './types'
+import type { Account, Bill, Contact, EntrySource, ForeignAmount, FxSetting, Goal, Income, Limit, LoadedStatement, Loan, NoteEdit, NoteState, Page, Plan, Settlement, ShareStatus, StatementFlag, Transaction } from './types'
 import { accountLabel, adviseAll, autoAssign, moveAccount, shareKey, splitIncome } from './plan'
 import { SAMPLE_CONTACTS, buildSampleData } from './sampleData'
 import { applySettlement } from './finance'
@@ -10,6 +10,7 @@ import { parseNote, fingerprint, type NoteEntry, type NoteOptions } from './note
 import { buildStatement } from './statement'
 import { DEFAULT_RATES, rateBetween, setFormatCurrency, todayISO, uid } from './format'
 import { fetchLiveRates, ratesStale } from './rates'
+import { dueAfter, nextDue } from './bills'
 
 interface Data {
   accounts: Account[]
@@ -26,6 +27,11 @@ interface Data {
   contacts: Contact[]
   /** Banks the user added because they weren't in the list. */
   banks: Bank[]
+  bills: Bill[]
+  /** Payee keys of suggested bills the person said no to. */
+  billsDismissed: string[]
+  limits: Limit[]
+  goals: Goal[]
 }
 
 export interface Toast {
@@ -143,6 +149,23 @@ interface State extends Data {
   markShare: (incomeId: string, bucketId: string, status: ShareStatus, opts?: { amount?: number; note?: string }) => void
   deleteIncome: (id: string) => void
 
+  addBill: (b: Omit<Bill, 'id'>) => Bill
+  updateBill: (id: string, p: Partial<Bill>) => void
+  removeBill: (id: string) => void
+  /** Records a bill as paid: logs the spending from its account and moves it to the next due date. */
+  payBill: (id: string, opts?: { log?: boolean; date?: string }) => void
+  dismissBillSuggestion: (key: string) => void
+  /** Browser/desktop reminders for bills, if the person allowed them. */
+  billReminders: boolean
+  setBillReminders: (on: boolean) => void
+  /** Last day a reminder went out per bill/alert key, so each fires once a day. Not undoable. */
+  notified: Record<string, string>
+  markNotified: (key: string) => void
+  setLimit: (l: Omit<Limit, 'id'> & { id?: string }) => void
+  removeLimit: (id: string) => void
+  setGoal: (g: Omit<Goal, 'id' | 'createdAt'> & { id?: string }) => void
+  removeGoal: (id: string) => void
+
   resetToSample: () => void
   clearAll: () => void
   replaceData: (d: Partial<Data>) => void
@@ -154,7 +177,7 @@ function sampleData(): Data {
     .filter((e) => e.kind === 'loan')
     .slice(0, 3)
     .map((e) => e.fingerprint)
-  return { ...s, note: { ...s.note, imported: sampleLoaded }, statement: null, plan: null, incomes: [], fx: null, contacts: SAMPLE_CONTACTS, banks: [] }
+  return { ...s, note: { ...s.note, imported: sampleLoaded }, statement: null, plan: null, incomes: [], fx: null, contacts: SAMPLE_CONTACTS, banks: [], bills: [], billsDismissed: [], limits: [], goals: [] }
 }
 
 /** What the note parser needs from the store: bucket names (for "Rewards owes Growth") and the second currency. */
@@ -194,6 +217,10 @@ const snapshot = (s: State): Data => ({
   fx: s.fx,
   contacts: s.contacts,
   banks: s.banks,
+  bills: s.bills,
+  billsDismissed: s.billsDismissed,
+  limits: s.limits,
+  goals: s.goals,
 })
 
 export const useStore = create<State>()(
@@ -340,6 +367,58 @@ export const useStore = create<State>()(
         const st: Settlement = { id: uid('s'), date, fromId, toId, amount: +amount.toFixed(2), loanIds, note }
         set((s) => ({ loans, settlements: amount > 0 ? [...s.settlements, st] : s.settlements }))
         return st
+      },
+
+      addBill: (b) => {
+        const bill = { ...b, id: uid('b') }
+        get().checkpoint()
+        set((s) => ({ bills: [...s.bills, bill] }))
+        return bill
+      },
+      updateBill: (id, p) => {
+        get().checkpoint()
+        set((s) => ({ bills: s.bills.map((b) => (b.id === id ? { ...b, ...p } : b)) }))
+      },
+      removeBill: (id) => {
+        get().checkpoint()
+        set((s) => ({ bills: s.bills.filter((b) => b.id !== id) }))
+      },
+      payBill: (id, opts = {}) => {
+        const s = get()
+        const b = s.bills.find((x) => x.id === id)
+        if (!b) return
+        s.checkpoint()
+        const date = opts.date ?? todayISO()
+        const due = nextDue(b, date)
+        const txns = opts.log !== false && b.accountId
+          ? [...s.transactions, { id: uid('t'), date, accountId: b.accountId, amount: -b.amount, description: b.name, category: b.category ?? 'Bills', kind: 'expense' as const, source: 'manual' as const, ...(b.original ? { original: b.original } : {}) }]
+          : s.transactions
+        set({ transactions: txns, bills: s.bills.map((x) => (x.id === id ? { ...x, lastPaid: date, nextDate: dueAfter(x, due) } : x)) })
+      },
+      dismissBillSuggestion: (key) => set((s) => ({ billsDismissed: [...s.billsDismissed, key] })),
+      billReminders: false,
+      setBillReminders: (billReminders) => set({ billReminders }),
+      notified: {},
+      markNotified: (key) => set((s) => ({ notified: { ...s.notified, [key]: todayISO() } })),
+      setLimit: (l) => {
+        get().checkpoint()
+        set((s) => (l.id && s.limits.some((x) => x.id === l.id)
+          ? { limits: s.limits.map((x) => (x.id === l.id ? { ...x, ...l, id: x.id } : x)) }
+          : { limits: [...s.limits, { ...l, id: uid('lim') }] }))
+      },
+      removeLimit: (id) => {
+        get().checkpoint()
+        set((s) => ({ limits: s.limits.filter((x) => x.id !== id) }))
+      },
+      setGoal: (g) => {
+        get().checkpoint()
+        set((s) => (g.id && s.goals.some((x) => x.id === g.id)
+          ? { goals: s.goals.map((x) => (x.id === g.id ? { ...x, ...g, id: x.id } : x)) }
+          : { goals: [...s.goals, { ...g, id: uid('g'), createdAt: todayISO() }] }))
+      },
+      removeGoal: (id) => {
+        get().checkpoint()
+        set((s) => ({ goals: s.goals.filter((x) => x.id !== id) }))
       },
 
       setNoteText: (text) => set((s) => ({ note: { ...s.note, text, updatedAt: todayISO() } })),
@@ -532,7 +611,7 @@ export const useStore = create<State>()(
       },
       clearAll: () => {
         get().checkpoint()
-        set({ accounts: [], transactions: [], loans: [], settlements: [], note: { text: '', imported: [], updatedAt: todayISO() }, statement: null, plan: null, incomes: [], contacts: [], banks: [] })
+        set({ accounts: [], transactions: [], loans: [], settlements: [], note: { text: '', imported: [], updatedAt: todayISO() }, statement: null, plan: null, incomes: [], contacts: [], banks: [], bills: [], billsDismissed: [], limits: [], goals: [] })
       },
       replaceData: (d) => {
         get().checkpoint()
@@ -545,9 +624,9 @@ export const useStore = create<State>()(
       merge: (persisted, current) => {
         if (!persisted) return current
         const p = persisted as Partial<State>
-        return { ...current, ...p, contacts: p.contacts ?? [], banks: p.banks ?? [], displayCurrency: p.displayCurrency ?? p.currency ?? current.displayCurrency, rates: { ...DEFAULT_RATES, ...p.rates } }
+        return { ...current, ...p, contacts: p.contacts ?? [], banks: p.banks ?? [], bills: p.bills ?? [], billsDismissed: p.billsDismissed ?? [], limits: p.limits ?? [], goals: p.goals ?? [], displayCurrency: p.displayCurrency ?? p.currency ?? current.displayCurrency, rates: { ...DEFAULT_RATES, ...p.rates } }
       },
-      partialize: (s) => ({ ...snapshot(s), currency: s.currency, displayCurrency: s.displayCurrency, rates: s.rates, ratesUpdatedAt: s.ratesUpdatedAt, ratesLive: s.ratesLive, theme: s.theme, profile: s.profile, navCollapsed: s.navCollapsed, planPrompted: s.planPrompted, views: s.views, uses: s.uses, saveNudgeDismissed: s.saveNudgeDismissed }),
+      partialize: (s) => ({ ...snapshot(s), currency: s.currency, displayCurrency: s.displayCurrency, rates: s.rates, ratesUpdatedAt: s.ratesUpdatedAt, ratesLive: s.ratesLive, theme: s.theme, profile: s.profile, navCollapsed: s.navCollapsed, planPrompted: s.planPrompted, views: s.views, uses: s.uses, saveNudgeDismissed: s.saveNudgeDismissed, billReminders: s.billReminders, notified: s.notified }),
       onRehydrateStorage: () => (s) => {
         if (s) applyFormat({ currency: s.currency, displayCurrency: s.displayCurrency ?? s.currency, rates: { ...DEFAULT_RATES, ...s.rates } })
         // Older saves could leave accounts outside every bucket: sort them in.
