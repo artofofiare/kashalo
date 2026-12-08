@@ -11,15 +11,18 @@ import type { Page } from '../lib/types'
 
 const SUGGESTIONS: Record<Page, string[]> = {
   new: ['What do I need to send today?', 'How am I doing overall?'],
-  overview: ['What do I need to send today?', 'How much did I spend this month?', 'How am I doing overall?'],
+  overview: ['How was my week?', 'What do I need to send today?', 'What will my cash look like in 30 days?'],
   plan: ['What do I still need to send?', 'Recommend a plan for me', '1200 came into Everyday'],
   contacts: ['Who paid me the most this year?', 'Add a contact', 'What did I spend with each contact?'],
   accounts: ['Which account owes the most?', 'Is Bills on target?', 'Explain what each account is for'],
   ledger: ['Add 24.50 Chipotle to Everyday', 'Biggest spending categories this month', 'Bills lent Everyday 25 for lunch'],
   balance: ['What do I need to send?', 'Give me the fewest transfers', 'Sent 120 from Everyday to Bills'],
+  bills: ['What bills are due this week?', 'How much do my subscriptions cost?', 'What will my cash look like in 30 days?'],
   note: ['Read my note', 'Import the note', 'What in the note is unclear?'],
   statements: ['Check the statement', 'Record all the transfers you found', 'Which costs were paid by the wrong account?'],
+  bank: ['How do bank alerts work?', 'What’s waiting for review?', 'Is my bank password safe?'],
   settings: ['What can you do?', 'Which model are you using?'],
+  profile: ['How much did I balance this month?', 'How am I doing overall?'],
 }
 
 export function useKashConnected() {
@@ -33,7 +36,7 @@ export function useKashConnected() {
 }
 
 const PAGE_LABEL: Record<Page, string> = {
-  new: 'New', overview: 'Home', plan: 'Plan', accounts: 'Accounts', contacts: 'Contacts', ledger: 'Ledger', balance: 'Balance', note: 'Shared note', statements: 'Statements', settings: 'Settings',
+  new: 'New', overview: 'Home', plan: 'Plan', accounts: 'Accounts', contacts: 'Contacts', ledger: 'Ledger', balance: 'Balance', bills: 'Bills', note: 'Shared note', statements: 'Statements', bank: 'Connect bank', settings: 'Settings', profile: 'Profile',
 }
 
 function Message({ m, onUndo }: { m: ChatMessage; onUndo: () => void }) {

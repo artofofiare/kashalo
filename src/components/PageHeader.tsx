@@ -17,7 +17,7 @@ export function PageHeader<T extends string>({
   tab,
   onTab,
 }: {
-  title: string
+  title: ReactNode
   sub?: ReactNode
   actions?: ReactNode
   tabs?: Tab<T>[]
@@ -50,7 +50,7 @@ export function PageHeader<T extends string>({
         </div>
       </header>
       {tabs && (
-        <div className="tabs" role="tablist">
+        <div className="seg page-tabs" role="tablist">
           {tabs.map((t) => (
             <button key={t.value} role="tab" aria-selected={t.value === tab} className={t.value === tab ? 'on' : ''} onClick={() => onTab?.(t.value)}>
               {t.label}

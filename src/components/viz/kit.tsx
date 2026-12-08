@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { Chip } from '@/components/base/badges/chip'
-import { SegmentedControl, SegmentedControlItem } from '@/components/base/segmented-control/segmented-control'
 import { useStore } from '../../lib/store'
 import { money } from '../../lib/format'
 import type { Page } from '../../lib/types'
@@ -106,19 +105,14 @@ export function ChartHead({
 }
 
 /** BoardUI's segmented control as a period pill. */
+/** Time range and view pickers on charts: the same segmented toggle as everywhere else. */
 export function Period<T extends string>({ value, options, onChange, label = 'Period' }: { value: T; options: { id: T; label: string }[]; onChange: (v: T) => void; label?: string }) {
   return (
-    <SegmentedControl
-      aria-label={label}
-      className="vz-period"
-      selectedKeys={[value]}
-      onSelectionChange={(keys) => {
-        const next = [...(keys as Set<string>)][0] as T | undefined
-        if (next) onChange(next)
-      }}
-    >
-      {options.map((o) => <SegmentedControlItem key={o.id} id={o.id}>{o.label}</SegmentedControlItem>)}
-    </SegmentedControl>
+    <div className="seg" role="tablist" aria-label={label}>
+      {options.map((o) => (
+        <button key={o.id} role="tab" aria-selected={o.id === value} className={o.id === value ? 'on' : ''} onClick={() => onChange(o.id)}>{o.label}</button>
+      ))}
+    </div>
   )
 }
 

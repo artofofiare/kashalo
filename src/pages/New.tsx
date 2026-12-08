@@ -13,7 +13,7 @@ function greeting(name?: string) {
 
 const PROMPTS: { icon: typeof Scale; label: string; prompt: string }[] = [
   { icon: Scale, label: 'Plan today’s transfers', prompt: 'What do I need to send today to balance everything?' },
-  { icon: NotebookPen, label: 'Read my shared note', prompt: 'Read my shared note and turn the new lines into to-dos.' },
+  { icon: NotebookPen, label: 'Read my shared note', prompt: 'Read my shared note and queue the new lines.' },
   { icon: PieChart, label: 'Where did my money go?', prompt: 'Where did my spending go this month?' },
 ]
 

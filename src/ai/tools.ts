@@ -18,7 +18,10 @@ import { bucketSummary, floorStatus, makePlan, openShares, pendingPaybacks, reco
 import { contactTotals, findContact } from '../lib/contacts'
 import { money, monthKey, todayISO } from '../lib/format'
 import { CATEGORIES, guessCategory } from '../lib/categories'
-import type { Contact, Page } from '../lib/types'
+import type { Cadence, Contact, Page } from '../lib/types'
+import { detectRecurring, dueWithin, monthlyTotal, nextDue } from '../lib/bills'
+import { LIMIT_CATEGORIES, goalStatus, limitStatus } from '../lib/goals'
+import { cashForecast, unusualSpending, weeklyDigest } from '../lib/insights'
 
 /** Provider-neutral tool description (JSON Schema parameters). */
 export interface ToolDef {
@@ -127,7 +130,7 @@ export const TOOLS: ToolDef[] = [
   },
   {
     name: 'import_note',
-    description: 'Turn every new, understood line of the shared note into loan to-dos (or repayments).',
+    description: 'Queue every new, understood line of the shared note on Balance: loans to pay back, repayments, and money in. Nothing changes balances until the person marks each one sent or received.',
     parameters: obj({}),
     mutates: true,
   },
@@ -211,13 +214,13 @@ export const TOOLS: ToolDef[] = [
   },
   {
     name: 'log_income',
-    description: 'Record money that came into an account and split it by the plan into shares to send. Use currency + rate when the amount is in the second currency.',
+    description: 'Record money that came into an account and split it by the plan into shares to send. When the amount is in another currency (₦50k, £20, 50 usd), pass its currency; today’s live rate is used unless you give one.',
     parameters: obj(
       {
         amount: num('Amount as received.'),
         account: str('Account it came into. Name or id.'),
         currency: str('Optional currency code of the amount, e.g. NGN, when not the main currency.'),
-        rate: num('Units of that currency per one main-currency unit, e.g. 1350.'),
+        rate: num('Optional. Units of that currency per one main-currency unit; leave out to use the live rate.'),
         from: str('Optional: the contact it came from (person, organisation, customer or bot). Added to Contacts if new.'),
         note: str('Optional notes about this money.'),
         date: str('YYYY-MM-DD, default today.'),
@@ -242,9 +245,62 @@ export const TOOLS: ToolDef[] = [
     mutates: true,
   },
   {
+    name: 'list_bills',
+    description: 'Bills and subscriptions: each with amount, how often, next due date and bucket, plus the monthly total and repeats spotted in the ledger that are not bills yet.',
+    parameters: obj({}),
+  },
+  {
+    name: 'add_bill',
+    description: 'Add a bill or subscription that repeats.',
+    parameters: obj(
+      {
+        name: str('e.g. Internet'),
+        amount: num('In the main currency.'),
+        cadence: { type: 'string', enum: ['weekly', 'monthly', 'quarterly', 'yearly'] },
+        next_date: str('Next due date, YYYY-MM-DD.'),
+        account: str('Optional account it is paid from.'),
+      },
+      ['name', 'amount', 'cadence', 'next_date'],
+    ),
+    mutates: true,
+  },
+  {
+    name: 'set_spending_limit',
+    description: 'Set a monthly spending limit for a category (Food covers Groceries and Dining), optionally inside a plan bucket. Alerts come at 80% and 100%.',
+    parameters: obj({ category: str(`One of: Food, Bills, Fun, ${CATEGORIES.join(', ')}.`), amount: num('Per month, in the main currency.'), bucket: str('Optional bucket name.') }, ['category', 'amount']),
+    mutates: true,
+  },
+  {
+    name: 'set_savings_goal',
+    description: 'Set a savings goal with a target and date, saved in a bucket or account. Kash shows progress and the monthly amount needed.',
+    parameters: obj({ name: str('What it is for.'), target: num('In the main currency.'), date: str('YYYY-MM-DD.'), bucket: str('Optional bucket name.'), account: str('Optional account name.') }, ['name', 'target', 'date']),
+    mutates: true,
+  },
+  {
+    name: 'limits_and_goals',
+    description: 'How each spending limit and savings goal is going this month.',
+    parameters: obj({}),
+  },
+  {
+    name: 'read_bank_alerts',
+    description: 'Read pasted bank alert SMS or emails (debit/credit) into transactions waiting for review on the Connect bank page. Nothing reaches the ledger until the person says yes. Never ask for bank passwords.',
+    parameters: obj({ text: str('The alerts as pasted, one or many.') }, ['text']),
+    mutates: true,
+  },
+  {
+    name: 'bank_review',
+    description: 'Transactions from bank alerts waiting for review, with the account Kash matched and any that look like duplicates.',
+    parameters: obj({}),
+  },
+  {
+    name: 'get_insights',
+    description: 'Kash’s proactive read: this week in a few lines, categories running above their usual pace, and a 30-day cash forecast from income, bills and average spending.',
+    parameters: obj({}),
+  },
+  {
     name: 'open_page',
     description: 'Show a page of the app to the person.',
-    parameters: obj({ page: { type: 'string', enum: ['overview', 'plan', 'accounts', 'contacts', 'ledger', 'balance', 'note', 'statements', 'settings'] } }, ['page']),
+    parameters: obj({ page: { type: 'string', enum: ['overview', 'plan', 'accounts', 'contacts', 'ledger', 'balance', 'bills', 'note', 'statements', 'bank', 'settings'] } }, ['page']),
   },
 ]
 
@@ -374,7 +430,7 @@ export function runTool(tool: string, input: Record<string, unknown>): ToolOutco
         result: entries.map((e) =>
           e.kind === 'unclear'
             ? { line: e.line, status: 'not understood', why: e.why }
-            : { line: e.line, status: s.note.imported.includes(e.fingerprint) ? 'already a to-do' : 'new', kind: e.kind, amount: e.amount },
+            : { line: e.line, status: s.note.imported.includes(e.fingerprint) ? 'already queued' : 'new', kind: e.kind, amount: e.amount },
         ),
         summary: 'Read the shared note',
         mutated: false,
@@ -384,7 +440,7 @@ export function runTool(tool: string, input: Record<string, unknown>): ToolOutco
       const r = s.importNote(undefined, 'note')
       return {
         result: r,
-        summary: r.loans + r.repayments ? `Added ${r.loans} to-do${r.loans === 1 ? '' : 's'}${r.repayments ? ` and ${r.repayments} repayment${r.repayments === 1 ? '' : 's'}` : ''} from the note` : 'Nothing new in the note',
+        summary: r.loans + r.repayments + r.inflows ? `Queued ${r.loans + r.repayments + r.inflows} from the note` : 'Nothing new in the note',
         mutated: r.loans + r.repayments > 0,
       }
     }
@@ -511,6 +567,69 @@ export function runTool(tool: string, input: Record<string, unknown>): ToolOutco
       const status = input.status as 'sent' | 'part' | 'kept'
       s.markShare(inc.id, b.id, status, { amount: input.amount ? Number(input.amount) : undefined, note: input.note as string | undefined })
       return { result: { ok: true }, summary: `${b.name} share marked ${status}`, mutated: true }
+    }
+    case 'list_bills': {
+      const today = todayISO()
+      const bills = s.bills.map((b) => ({ name: b.name, amount: b.amount, cadence: b.cadence, next_due: nextDue(b, today), bucket: b.accountId ? bucketOfAccount(s.plan, b.accountId)?.name : undefined, paid_from: b.accountId ? name(b.accountId) : undefined }))
+      const known = new Set([...s.bills.map((b) => b.key), ...s.billsDismissed])
+      const spotted = detectRecurring(s.transactions, s.statement?.rows ?? [], today).filter((x) => !known.has(x.key)).map((x) => ({ name: x.name, amount: x.amount, cadence: x.cadence, next_due: x.nextDate }))
+      return { result: { monthly_total: +monthlyTotal(s.bills).toFixed(2), due_this_week: dueWithin(s.bills, 7, today).map((x) => x.bill.name), bills, spotted_not_added: spotted }, summary: `Read ${s.bills.length} bills`, mutated: false }
+    }
+    case 'add_bill': {
+      const acc = input.account ? need(findAccount(s.accounts, String(input.account), s.plan), input.account) : undefined
+      const b = s.addBill({ name: String(input.name), amount: Number(input.amount), cadence: input.cadence as Cadence, nextDate: String(input.next_date), accountId: acc?.id, remindDays: 3, source: 'manual' })
+      return { result: { ok: true, id: b.id }, summary: `Added bill ${b.name} · ${money(b.amount)} ${b.cadence}`, mutated: true, navigateTo: 'bills' }
+    }
+    case 'set_spending_limit': {
+      const cat = LIMIT_CATEGORIES.find((c) => c.toLowerCase() === String(input.category).toLowerCase())
+      if (!cat) throw new Error(`Unknown category ${String(input.category)}. Use one of: ${LIMIT_CATEGORIES.join(', ')}.`)
+      const bucket = input.bucket ? s.plan?.buckets.find((x) => x.name.toLowerCase() === String(input.bucket).toLowerCase()) : undefined
+      const prev = s.limits.find((l) => l.category === cat && (l.bucketId ?? '') === (bucket?.id ?? ''))
+      s.setLimit({ id: prev?.id, category: cat, amount: Number(input.amount), bucketId: bucket?.id })
+      return { result: { ok: true }, summary: `${cat} limit set to ${money(Number(input.amount))} a month${bucket ? ` in ${bucket.name}` : ''}`, mutated: true, navigateTo: 'plan' }
+    }
+    case 'set_savings_goal': {
+      const bucket = input.bucket ? s.plan?.buckets.find((x) => x.name.toLowerCase() === String(input.bucket).toLowerCase()) : undefined
+      const acc = !bucket && input.account ? need(findAccount(s.accounts, String(input.account), s.plan), input.account) : undefined
+      s.setGoal({ name: String(input.name), target: Number(input.target), date: String(input.date), bucketId: bucket?.id, accountId: acc?.id })
+      return { result: { ok: true }, summary: `Goal “${String(input.name)}”: ${money(Number(input.target))} by ${String(input.date)}`, mutated: true, navigateTo: 'plan' }
+    }
+    case 'limits_and_goals': {
+      const bal = balances(s)
+      return {
+        result: {
+          limits: s.limits.map((l) => { const st = limitStatus(l, s.transactions, s.plan); return { category: l.category, limit: l.amount, spent: +st.spent.toFixed(2), percent: Math.round(st.pct), status: st.level } }),
+          goals: s.goals.map((g) => { const st = goalStatus(g, bal, s.plan); return { name: g.name, target: g.target, by: g.date, saved: +st.saved.toFixed(2), percent: Math.round(st.pct), per_month_needed: +st.perMonth.toFixed(2) } }),
+        },
+        summary: 'Read limits and goals',
+        mutated: false,
+      }
+    }
+    case 'read_bank_alerts': {
+      const n = s.addBankAlerts(String(input.text ?? ''))
+      const st = useStore.getState()
+      return { result: { new_to_review: n, waiting: st.bankReview.length, unmatched_account: st.bankReview.filter((x) => !x.accountId).length }, summary: n ? `${n} bank transaction${n === 1 ? '' : 's'} to review` : 'No new bank transactions', mutated: n > 0, navigateTo: 'bank' }
+    }
+    case 'bank_review': {
+      return {
+        result: s.bankReview.map((x) => ({ date: x.date, description: x.description, amount: x.amount, account: x.accountId ? labelOf(s, x.accountId) : null, category: x.category, looks_like_duplicate: !!x.duplicateOf })),
+        summary: 'Read the bank review list',
+        mutated: false,
+      }
+    }
+    case 'get_insights': {
+      const bal = balances(s)
+      const r2 = (n: number) => +n.toFixed(2)
+      const f = cashForecast(s, bal)
+      return {
+        result: {
+          this_week: weeklyDigest(s, bal, (n) => money(n, { cents: false })).map((i) => i.text),
+          unusual_spending: unusualSpending(s.transactions).map((u) => ({ category: u.category, this_month: r2(u.thisMonth), usual_by_now: r2(u.usual), percent_up: Math.round(u.change) })),
+          forecast_30_days: { today: r2(f.start), in_30_days: r2(f.end), lowest: r2(f.low.balance), lowest_on: f.low.date, income_expected: r2(f.incomeIn), bills_due: r2(f.billsOut), daily_spend: r2(f.dailySpend) },
+        },
+        summary: 'Read this week and the 30-day forecast',
+        mutated: false,
+      }
     }
     case 'open_page': {
       const page = input.page as Page

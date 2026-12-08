@@ -17,6 +17,10 @@ export interface Account {
   aliases: string[]
   /** Bank from the bank list (or one the user added). Picks the logo and colour, and matches statements. */
   bankId?: string
+  /** The account's own currency, when it isn't the main one. Amounts are still stored in the main currency. */
+  currency?: string
+  /** When it was added to Kashalo; the opening balance shows in the Ledger on this day. */
+  openedAt?: string
   /** Last 4 digits of the account number, as statements show it. */
   last4?: string
   colorSlot: number
@@ -37,6 +41,8 @@ export interface Transaction {
   source?: EntrySource
   /** Who paid or was paid: a person, organisation, customer or bot from Contacts. */
   contactId?: string
+  /** When written in another currency: the amount as written and the rate used. */
+  original?: ForeignAmount
 }
 
 export type ContactKind = 'person' | 'organisation' | 'customer' | 'bot'
@@ -52,7 +58,7 @@ export interface Contact {
   avatar?: string
 }
 
-export type EntrySource = 'manual' | 'note' | 'statement' | 'assistant' | 'sample'
+export type EntrySource = 'manual' | 'note' | 'statement' | 'assistant' | 'sample' | 'alert' | 'bank' | 'import'
 
 /**
  * Money one account took from (or was covered by) another, which needs paying back.
@@ -73,6 +79,10 @@ export interface Loan {
   source: EntrySource
   /** When the entry was written in a second currency: the amount as written and the rate used. */
   original?: ForeignAmount
+  /** The shared-note line this loan came from, so the note can link to it. */
+  noteFp?: string
+  /** Who it was for, from Contacts. */
+  contactId?: string
 }
 
 /** An amount written in a second currency, e.g. ₦20,000 at 1,400 per dollar. */
@@ -159,6 +169,7 @@ export interface Settlement {
   amount: number
   loanIds: string[]
   note?: string
+  noteFp?: string
 }
 
 export interface NoteState {
@@ -166,6 +177,22 @@ export interface NoteState {
   /** Fingerprints of note lines already turned into to-dos. */
   imported: string[]
   updatedAt: string
+  /** Corrections to how Kash read a line, keyed by the line's fingerprint. */
+  edits?: Record<string, NoteEdit>
+}
+
+/** A person's fix to one note line: anything set here wins over what Kash read. */
+export interface NoteEdit {
+  kind?: 'loan' | 'repayment' | 'inflow'
+  /** For money in: the account it landed in. */
+  accountId?: string
+  amount?: number
+  original?: ForeignAmount
+  lenderId?: string
+  borrowerId?: string
+  contactId?: string
+  date?: string
+  reason?: string
 }
 
 export interface StatementRow {
@@ -196,4 +223,73 @@ export interface LoadedStatement {
   loadedAt: string
 }
 
-export type Page = 'new' | 'overview' | 'plan' | 'accounts' | 'contacts' | 'ledger' | 'balance' | 'note' | 'statements' | 'settings'
+export type Cadence = 'weekly' | 'monthly' | 'quarterly' | 'yearly'
+
+/** A bill or subscription that comes round on a schedule. */
+export interface Bill {
+  id: string
+  name: string
+  /** In the main currency. */
+  amount: number
+  original?: ForeignAmount
+  cadence: Cadence
+  /** The next time it's due (YYYY-MM-DD). */
+  nextDate: string
+  /** Where it's paid from; its bucket follows from the plan. */
+  accountId?: string
+  category?: string
+  /** How many days before the due date to remind. */
+  remindDays: number
+  source: 'detected' | 'manual'
+  /** The payee key it was spotted from, so the same one isn't suggested twice. */
+  key?: string
+  lastPaid?: string
+}
+
+/** A monthly spending cap on one category, optionally inside a plan bucket. */
+export interface Limit {
+  id: string
+  category: string
+  /** Per month, in the main currency. */
+  amount: number
+  bucketId?: string
+}
+
+/** Something to save up for, by a date. */
+export interface Goal {
+  id: string
+  name: string
+  /** In the main currency. */
+  target: number
+  /** YYYY-MM-DD */
+  date: string
+  /** Progress follows this account's balance, or else the bucket's accounts. */
+  accountId?: string
+  bucketId?: string
+  createdAt: string
+}
+
+export type Page = 'new' | 'overview' | 'plan' | 'accounts' | 'contacts' | 'ledger' | 'balance' | 'bills' | 'note' | 'statements' | 'bank' | 'settings' | 'profile'
+
+/** A transaction that came in from a bank connection or a pasted alert, waiting for a yes. */
+export interface BankItem {
+  id: string
+  /** Stable fingerprint, so the same alert is never queued twice. */
+  fp: string
+  date: string
+  /** '' when Kash couldn't tell which account. */
+  accountId: string
+  /** True when Kash matched the account from the alert itself (digits or bank name). */
+  accountGuessed?: boolean
+  /** Signed, in the main currency. */
+  amount: number
+  original?: ForeignAmount
+  description: string
+  category: string
+  /** An entry already in the ledger that looks like the same one. */
+  duplicateOf?: string
+  source: 'alert' | 'mono' | 'plaid' | 'note'
+  /** The shared-note line it came from. */
+  noteFp?: string
+  raw?: string
+}

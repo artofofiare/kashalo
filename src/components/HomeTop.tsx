@@ -1,9 +1,12 @@
 import { useMemo, useState } from 'react'
-import { ArrowRight, Bell, FileSearch, NotebookPen, Scale, Search, Sparkles, Wallet, Receipt, LayoutGrid, Users } from 'lucide-react'
+import { ArrowRight, Bell, TrendingUp, Landmark, CalendarClock, FileSearch, Gauge, NotebookPen, Scale, Search, Sparkles, Wallet, Receipt, LayoutGrid, Users } from 'lucide-react'
 import { labelOf, noteOptions, useStore } from '../lib/store'
 import { useChat } from '../ai/chat'
 import { openLoans, outstanding } from '../lib/finance'
 import { parseNote } from '../lib/noteParser'
+import { dueLabel, toRemind } from '../lib/bills'
+import { limitStatus } from '../lib/goals'
+import { unusualSpending } from '../lib/insights'
 import { money, prettyDate } from '../lib/format'
 import { usePopover } from './usePopover'
 import type { Page } from '../lib/types'
@@ -16,6 +19,7 @@ const PAGES: { id: Page; label: string; words: string }[] = [
   { id: 'balance', label: 'Balance', words: 'balance loans transfers owe' },
   { id: 'note', label: 'Shared note', words: 'shared note to-dos' },
   { id: 'statements', label: 'Statements', words: 'statements csv import' },
+  { id: 'bank', label: 'Connect bank', words: 'bank alerts sms email connect sync mono plaid' },
   { id: 'settings', label: 'Settings', words: 'settings model assistant currency theme backup' },
 ]
 
@@ -106,7 +110,20 @@ export function useNotifications() {
   const flags = s.statement?.flags.filter((f) => f.proposal && !f.handled).length ?? 0
   const items: { key: string; icon: typeof Bell; title: string; sub: string; to: Page; count: number }[] = []
   if (open.length) items.push({ key: 'loans', icon: Scale, title: `${open.length} open loan${open.length === 1 ? '' : 's'} to balance`, sub: `${money(owed)} to send back between accounts`, to: 'balance', count: open.length })
-  if (lines) items.push({ key: 'note', icon: NotebookPen, title: `${lines} new line${lines === 1 ? '' : 's'} in your shared note`, sub: 'Turn them into to-dos', to: 'note', count: lines })
+  if (lines) items.push({ key: 'note', icon: NotebookPen, title: `${lines} new line${lines === 1 ? '' : 's'} in your shared note`, sub: 'Queue them on Balance', to: 'note', count: lines })
+  const tight = s.limits.map((l) => ({ l, st: limitStatus(l, s.transactions, s.plan) })).filter((x) => x.st.level !== 'ok')
+  if (tight.length) {
+    const over = tight.filter((x) => x.st.level === 'over')
+    items.push({ key: 'limits', icon: Gauge, title: over.length ? `${over.map((x) => x.l.category).join(', ')} over this month’s limit` : `${tight.map((x) => x.l.category).join(', ')} at ${Math.round(tight[0].st.pct)}% of the limit`, sub: 'See limits on the Plan page', to: 'plan', count: tight.length })
+  }
+  const odd = unusualSpending(s.transactions)
+  if (odd.length) items.push({ key: 'unusual', icon: TrendingUp, title: odd.slice(0, 2).map((u) => `${u.category} +${Math.round(u.change)}%`).join(', ') + ' vs usual', sub: `${money(odd[0].thisMonth, { cents: false })} on ${odd[0].category} so far this month`, to: 'ledger', count: odd.length })
+  const remind = toRemind(s.bills)
+  if (remind.length) {
+    const first = remind[0]
+    items.push({ key: 'bills', icon: CalendarClock, title: remind.length === 1 ? `${first.bill.name} is due ${dueLabel(first.due).text.toLowerCase()}` : `${remind.length} bills due soon`, sub: `${money(remind.reduce((x, r) => x + r.bill.amount, 0))} to cover`, to: 'bills', count: remind.length })
+  }
+  if (s.bankReview.length) items.push({ key: 'bank', icon: Landmark, title: `${s.bankReview.length} bank transaction${s.bankReview.length === 1 ? '' : 's'} to review`, sub: 'From your bank alerts', to: 'bank', count: s.bankReview.length })
   if (flags) items.push({ key: 'flags', icon: FileSearch, title: `${flags} statement line${flags === 1 ? '' : 's'} to check`, sub: 'Spotted where balancing is needed', to: 'statements', count: flags })
   return items
 }

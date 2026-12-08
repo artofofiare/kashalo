@@ -16,6 +16,11 @@ import { Statements } from './pages/Statements'
 import { Settings } from './pages/Settings'
 import { PlanPage } from './pages/Plan'
 import { PlanSetup } from './components/PlanSetup'
+import { Bills } from './pages/Bills'
+import { Bank } from './pages/Bank'
+import { Profile } from './pages/Profile'
+import { useReminders } from './lib/reminders'
+import { captureReferral } from './lib/invite'
 import { AuthScreens } from './components/Auth'
 
 // Agentation: click-to-annotate feedback toolbar for working with AI agents. Dev builds only.
@@ -29,9 +34,12 @@ const PAGES = {
   contacts: Contacts,
   ledger: Ledger,
   balance: Balance,
+  bills: Bills,
   note: Note,
   statements: Statements,
+  bank: Bank,
   settings: Settings,
+  profile: Profile,
 }
 
 function useTheme() {
@@ -89,6 +97,16 @@ export default function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  useReminders()
+
+  // Live exchange rates: on start, then every half hour (it only fetches when they're a few hours old).
+  useEffect(() => {
+    void useStore.getState().refreshRates()
+    captureReferral()
+    const t = setInterval(() => { void useStore.getState().refreshRates(); useStore.getState().syncBank() }, 30 * 60 * 1000)
+    return () => clearInterval(t)
   }, [])
 
   // First run: offer the plan chooser once, after the page settles.

@@ -13,6 +13,11 @@ const EPS = 0.005
 
 export const outstanding = (l: Loan) => Math.max(0, +(l.amount - l.repaid).toFixed(2))
 export const openLoans = (loans: Loan[]) => loans.filter((l) => l.status === 'open' && outstanding(l) > EPS)
+/**
+ * A loan waits on Balance until someone marks money sent against it. Until then it is a to-do
+ * and leaves balances alone; from the first Mark sent it counts, along with the repayment.
+ */
+export const loanApplied = (l: Loan) => l.status === 'balanced' || l.repaid > EPS
 
 /** Balance of one account as of a date (inclusive). */
 export function balanceOf(ledger: Ledger, accountId: string, asOf = '9999-12-31'): number {
@@ -21,7 +26,7 @@ export function balanceOf(ledger: Ledger, accountId: string, asOf = '9999-12-31'
   let b = acc.openingBalance
   for (const t of ledger.transactions) if (t.accountId === accountId && t.date <= asOf) b += t.amount
   for (const l of ledger.loans) {
-    if (l.date > asOf) continue
+    if (l.date > asOf || !loanApplied(l)) continue
     if (l.lenderId === accountId) b -= l.amount
     if (l.borrowerId === accountId && l.mode === 'transfer') b += l.amount
   }

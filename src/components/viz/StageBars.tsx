@@ -15,7 +15,8 @@ export interface StageRow {
 
 /**
  * Pill rows whose widths grow in on load: name (and a 14px icon) inside the pill
- * on the left, value and share on the right. Hovering a row dims the others.
+ * on the left, value and share on the right. Hovering a row dims the others and shows
+ * what's inside it in a small card; clicking still opens the page.
  */
 export function StageBars({ rows, total, onOpen, active, onActive }: { rows: StageRow[]; total?: number; onOpen?: (id: string) => void; active?: string | null; onActive?: (id: string | null) => void }) {
   const [grow, setGrow] = useState(false)
@@ -44,7 +45,6 @@ export function StageBars({ rows, total, onOpen, active, onActive }: { rows: Sta
             onMouseEnter={() => set(r.id)}
             onFocus={() => set(r.id)}
             onClick={onOpen ? () => onOpen(r.id) : undefined}
-            title={r.sub ? `${r.label} · ${r.sub}` : r.label}
           >
             <span className="vz-stage-track">
               <span
@@ -58,17 +58,16 @@ export function StageBars({ rows, total, onOpen, active, onActive }: { rows: Sta
             </span>
             <span className="vz-stage-v num">{money(r.value, { cents: false })}</span>
             <span className="vz-stage-share num">{share.toFixed(0)}%</span>
-            {r.items && r.items.length > 0 && (
-              <span className={`vz-stage-items ${on === r.id ? 'open' : ''}`} aria-label={`Inside ${r.label}`}>
-                <span>
-                  {r.items.map((it) => (
-                    <span key={it.id} className="vz-stage-item">
-                      {it.icon ?? <i className="dot" style={{ background: it.color ?? r.color }} />}
-                      <span className="nm">{it.label}</span>
-                      <span className="num">{money(it.value, { cents: false })}</span>
-                    </span>
-                  ))}
-                </span>
+            {(r.items?.length || r.sub) && (
+              <span className={`vz-stage-pop ${on === r.id ? 'open' : ''}`} role="tooltip">
+                <span className="vz-pop-head">{r.label}{r.sub && <span className="tiny faint">{r.sub}</span>}</span>
+                {r.items?.map((it) => (
+                  <span key={it.id} className="vz-stage-item">
+                    {it.icon ?? <i className="dot" style={{ background: it.color ?? r.color }} />}
+                    <span className="nm">{it.label}</span>
+                    <span className="num">{money(it.value, { cents: false })}</span>
+                  </span>
+                ))}
               </span>
             )}
           </Tag>

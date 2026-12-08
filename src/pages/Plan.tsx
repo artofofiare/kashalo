@@ -9,6 +9,7 @@ import { PageHeader } from '../components/PageHeader'
 import { AccountChip, Empty, Modal, ViewToggle, useView } from '../components/ui'
 import { AccountSelect, AmountInput, AmountSheet, ContactAvatar, ContactSelect, Field, FieldRow, FormFooter, NotesInput } from '../components/forms'
 import type { Income, Share } from '../lib/types'
+import { LimitsAndGoals } from '../components/LimitsGoals'
 
 /** The Plan page: buckets for this month, the shares still to send, and what buckets owe each other. */
 export function PlanPage() {
@@ -29,6 +30,7 @@ export function PlanPage() {
             <button className="btn" onClick={() => s.setPlanSetup('kash')}><Sparkles size={14} /> Ask Kash to recommend</button>
           </div>
         </section>
+        <LimitsAndGoals />
       </>
     )
   }
@@ -97,6 +99,8 @@ export function PlanPage() {
         <SendList />
         <RecentIncome />
       </section>
+
+      <LimitsAndGoals />
 
       {logging && <LogIncome onClose={() => setLogging(false)} />}
     </>

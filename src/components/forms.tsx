@@ -3,8 +3,8 @@ import { Bot, Building2, Check, ChevronDown, Plus, Search, Store, User } from 'l
 import { Sheet } from './Sheet'
 import { ContactForm } from '../pages/Contacts'
 import { useStore } from '../lib/store'
-import { CURRENCIES } from '../lib/format'
-import type { Contact, ContactKind } from '../lib/types'
+import { CURRENCIES, convert, moneyIn, parseMoney } from '../lib/format'
+import type { Contact, ContactKind, ForeignAmount } from '../lib/types'
 
 /*
   Kashalo's form kit. One look for every form:
@@ -43,25 +43,89 @@ export function NotesInput({ value, onChange, rows = 3, max, ...rest }: Omit<Tex
 }
 
 /** Amount with the currency inside the field. Pass currencies to let the person switch. */
-export function AmountInput({ value, onChange, currency, currencies, onCurrency, autoFocus, label = 'Amount' }: { value: string; onChange: (v: string) => void; currency: string; currencies?: string[]; onCurrency?: (c: string) => void; autoFocus?: boolean; label?: string }) {
+/**
+ * Amount field that also reads currency: "₦50k", "£20", "15 euros", "50 usd". An amount in another
+ * currency is converted at today's rates (shown under the field); `onOriginal` gets what was typed
+ * so it can be stored with the rate used.
+ */
+export function AmountInput({ value, onChange, currency, currencies, onCurrency, autoFocus, label = 'Amount', onOriginal }: { value: string; onChange: (v: string) => void; currency: string; currencies?: string[]; onCurrency?: (c: string) => void; autoFocus?: boolean; label?: string; onOriginal?: (o: ForeignAmount | undefined) => void }) {
+  const rates = useStore((s) => s.rates)
   const sym = CURRENCIES[currency]?.symbol ?? currency
+  const [raw, setRaw] = useState(value)
+  const [foreign, setForeign] = useState<(ForeignAmount & { converted: number }) | null>(null)
+  // Follow the parent when it sets the value itself (a reset or a prefill).
+  useEffect(() => {
+    if (foreign) return
+    const typed = parseMoney(raw, currency)?.amount
+    if (typed !== Number(String(value).replace(/,/g, '')) && !(typed === undefined && !value)) setRaw(value)
+  }, [value]) // eslint-disable-line react-hooks/exhaustive-deps
+  const change = (t: string) => {
+    setRaw(t)
+    const p = parseMoney(t, currency)
+    if (!p) { setForeign(null); onOriginal?.(undefined); onChange(''); return }
+    if (p.currency && p.currency !== currency) {
+      if (onCurrency && currencies?.includes(p.currency)) {
+        // The picker now shows the currency, so drop the marker from the field.
+        onCurrency(p.currency)
+        setRaw(t.replace(/₦|£|€|\$|₵|ksh|\b(?:usd|ngn|eur|gbp|cad|ghs|kes|zar|naira|dollars?|bucks|euros?|pounds?|quid|cedis?|shillings?|rand)\b|\bN(?=\s?\d)|\bR(?=\s?\d)/gi, '').trim())
+        setForeign(null); onOriginal?.(undefined); onChange(String(p.amount))
+        return
+      }
+      const c = convert(p.amount, p.currency, currency, rates)
+      const f = { amount: p.amount, currency: p.currency, rate: c.rate }
+      setForeign({ ...f, converted: c.amount }); onOriginal?.(f); onChange(String(c.amount))
+      return
+    }
+    setForeign(null); onOriginal?.(undefined); onChange(String(p.amount))
+  }
   return (
-    <div className="amount-input">
-      {currencies && onCurrency && currencies.length > 1 ? (
-        <label className="amount-cur">
-          <span className="sr-only">Currency</span>
-          <select value={currency} onChange={(e) => onCurrency(e.target.value)} aria-label="Currency">
-            {currencies.map((c) => <option key={c} value={c}>{c}</option>)}
-          </select>
-          <ChevronDown size={12} aria-hidden />
-        </label>
-      ) : (
-        <span className="amount-cur static">{currency}</span>
+    <>
+      <div className="amount-input">
+        {currencies && onCurrency && currencies.length > 1 ? (
+          <label className="amount-cur">
+            <span className="sr-only">Currency</span>
+            <select value={currency} onChange={(e) => onCurrency(e.target.value)} aria-label="Currency">
+              {currencies.map((c) => <option key={c} value={c}>{c}</option>)}
+            </select>
+            <ChevronDown size={12} aria-hidden />
+          </label>
+        ) : (
+          <span className="amount-cur static">{currency}</span>
+        )}
+        <span className="amount-sym" aria-hidden>{sym !== currency ? sym : ''}</span>
+        <input className="amount-field num" inputMode="text" autoComplete="off" placeholder="0.00" value={raw} onChange={(e) => change(e.target.value)} autoFocus={autoFocus} aria-label={label} />
+      </div>
+      {foreign && (
+        <div className="amount-conv" role="status">
+          {moneyIn(foreign.amount, foreign.currency)} = <b>{moneyIn(foreign.converted, currency)}</b> <span className="faint">at 1 {currency} = {foreign.rate.toLocaleString(undefined, { maximumFractionDigits: 4 })} {foreign.currency}</span>
+        </div>
       )}
-      <span className="amount-sym" aria-hidden>{sym !== currency ? sym : ''}</span>
-      <input className="amount-field num" inputMode="decimal" placeholder="0.00" value={value} onChange={(e) => onChange(e.target.value.replace(/[^\d.,]/g, ''))} autoFocus={autoFocus} aria-label={label} />
-    </div>
+    </>
   )
+}
+
+/** Currencies offered next to an amount: the main one first, then the common ones. */
+export function useCurrencyList() {
+  const main = useStore((s) => s.currency)
+  return useMemo(() => [...new Set([main, 'USD', 'NGN', 'EUR', 'GBP', ...Object.keys(CURRENCIES)])], [main])
+}
+
+/**
+ * State for an amount that may be written in any currency. Stored amounts are in the main
+ * currency; `original` keeps what was written and the rate used.
+ */
+export function useMoneyField(init: { amount?: number; original?: ForeignAmount; currency?: string } = {}) {
+  const main = useStore((s) => s.currency)
+  const rates = useStore((s) => s.rates)
+  const currencies = useCurrencyList()
+  const [currency, setCurrency] = useState(init.original?.currency ?? init.currency ?? main)
+  const [amount, setAmount] = useState(init.original ? String(init.original.amount) : init.amount !== undefined ? String(init.amount) : '')
+  const written = Number(amount.replace(/,/g, ''))
+  const c = convert(written || 0, currency, main, rates)
+  const inMain = currency === main ? written : c.amount
+  const original: ForeignAmount | undefined = currency !== main && written > 0 ? { amount: written, currency, rate: c.rate } : undefined
+  const help = original ? <>≈ <b className="num">{moneyIn(inMain, main)}</b> in {main}, at today’s rate</> : undefined
+  return { amount, setAmount, currency, setCurrency, currencies, inMain, original, help, main }
 }
 
 /** Picks one of the person's real accounts, by the bank's own name. */

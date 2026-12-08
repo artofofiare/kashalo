@@ -1,16 +1,20 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import type { Bank } from './banks'
-import { customBank } from './banks'
-import type { Account, Contact, EntrySource, ForeignAmount, FxSetting, Income, LoadedStatement, Loan, NoteState, Page, Plan, Settlement, ShareStatus, StatementFlag, Transaction } from './types'
+import { allBanks, customBank } from './banks'
+import type { Account, BankItem, Bill, Contact, EntrySource, ForeignAmount, FxSetting, Goal, Income, Limit, LoadedStatement, Loan, NoteEdit, NoteState, Page, Plan, Settlement, ShareStatus, StatementFlag, Transaction } from './types'
 import { accountLabel, adviseAll, autoAssign, moveAccount, shareKey, splitIncome } from './plan'
 import { SAMPLE_CONTACTS, buildSampleData } from './sampleData'
 import { applySettlement } from './finance'
 import { parseNote, fingerprint, type NoteEntry, type NoteOptions } from './noteParser'
 import { buildStatement } from './statement'
 import { DEFAULT_RATES, rateBetween, setFormatCurrency, todayISO, uid } from './format'
+import { fetchLiveRates, ratesStale } from './rates'
+import { dueAfter, nextDue } from './bills'
+import { parseAlerts, toReviewItems } from './bankAlerts'
+import { guessCategory } from './categories'
 
-interface Data {
+export interface Data {
   accounts: Account[]
   transactions: Transaction[]
   loans: Loan[]
@@ -25,6 +29,11 @@ interface Data {
   contacts: Contact[]
   /** Banks the user added because they weren't in the list. */
   banks: Bank[]
+  bills: Bill[]
+  /** Payee keys of suggested bills the person said no to. */
+  billsDismissed: string[]
+  limits: Limit[]
+  goals: Goal[]
 }
 
 export interface Toast {
@@ -38,6 +47,13 @@ export interface Profile {
   firstName: string
   lastName: string
   email: string
+  /** Small square picture as a data URL. */
+  avatar?: string
+  /** ISO 3166 two-letter code. */
+  country?: string
+  about?: string
+  /** When this profile was made on this device (YYYY-MM-DD). */
+  since?: string
 }
 
 interface State extends Data {
@@ -58,6 +74,17 @@ interface State extends Data {
   toast: Toast | null
 
   setPage: (p: Page) => void
+  /** When the rates last came from the live service; null if never. */
+  ratesUpdatedAt: string | null
+  /** Keep rates live (refreshed every few hours). Off once a rate is set by hand. */
+  ratesLive: boolean
+  setRatesLive: (on: boolean) => void
+  /** Fetches live rates if they're stale (or `force`). Keeps the last rates when offline. */
+  refreshRates: (force?: boolean) => Promise<'updated' | 'fresh' | 'offline' | 'manual'>
+  /** Something to scroll to and flash once its page opens, e.g. "loan:l_12". Not saved. */
+  focus: string | null
+  goTo: (p: Page, focus: string) => void
+  clearFocus: () => void
   setCurrency: (c: string) => void
   /** The currency amounts are shown in. Stored amounts stay in `currency`. */
   displayCurrency: string
@@ -78,6 +105,8 @@ interface State extends Data {
   archiveAccount: (id: string) => void
 
   addTransaction: (t: Omit<Transaction, 'id'>) => Transaction
+  /** Many at once, as one undo step. */
+  addTransactions: (t: Omit<Transaction, 'id'>[]) => number
   updateTransaction: (id: string, patch: Partial<Transaction>) => void
   deleteTransaction: (id: string) => void
 
@@ -90,8 +119,10 @@ interface State extends Data {
   settle: (fromId: string, toId: string, amount: number, note?: string, date?: string) => Settlement
 
   setNoteText: (text: string) => void
+  /** Saves a fix to how a note line was read. If the line is already a to-do, that loan follows. */
+  setNoteEdit: (fp: string, edit: NoteEdit | null) => void
   /** Turns note lines into to-dos. Pass fingerprints to import only some lines. */
-  importNote: (only?: string[], source?: EntrySource) => { loans: number; repayments: number }
+  importNote: (only?: string[], source?: EntrySource) => { loans: number; repayments: number; inflows: number }
 
   loadStatement: (accountId: string, fileName: string, text: string) => LoadedStatement
   resolveFlag: (rowId: string, action: 'record' | 'import' | 'ignore') => void
@@ -129,9 +160,44 @@ interface State extends Data {
   markShare: (incomeId: string, bucketId: string, status: ShareStatus, opts?: { amount?: number; note?: string }) => void
   deleteIncome: (id: string) => void
 
+  addBill: (b: Omit<Bill, 'id'>) => Bill
+  updateBill: (id: string, p: Partial<Bill>) => void
+  removeBill: (id: string) => void
+  /** Records a bill as paid: logs the spending from its account and moves it to the next due date. */
+  payBill: (id: string, opts?: { log?: boolean; date?: string }) => void
+  dismissBillSuggestion: (key: string) => void
+  /** Browser/desktop reminders for bills, if the person allowed them. */
+  billReminders: boolean
+  setBillReminders: (on: boolean) => void
+  /** Last day a reminder went out per bill/alert key, so each fires once a day. Not undoable. */
+  notified: Record<string, string>
+  markNotified: (key: string) => void
+
+  /** Connect your bank (Beta). Pasted or forwarded alerts, kept so a sync can read them again. */
+  bankInbox: string
+  /** Transactions waiting for a yes before they reach the ledger. */
+  bankReview: BankItem[]
+  /** Fingerprints already queued, added or skipped, so nothing comes in twice. */
+  bankSeen: string[]
+  bankSyncedAt?: string
+  /** The account alerts go to when Kash can't tell from the alert. */
+  bankDefaultAccount?: string
+  setBankDefaultAccount: (id: string) => void
+  /** Adds pasted alerts to the inbox and syncs. Returns how many new items need review. */
+  addBankAlerts: (text: string) => number
+  /** Runs the sources that work today (the alerts inbox) and queues anything new. */
+  syncBank: () => number
+  updateBankItem: (id: string, patch: Partial<BankItem>) => void
+  acceptBankItems: (ids: string[]) => number
+  skipBankItems: (ids: string[]) => void
+  setLimit: (l: Omit<Limit, 'id'> & { id?: string }) => void
+  removeLimit: (id: string) => void
+  setGoal: (g: Omit<Goal, 'id' | 'createdAt'> & { id?: string }) => void
+  removeGoal: (id: string) => void
+
   resetToSample: () => void
   clearAll: () => void
-  replaceData: (d: Partial<Data>) => void
+  replaceData: (d: Partial<State>) => void
 }
 
 function sampleData(): Data {
@@ -140,13 +206,16 @@ function sampleData(): Data {
     .filter((e) => e.kind === 'loan')
     .slice(0, 3)
     .map((e) => e.fingerprint)
-  return { ...s, note: { ...s.note, imported: sampleLoaded }, statement: null, plan: null, incomes: [], fx: null, contacts: SAMPLE_CONTACTS, banks: [] }
+  return { ...s, note: { ...s.note, imported: sampleLoaded }, statement: null, plan: null, incomes: [], fx: null, contacts: SAMPLE_CONTACTS, banks: [], bills: [], billsDismissed: [], limits: [], goals: [] }
 }
 
 /** What the note parser needs from the store: bucket names (for "Rewards owes Growth") and the second currency. */
-export function noteOptions(s: Pick<Data, 'plan' | 'fx'>): NoteOptions {
+export function noteOptions(s: Pick<Data, 'plan' | 'fx'> & { note?: NoteState; currency?: string; rates?: Record<string, number> }): NoteOptions & { edits?: Record<string, NoteEdit> } {
   return {
     fx: s.fx,
+    main: s.currency,
+    rates: s.rates,
+    edits: s.note?.edits,
     buckets: s.plan?.buckets.filter((b) => b.accountIds[0]).map((b) => ({ name: b.name, accountId: b.accountIds[0] })) ?? [],
   }
 }
@@ -165,7 +234,7 @@ const applyFormat = (s: Pick<State, 'currency' | 'displayCurrency' | 'rates'>) =
 /** A plan with every live account in exactly one bucket. */
 const withAccounts = (plan: Plan, accounts: Account[]): Plan => ({ ...plan, buckets: autoAssign(plan.buckets, accounts) })
 
-const snapshot = (s: State): Data => ({
+export const snapshot = (s: State): Data => ({
   accounts: s.accounts,
   transactions: s.transactions,
   loans: s.loans,
@@ -177,6 +246,10 @@ const snapshot = (s: State): Data => ({
   fx: s.fx,
   contacts: s.contacts,
   banks: s.banks,
+  bills: s.bills,
+  billsDismissed: s.billsDismissed,
+  limits: s.limits,
+  goals: s.goals,
 })
 
 export const useStore = create<State>()(
@@ -197,8 +270,33 @@ export const useStore = create<State>()(
       toast: null,
 
       setPage: (page) => set((s) => ({ page, lastPage: page === 'new' ? s.lastPage : page })),
+      focus: null,
+      goTo: (page, focus) => set((s) => ({ page, focus, lastPage: page === 'new' ? s.lastPage : page })),
+      clearFocus: () => set({ focus: null }),
       displayCurrency: 'USD',
       rates: { ...DEFAULT_RATES },
+      ratesUpdatedAt: null,
+      ratesLive: true,
+      setRatesLive: (ratesLive) => {
+        set({ ratesLive })
+        if (ratesLive) void get().refreshRates(true)
+      },
+      refreshRates: async (force = false) => {
+        const s = get()
+        if (!s.ratesLive && !force) return 'manual'
+        if (!force && !ratesStale(s.ratesUpdatedAt)) return 'fresh'
+        try {
+          const live = await fetchLiveRates()
+          const cur = get()
+          const rates = { ...cur.rates, ...live }
+          const fx = cur.fx ? { ...cur.fx, rate: rateBetween(rates, cur.currency, cur.fx.currency) } : cur.fx
+          set({ rates, fx, ratesUpdatedAt: new Date().toISOString(), ratesLive: true })
+          applyFormat(get())
+          return 'updated'
+        } catch {
+          return 'offline'
+        }
+      },
       setDisplayCurrency: (displayCurrency) => {
         set({ displayCurrency })
         applyFormat(get())
@@ -207,7 +305,7 @@ export const useStore = create<State>()(
         if (!(perMain > 0)) return
         const s = get()
         const main = s.rates[s.currency] ?? DEFAULT_RATES[s.currency] ?? 1
-        set({ rates: { ...s.rates, [code]: perMain * main }, fx: s.fx?.currency === code ? { ...s.fx, rate: perMain } : s.fx })
+        set({ rates: { ...s.rates, [code]: perMain * main }, fx: s.fx?.currency === code ? { ...s.fx, rate: perMain } : s.fx, ratesLive: false })
         applyFormat(get())
       },
       setCurrency: (currency) => {
@@ -226,7 +324,7 @@ export const useStore = create<State>()(
       },
 
       addAccount: (a, bucketId) => {
-        const acc = { ...a, id: uid('acc') }
+        const acc = { openedAt: todayISO(), ...a, id: uid('acc') }
         get().checkpoint()
         set((s) => {
           const accounts = [...s.accounts, acc]
@@ -248,6 +346,12 @@ export const useStore = create<State>()(
         get().checkpoint()
         set((s) => ({ transactions: [...s.transactions, tx] }))
         return tx
+      },
+      addTransactions: (list) => {
+        if (!list.length) return 0
+        get().checkpoint()
+        set((s) => ({ transactions: [...s.transactions, ...list.map((t) => ({ ...t, id: uid('t') }))] }))
+        return list.length
       },
       updateTransaction: (id, patch) => set((s) => ({ transactions: s.transactions.map((t) => (t.id === id ? { ...t, ...patch } : t)) })),
       deleteTransaction: (id) => {
@@ -279,6 +383,7 @@ export const useStore = create<State>()(
           toId: l.lenderId,
           amount: +(l.amount - l.repaid).toFixed(2),
           loanIds: [l.id],
+          note: l.reason,
         }))
         set((s) => ({
           loans: s.loans.map((l) => (set_.has(l.id) ? { ...l, repaid: l.amount, status: 'balanced', balancedAt: date } : l)),
@@ -300,32 +405,145 @@ export const useStore = create<State>()(
         return st
       },
 
+      addBill: (b) => {
+        const bill = { ...b, id: uid('b') }
+        get().checkpoint()
+        set((s) => ({ bills: [...s.bills, bill] }))
+        return bill
+      },
+      updateBill: (id, p) => {
+        get().checkpoint()
+        set((s) => ({ bills: s.bills.map((b) => (b.id === id ? { ...b, ...p } : b)) }))
+      },
+      removeBill: (id) => {
+        get().checkpoint()
+        set((s) => ({ bills: s.bills.filter((b) => b.id !== id) }))
+      },
+      payBill: (id, opts = {}) => {
+        const s = get()
+        const b = s.bills.find((x) => x.id === id)
+        if (!b) return
+        s.checkpoint()
+        const date = opts.date ?? todayISO()
+        const due = nextDue(b, date)
+        const txns = opts.log !== false && b.accountId
+          ? [...s.transactions, { id: uid('t'), date, accountId: b.accountId, amount: -b.amount, description: b.name, category: b.category ?? 'Bills', kind: 'expense' as const, source: 'manual' as const, ...(b.original ? { original: b.original } : {}) }]
+          : s.transactions
+        set({ transactions: txns, bills: s.bills.map((x) => (x.id === id ? { ...x, lastPaid: date, nextDate: dueAfter(x, due) } : x)) })
+      },
+      dismissBillSuggestion: (key) => set((s) => ({ billsDismissed: [...s.billsDismissed, key] })),
+      billReminders: false,
+      setBillReminders: (billReminders) => set({ billReminders }),
+      notified: {},
+      markNotified: (key) => set((s) => ({ notified: { ...s.notified, [key]: todayISO() } })),
+
+      bankInbox: '',
+      bankReview: [],
+      bankSeen: [],
+      setBankDefaultAccount: (bankDefaultAccount) => set({ bankDefaultAccount }),
+      addBankAlerts: (text) => {
+        const t = text.trim()
+        if (!t) return 0
+        // Keep the last ~60k characters: plenty for a few months of alerts.
+        set((s) => ({ bankInbox: `${s.bankInbox}\n\n${t}`.trim().slice(-60_000) }))
+        return get().syncBank()
+      },
+      syncBank: () => {
+        const s = get()
+        const seen = new Set(s.bankSeen)
+        const fresh = parseAlerts(s.bankInbox, s.currency).filter((a) => !seen.has(a.fp))
+        const bankNames = Object.fromEntries(allBanks(s.banks).map((b) => [b.id, b.name]))
+        const items = toReviewItems(fresh, { accounts: s.accounts, transactions: s.transactions, main: s.currency, rates: s.rates, defaultAccountId: s.bankDefaultAccount, bankNames })
+        set({ bankReview: [...s.bankReview, ...items], bankSeen: [...s.bankSeen, ...fresh.map((a) => a.fp)].slice(-3000), bankSyncedAt: new Date().toISOString() })
+        return items.length
+      },
+      updateBankItem: (id, patch) => set((s) => ({ bankReview: s.bankReview.map((x) => (x.id === id ? { ...x, ...patch } : x)) })),
+      acceptBankItems: (ids) => {
+        const s = get()
+        const pick = s.bankReview.filter((x) => ids.includes(x.id) && x.accountId)
+        if (!pick.length) return 0
+        s.checkpoint()
+        const txns: Transaction[] = pick.map((x) => ({
+          id: uid('t'),
+          date: x.date,
+          accountId: x.accountId,
+          amount: x.amount,
+          description: x.description,
+          category: x.category,
+          kind: x.amount > 0 ? 'income' : 'expense',
+          source: x.source === 'alert' ? 'alert' : x.source === 'note' ? 'note' : 'bank',
+          ...(x.original ? { original: x.original } : {}),
+        }))
+        const done = new Set(pick.map((x) => x.id))
+        set((st) => ({ transactions: [...st.transactions, ...txns], bankReview: st.bankReview.filter((x) => !done.has(x.id)) }))
+        return txns.length
+      },
+      skipBankItems: (ids) => set((s) => ({ bankReview: s.bankReview.filter((x) => !ids.includes(x.id)) })),
+      setLimit: (l) => {
+        get().checkpoint()
+        set((s) => (l.id && s.limits.some((x) => x.id === l.id)
+          ? { limits: s.limits.map((x) => (x.id === l.id ? { ...x, ...l, id: x.id } : x)) }
+          : { limits: [...s.limits, { ...l, id: uid('lim') }] }))
+      },
+      removeLimit: (id) => {
+        get().checkpoint()
+        set((s) => ({ limits: s.limits.filter((x) => x.id !== id) }))
+      },
+      setGoal: (g) => {
+        get().checkpoint()
+        set((s) => (g.id && s.goals.some((x) => x.id === g.id)
+          ? { goals: s.goals.map((x) => (x.id === g.id ? { ...x, ...g, id: x.id } : x)) }
+          : { goals: [...s.goals, { ...g, id: uid('g'), createdAt: todayISO() }] }))
+      },
+      removeGoal: (id) => {
+        get().checkpoint()
+        set((s) => ({ goals: s.goals.filter((x) => x.id !== id) }))
+      },
+
       setNoteText: (text) => set((s) => ({ note: { ...s.note, text, updatedAt: todayISO() } })),
+      setNoteEdit: (fp, edit) => {
+        const s = get()
+        s.checkpoint()
+        const edits = { ...(s.note.edits ?? {}) }
+        if (edit) edits[fp] = edit
+        else delete edits[fp]
+        const note = { ...s.note, edits }
+        // Keep an already-added loan in step with the corrected line.
+        const e = parseNote(note.text, s.accounts, noteOptions({ ...s, note })).find((x) => x.fingerprint === fp)
+        const loans = e?.kind === 'loan'
+          ? s.loans.map((l) => (l.noteFp === fp ? { ...l, date: e.date, lenderId: e.lenderId, borrowerId: e.borrowerId, amount: e.amount, reason: e.reason, contactId: e.contactId, original: e.original, status: l.repaid >= e.amount ? l.status : 'open' as const } : l))
+          : s.loans
+        set({ note, loans })
+      },
       importNote: (only, source = 'note') => {
         const s = get()
         const entries = parseNote(s.note.text, s.accounts, noteOptions(s)).filter(
           (e): e is Exclude<NoteEntry, { kind: 'unclear' }> =>
             e.kind !== 'unclear' && !s.note.imported.includes(e.fingerprint) && (!only || only.includes(e.fingerprint)),
         )
-        if (!entries.length) return { loans: 0, repayments: 0 }
+        if (!entries.length) return { loans: 0, repayments: 0, inflows: 0 }
         s.checkpoint()
         let loans = [...s.loans]
         const settlements = [...s.settlements]
+        const inflows: BankItem[] = []
         let nLoans = 0
         let nRepay = 0
         for (const e of entries) {
-          if (e.kind === 'loan') {
-            loans.push({ id: uid('l'), date: e.date, lenderId: e.lenderId, borrowerId: e.borrowerId, amount: e.amount, repaid: e.paid ? e.amount : 0, reason: e.reason, mode: e.mode, status: e.paid ? 'balanced' : 'open', ...(e.paid ? { balancedAt: e.date } : {}), ...(e.original ? { original: e.original } : {}), source })
+          if (e.kind === 'inflow') {
+            // Money in waits on Balance until it's marked received.
+            inflows.push({ id: uid('in'), fp: `note:${e.fingerprint}`, noteFp: e.fingerprint, date: e.date, accountId: e.accountId, amount: e.amount, ...(e.original ? { original: e.original } : {}), description: e.reason, category: guessCategory(e.reason, e.amount), source: 'note', raw: e.line })
+          } else if (e.kind === 'loan') {
+            loans.push({ id: uid('l'), date: e.date, lenderId: e.lenderId, borrowerId: e.borrowerId, amount: e.amount, repaid: e.paid ? e.amount : 0, reason: e.reason, mode: e.mode, status: e.paid ? 'balanced' : 'open', ...(e.paid ? { balancedAt: e.date } : {}), ...(e.original ? { original: e.original } : {}), ...(e.contactId ? { contactId: e.contactId } : {}), noteFp: e.fingerprint, source })
             nLoans++
           } else {
             const r = applySettlement(loans, e.fromId, e.toId, e.amount, e.date)
             loans = r.loans
-            settlements.push({ id: uid('s'), date: e.date, fromId: e.fromId, toId: e.toId, amount: e.amount, loanIds: r.loanIds, note: e.reason })
+            settlements.push({ id: uid('s'), date: e.date, fromId: e.fromId, toId: e.toId, amount: e.amount, loanIds: r.loanIds, note: e.reason, noteFp: e.fingerprint })
             nRepay++
           }
         }
-        set({ loans, settlements, note: { ...s.note, imported: [...s.note.imported, ...entries.map((e) => e.fingerprint)] } })
-        return { loans: nLoans, repayments: nRepay }
+        set({ loans, settlements, bankReview: [...s.bankReview, ...inflows], note: { ...s.note, imported: [...s.note.imported, ...entries.map((e) => e.fingerprint)] } })
+        return { loans: nLoans, repayments: nRepay, inflows: inflows.length }
       },
 
       loadStatement: (accountId, fileName, text) => {
@@ -476,7 +694,7 @@ export const useStore = create<State>()(
       },
       clearAll: () => {
         get().checkpoint()
-        set({ accounts: [], transactions: [], loans: [], settlements: [], note: { text: '', imported: [], updatedAt: todayISO() }, statement: null, plan: null, incomes: [], contacts: [], banks: [] })
+        set({ accounts: [], transactions: [], loans: [], settlements: [], note: { text: '', imported: [], updatedAt: todayISO() }, statement: null, plan: null, incomes: [], contacts: [], banks: [], bills: [], billsDismissed: [], limits: [], goals: [] })
       },
       replaceData: (d) => {
         get().checkpoint()
@@ -489,9 +707,9 @@ export const useStore = create<State>()(
       merge: (persisted, current) => {
         if (!persisted) return current
         const p = persisted as Partial<State>
-        return { ...current, ...p, contacts: p.contacts ?? [], banks: p.banks ?? [], displayCurrency: p.displayCurrency ?? p.currency ?? current.displayCurrency, rates: { ...DEFAULT_RATES, ...p.rates } }
+        return { ...current, ...p, contacts: p.contacts ?? [], banks: p.banks ?? [], bills: p.bills ?? [], billsDismissed: p.billsDismissed ?? [], bankReview: p.bankReview ?? [], bankSeen: p.bankSeen ?? [], bankInbox: p.bankInbox ?? '', limits: p.limits ?? [], goals: p.goals ?? [], displayCurrency: p.displayCurrency ?? p.currency ?? current.displayCurrency, rates: { ...DEFAULT_RATES, ...p.rates } }
       },
-      partialize: (s) => ({ ...snapshot(s), currency: s.currency, displayCurrency: s.displayCurrency, rates: s.rates, theme: s.theme, profile: s.profile, navCollapsed: s.navCollapsed, planPrompted: s.planPrompted, views: s.views, uses: s.uses, saveNudgeDismissed: s.saveNudgeDismissed }),
+      partialize: (s) => ({ ...snapshot(s), currency: s.currency, displayCurrency: s.displayCurrency, rates: s.rates, ratesUpdatedAt: s.ratesUpdatedAt, ratesLive: s.ratesLive, theme: s.theme, profile: s.profile, navCollapsed: s.navCollapsed, planPrompted: s.planPrompted, views: s.views, uses: s.uses, saveNudgeDismissed: s.saveNudgeDismissed, billReminders: s.billReminders, notified: s.notified, bankInbox: s.bankInbox, bankReview: s.bankReview, bankSeen: s.bankSeen, bankSyncedAt: s.bankSyncedAt, bankDefaultAccount: s.bankDefaultAccount }),
       onRehydrateStorage: () => (s) => {
         if (s) applyFormat({ currency: s.currency, displayCurrency: s.displayCurrency ?? s.currency, rates: { ...DEFAULT_RATES, ...s.rates } })
         // Older saves could leave accounts outside every bucket: sort them in.
