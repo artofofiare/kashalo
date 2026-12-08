@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react'
-import { ArrowRight, Bell, CalendarClock, FileSearch, NotebookPen, Scale, Search, Sparkles, Wallet, Receipt, LayoutGrid, Users } from 'lucide-react'
+import { ArrowRight, Bell, CalendarClock, FileSearch, Gauge, NotebookPen, Scale, Search, Sparkles, Wallet, Receipt, LayoutGrid, Users } from 'lucide-react'
 import { labelOf, noteOptions, useStore } from '../lib/store'
 import { useChat } from '../ai/chat'
 import { openLoans, outstanding } from '../lib/finance'
 import { parseNote } from '../lib/noteParser'
 import { dueLabel, toRemind } from '../lib/bills'
+import { limitStatus } from '../lib/goals'
 import { money, prettyDate } from '../lib/format'
 import { usePopover } from './usePopover'
 import type { Page } from '../lib/types'
@@ -108,6 +109,11 @@ export function useNotifications() {
   const items: { key: string; icon: typeof Bell; title: string; sub: string; to: Page; count: number }[] = []
   if (open.length) items.push({ key: 'loans', icon: Scale, title: `${open.length} open loan${open.length === 1 ? '' : 's'} to balance`, sub: `${money(owed)} to send back between accounts`, to: 'balance', count: open.length })
   if (lines) items.push({ key: 'note', icon: NotebookPen, title: `${lines} new line${lines === 1 ? '' : 's'} in your shared note`, sub: 'Turn them into to-dos', to: 'note', count: lines })
+  const tight = s.limits.map((l) => ({ l, st: limitStatus(l, s.transactions, s.plan) })).filter((x) => x.st.level !== 'ok')
+  if (tight.length) {
+    const over = tight.filter((x) => x.st.level === 'over')
+    items.push({ key: 'limits', icon: Gauge, title: over.length ? `${over.map((x) => x.l.category).join(', ')} over this month’s limit` : `${tight.map((x) => x.l.category).join(', ')} at ${Math.round(tight[0].st.pct)}% of the limit`, sub: 'See limits on the Plan page', to: 'plan', count: tight.length })
+  }
   const remind = toRemind(s.bills)
   if (remind.length) {
     const first = remind[0]

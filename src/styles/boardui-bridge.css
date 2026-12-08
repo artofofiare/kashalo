@@ -611,3 +611,22 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
 .bill-amt { font-weight: 500; min-width: 72px; text-align: right; }
 .bill-pay-gap { width: 0; }
 @container (max-width: 560px) { .bill-row { grid-template-columns: 32px minmax(0, 1fr) auto 30px; } .bill-row .bill-due { display: none; } .bill-row .btn { display: none; } }
+
+/* ---------- Limits and goals ---------- */
+.title-ic { vertical-align: -2px; margin-right: 6px; color: var(--ink-3); }
+.lg-list { display: flex; flex-direction: column; gap: 4px; }
+.lg-row { display: flex; flex-direction: column; gap: 6px; text-align: left; width: 100%; padding: 10px 10px; margin: 0 -10px; width: calc(100% + 20px); border: 0; background: none; border-radius: 12px; font: inherit; color: var(--ink); cursor: pointer; --bar: var(--accent); }
+.lg-row:hover { background: var(--hover); }
+.lg-top { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.lg-top b { font-weight: 550; }
+.lg-bucket { display: inline-flex; align-items: center; gap: 4px; }
+.lg-bucket .dot { width: 7px; height: 7px; }
+.lg-bar { height: 6px; border-radius: 99px; background: var(--sunken); overflow: hidden; }
+.lg-bar > span { display: block; height: 100%; border-radius: 99px; background: var(--bar); transition: width .5s var(--ease); }
+.lg-note { color: var(--ink-3); }
+.lg-row.near { --bar: var(--warn); } .lg-row.near .lg-note { color: var(--warn); }
+.lg-row.over { --bar: var(--bad); } .lg-row.over .lg-note { color: var(--bad); }
+.lg-row.goal { --bar: var(--good); }
+.lg-row.goal.done .lg-note { color: var(--good); }
+.lg-found { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 14px; background: var(--accent-soft); color: var(--ink); font-size: 13px; }
+.lg-found > svg { color: var(--accent); flex: none; }

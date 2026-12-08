@@ -18,7 +18,9 @@ import { bucketSummary, floorStatus, makePlan, openShares, pendingPaybacks, reco
 import { contactTotals, findContact } from '../lib/contacts'
 import { money, monthKey, todayISO } from '../lib/format'
 import { CATEGORIES, guessCategory } from '../lib/categories'
-import type { Contact, Page } from '../lib/types'
+import type { Cadence, Contact, Page } from '../lib/types'
+import { detectRecurring, dueWithin, monthlyTotal, nextDue } from '../lib/bills'
+import { LIMIT_CATEGORIES, goalStatus, limitStatus } from '../lib/goals'
 
 /** Provider-neutral tool description (JSON Schema parameters). */
 export interface ToolDef {
@@ -242,9 +244,46 @@ export const TOOLS: ToolDef[] = [
     mutates: true,
   },
   {
+    name: 'list_bills',
+    description: 'Bills and subscriptions: each with amount, how often, next due date and bucket, plus the monthly total and repeats spotted in the ledger that are not bills yet.',
+    parameters: obj({}),
+  },
+  {
+    name: 'add_bill',
+    description: 'Add a bill or subscription that repeats.',
+    parameters: obj(
+      {
+        name: str('e.g. Internet'),
+        amount: num('In the main currency.'),
+        cadence: { type: 'string', enum: ['weekly', 'monthly', 'quarterly', 'yearly'] },
+        next_date: str('Next due date, YYYY-MM-DD.'),
+        account: str('Optional account it is paid from.'),
+      },
+      ['name', 'amount', 'cadence', 'next_date'],
+    ),
+    mutates: true,
+  },
+  {
+    name: 'set_spending_limit',
+    description: 'Set a monthly spending limit for a category (Food covers Groceries and Dining), optionally inside a plan bucket. Alerts come at 80% and 100%.',
+    parameters: obj({ category: str(`One of: Food, Bills, Fun, ${CATEGORIES.join(', ')}.`), amount: num('Per month, in the main currency.'), bucket: str('Optional bucket name.') }, ['category', 'amount']),
+    mutates: true,
+  },
+  {
+    name: 'set_savings_goal',
+    description: 'Set a savings goal with a target and date, saved in a bucket or account. Kash shows progress and the monthly amount needed.',
+    parameters: obj({ name: str('What it is for.'), target: num('In the main currency.'), date: str('YYYY-MM-DD.'), bucket: str('Optional bucket name.'), account: str('Optional account name.') }, ['name', 'target', 'date']),
+    mutates: true,
+  },
+  {
+    name: 'limits_and_goals',
+    description: 'How each spending limit and savings goal is going this month.',
+    parameters: obj({}),
+  },
+  {
     name: 'open_page',
     description: 'Show a page of the app to the person.',
-    parameters: obj({ page: { type: 'string', enum: ['overview', 'plan', 'accounts', 'contacts', 'ledger', 'balance', 'note', 'statements', 'settings'] } }, ['page']),
+    parameters: obj({ page: { type: 'string', enum: ['overview', 'plan', 'accounts', 'contacts', 'ledger', 'balance', 'bills', 'note', 'statements', 'settings'] } }, ['page']),
   },
 ]
 
@@ -511,6 +550,43 @@ export function runTool(tool: string, input: Record<string, unknown>): ToolOutco
       const status = input.status as 'sent' | 'part' | 'kept'
       s.markShare(inc.id, b.id, status, { amount: input.amount ? Number(input.amount) : undefined, note: input.note as string | undefined })
       return { result: { ok: true }, summary: `${b.name} share marked ${status}`, mutated: true }
+    }
+    case 'list_bills': {
+      const today = todayISO()
+      const bills = s.bills.map((b) => ({ name: b.name, amount: b.amount, cadence: b.cadence, next_due: nextDue(b, today), bucket: b.accountId ? bucketOfAccount(s.plan, b.accountId)?.name : undefined, paid_from: b.accountId ? name(b.accountId) : undefined }))
+      const known = new Set([...s.bills.map((b) => b.key), ...s.billsDismissed])
+      const spotted = detectRecurring(s.transactions, s.statement?.rows ?? [], today).filter((x) => !known.has(x.key)).map((x) => ({ name: x.name, amount: x.amount, cadence: x.cadence, next_due: x.nextDate }))
+      return { result: { monthly_total: +monthlyTotal(s.bills).toFixed(2), due_this_week: dueWithin(s.bills, 7, today).map((x) => x.bill.name), bills, spotted_not_added: spotted }, summary: `Read ${s.bills.length} bills`, mutated: false }
+    }
+    case 'add_bill': {
+      const acc = input.account ? need(findAccount(s.accounts, String(input.account), s.plan), input.account) : undefined
+      const b = s.addBill({ name: String(input.name), amount: Number(input.amount), cadence: input.cadence as Cadence, nextDate: String(input.next_date), accountId: acc?.id, remindDays: 3, source: 'manual' })
+      return { result: { ok: true, id: b.id }, summary: `Added bill ${b.name} · ${money(b.amount)} ${b.cadence}`, mutated: true, navigateTo: 'bills' }
+    }
+    case 'set_spending_limit': {
+      const cat = LIMIT_CATEGORIES.find((c) => c.toLowerCase() === String(input.category).toLowerCase())
+      if (!cat) throw new Error(`Unknown category ${String(input.category)}. Use one of: ${LIMIT_CATEGORIES.join(', ')}.`)
+      const bucket = input.bucket ? s.plan?.buckets.find((x) => x.name.toLowerCase() === String(input.bucket).toLowerCase()) : undefined
+      const prev = s.limits.find((l) => l.category === cat && (l.bucketId ?? '') === (bucket?.id ?? ''))
+      s.setLimit({ id: prev?.id, category: cat, amount: Number(input.amount), bucketId: bucket?.id })
+      return { result: { ok: true }, summary: `${cat} limit set to ${money(Number(input.amount))} a month${bucket ? ` in ${bucket.name}` : ''}`, mutated: true, navigateTo: 'plan' }
+    }
+    case 'set_savings_goal': {
+      const bucket = input.bucket ? s.plan?.buckets.find((x) => x.name.toLowerCase() === String(input.bucket).toLowerCase()) : undefined
+      const acc = !bucket && input.account ? need(findAccount(s.accounts, String(input.account), s.plan), input.account) : undefined
+      s.setGoal({ name: String(input.name), target: Number(input.target), date: String(input.date), bucketId: bucket?.id, accountId: acc?.id })
+      return { result: { ok: true }, summary: `Goal “${String(input.name)}”: ${money(Number(input.target))} by ${String(input.date)}`, mutated: true, navigateTo: 'plan' }
+    }
+    case 'limits_and_goals': {
+      const bal = balances(s)
+      return {
+        result: {
+          limits: s.limits.map((l) => { const st = limitStatus(l, s.transactions, s.plan); return { category: l.category, limit: l.amount, spent: +st.spent.toFixed(2), percent: Math.round(st.pct), status: st.level } }),
+          goals: s.goals.map((g) => { const st = goalStatus(g, bal, s.plan); return { name: g.name, target: g.target, by: g.date, saved: +st.saved.toFixed(2), percent: Math.round(st.pct), per_month_needed: +st.perMonth.toFixed(2) } }),
+        },
+        summary: 'Read limits and goals',
+        mutated: false,
+      }
     }
     case 'open_page': {
       const page = input.page as Page

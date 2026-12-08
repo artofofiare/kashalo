@@ -3,6 +3,7 @@ import { labelOf, noteOptions, useStore } from '../lib/store'
 import { fxPrefixes, parseNoteLine } from '../lib/noteParser'
 import { findAccount } from '../lib/finance'
 import { money, parseAmount, parseMoney, rateBetween } from '../lib/format'
+import { readLimitsAndGoals } from '../lib/goals'
 
 type Exec = (name: string, input: Record<string, unknown>, hooks: AgentHooks, actions: ActionRecord[]) => { content: string; isError: boolean }
 
@@ -107,6 +108,25 @@ export async function runLocalAgent(text: string, hooks: AgentHooks, exec: Exec)
       if (r.error) return { text: 'No statement is loaded yet. Drop a CSV on the Statements page and I’ll look through it.', actions, navigateTo: 'statements' }
       const pending = r.needs_balancing.filter((x: { status: string }) => x.status === 'pending')
       return { text: pending.length ? `I found ${pending.length} line${pending.length === 1 ? '' : 's'} on the ${r.account} statement that need balancing:\n${pending.map((x: { description: string; amount: number; issue: string }) => `• ${x.description} (${money(x.amount)}) — ${x.issue}`).join('\n')}` : `The ${r.account} statement looks balanced.`, actions, navigateTo: 'statements' }
+    }
+
+    // Limits and goals in plain words: "limit food to 150k a month", "goal laptop 1.2m by June"
+    if (/\b(limit|cap|budget|goal|save up|save for|saving for)\b/.test(q) && parseMoney(text, s.currency)) {
+      const found = readLimitsAndGoals(/\b(month|monthly)\b/.test(q) || /\bgoal|save/.test(q) ? text : `${text} a month`, s.currency, s.rates)
+      const done: string[] = []
+      for (const l of found.limits) { call('set_spending_limit', { category: l.category, amount: l.amount }); done.push(`${l.category} limit: ${money(l.amount)} a month`) }
+      // A goal with no bucket named goes to the savings-type bucket, so progress shows straight away.
+      const saveBucket = s.plan?.buckets.find((b) => /sav|goal|growth|stab/i.test(b.name))?.name
+      for (const g of found.goals) { call('set_savings_goal', { name: g.name, target: g.target, date: g.date, ...(saveBucket ? { bucket: saveBucket } : {}) }); done.push(`Goal “${g.name}”: ${money(g.target)} by ${g.date}${saveBucket ? `, saved in ${saveBucket}` : ''}`) }
+      if (done.length) return { text: `Done.\n${done.map((d) => `• ${d}`).join('\n')}${found.limits.length ? '\n\nYou’ll get a heads-up at 80% and 100%.' : ''}`, actions, navigateTo: 'plan' }
+      return { text: 'Tell me the category and amount, like “limit Food to 150k a month”, or a goal like “save 1.2m for a laptop by June”.', actions }
+    }
+
+    if (!parseAmount(q) && /(\bsubscriptions?\b|\bdue\b|\bmy bills\b|\bbills (are|due|this|coming|cost)|\bupcoming\b)/.test(q)) {
+      const r = call('list_bills') as { monthly_total: number; due_this_week: string[]; bills: { name: string; amount: number; next_due: string }[]; spotted_not_added: { name: string }[] }
+      if (!r.bills.length) return { text: r.spotted_not_added.length ? `No bills added yet, but I spotted ${r.spotted_not_added.length} repeats: ${r.spotted_not_added.slice(0, 4).map((x) => x.name).join(', ')}. Add them on the Bills page.` : 'No bills yet. Add them on the Bills page and I’ll remind you before each one.', actions, navigateTo: 'bills' }
+      const soon = r.bills.filter((b) => r.due_this_week.includes(b.name))
+      return { text: `Your bills come to ${money(r.monthly_total)} a month.${soon.length ? `\nDue this week:\n${soon.map((b) => `• ${b.name}: ${money(b.amount)} on ${b.next_due}`).join('\n')}` : ' Nothing is due this week.'}`, actions, navigateTo: 'bills' }
     }
 
     if (/\b(spend|spent|spending)\b/.test(q)) {

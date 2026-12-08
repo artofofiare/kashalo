@@ -1,7 +1,8 @@
 import { useEffect } from 'react'
 import { useStore } from './store'
 import { toRemind, dueLabel } from './bills'
-import { money } from './format'
+import { money, monthKey, todayISO } from './format'
+import { limitStatus } from './goals'
 
 /**
  * Bill reminders. In the app they show in the notification bell and the Bills page. When the person
@@ -21,6 +22,20 @@ export function sendDueReminders() {
       sent++
     } catch {
       /* some webviews only allow notifications from a service worker; the in-app reminder still shows */
+    }
+  }
+  // Spending limits: once at 80% and once at 100%, each month.
+  for (const l of s.limits) {
+    const st = limitStatus(l, s.transactions, s.plan)
+    if (st.level === 'ok') continue
+    const key = `limit:${l.id}:${monthKey(todayISO())}:${st.level}`
+    if (s.notified[key]) continue
+    try {
+      new Notification(st.level === 'over' ? `${l.category} is over its limit` : `${l.category} is at ${Math.round(st.pct)}% of its limit`, { body: `${money(st.spent)} of ${money(l.amount)} this month.`, tag: key })
+      s.markNotified(key)
+      sent++
+    } catch {
+      /* in-app alert still shows */
     }
   }
   return sent
