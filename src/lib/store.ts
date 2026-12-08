@@ -12,7 +12,7 @@ import { DEFAULT_RATES, rateBetween, setFormatCurrency, todayISO, uid } from './
 import { fetchLiveRates, ratesStale } from './rates'
 import { dueAfter, nextDue } from './bills'
 
-interface Data {
+export interface Data {
   accounts: Account[]
   transactions: Transaction[]
   loans: Loan[]
@@ -168,7 +168,7 @@ interface State extends Data {
 
   resetToSample: () => void
   clearAll: () => void
-  replaceData: (d: Partial<Data>) => void
+  replaceData: (d: Partial<State>) => void
 }
 
 function sampleData(): Data {
@@ -205,7 +205,7 @@ const applyFormat = (s: Pick<State, 'currency' | 'displayCurrency' | 'rates'>) =
 /** A plan with every live account in exactly one bucket. */
 const withAccounts = (plan: Plan, accounts: Account[]): Plan => ({ ...plan, buckets: autoAssign(plan.buckets, accounts) })
 
-const snapshot = (s: State): Data => ({
+export const snapshot = (s: State): Data => ({
   accounts: s.accounts,
   transactions: s.transactions,
   loans: s.loans,

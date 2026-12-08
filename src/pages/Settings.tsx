@@ -1,5 +1,6 @@
-import { useRef, useState } from 'react'
-import { Bot, Cpu, Laptop, Sparkles, Download, Upload, RotateCcw, Trash2, ShieldCheck, RefreshCw } from 'lucide-react'
+import { useState } from 'react'
+import { Bot, Cpu, Laptop, Sparkles, RotateCcw, Trash2, ShieldCheck, RefreshCw } from 'lucide-react'
+import { BackupCard } from '../components/Backup'
 import { ago } from '../lib/rates'
 import { useStore } from '../lib/store'
 import { useAISettings, ANTHROPIC_MODELS, HF_SUGGESTED, type ProviderId } from '../ai/settings'
@@ -21,7 +22,6 @@ export function Settings() {
   const ai = useAISettings()
   const [refreshing, setRefreshing] = useState(false)
   const send = useChat((c) => c.send)
-  const fileRef = useRef<HTMLInputElement>(null)
   const [showKey, setShowKey] = useState(false)
 
   return (
@@ -159,45 +159,12 @@ export function Settings() {
           </Field>
         </section>
 
+        <BackupCard />
+
         <section className="card stack">
-          <h2 className="card-title">Your data</h2>
-          <div className="small muted">Everything is saved on this device. Back it up or move it to another machine with an export.</div>
+          <h2 className="card-title">Start over</h2>
+          <div className="small muted">Load the sample data to look around, or clear everything. You can undo either straight after.</div>
           <div className="row wrap">
-            <button
-              className="btn sm"
-              onClick={() => {
-                const { accounts, transactions, loans, settlements, note } = useStore.getState()
-                const blob = new Blob([JSON.stringify({ app: 'kashalo', version: 1, exportedAt: new Date().toISOString(), accounts, transactions, loans, settlements, note }, null, 2)], { type: 'application/json' })
-                const a = document.createElement('a')
-                a.href = URL.createObjectURL(blob)
-                a.download = `kashalo-backup-${new Date().toISOString().slice(0, 10)}.json`
-                a.click()
-              }}
-            >
-              <Download size={14} /> Export backup
-            </button>
-            <button className="btn sm" onClick={() => fileRef.current?.click()}><Upload size={14} /> Import backup</button>
-            <input
-              ref={fileRef}
-              type="file"
-              accept="application/json,.json"
-              hidden
-              onChange={async (e) => {
-                const f = e.target.files?.[0]
-                if (!f) return
-                try {
-                  const d = JSON.parse(await f.text())
-                  if (d.app !== 'kashalo') throw new Error('Not a Kashalo backup')
-                  s.replaceData({ accounts: d.accounts, transactions: d.transactions, loans: d.loans, settlements: d.settlements, note: d.note, statement: null })
-                  s.notify('Backup restored', true)
-                } catch (err) {
-                  s.notify(err instanceof Error ? err.message : 'Could not read that file')
-                }
-                e.target.value = ''
-              }}
-            />
-          </div>
-          <div className="row wrap" style={{ borderTop: '1px solid var(--line)', paddingTop: 12 }}>
             <button className="btn sm" onClick={() => { s.resetToSample(); s.notify('Sample data restored', true) }}><RotateCcw size={14} /> Reset to sample data</button>
             <button className="btn sm danger" onClick={() => { s.clearAll(); s.notify('Started fresh', true) }}><Trash2 size={14} /> Start fresh (empty)</button>
           </div>
