@@ -19,6 +19,7 @@ import { PlanSetup } from './components/PlanSetup'
 import { Bills } from './pages/Bills'
 import { Bank } from './pages/Bank'
 import { useReminders } from './lib/reminders'
+import { captureReferral } from './lib/invite'
 import { AuthScreens } from './components/Auth'
 
 // Agentation: click-to-annotate feedback toolbar for working with AI agents. Dev builds only.
@@ -101,6 +102,7 @@ export default function App() {
   // Live exchange rates: on start, then every half hour (it only fetches when they're a few hours old).
   useEffect(() => {
     void useStore.getState().refreshRates()
+    captureReferral()
     const t = setInterval(() => { void useStore.getState().refreshRates(); useStore.getState().syncBank() }, 30 * 60 * 1000)
     return () => clearInterval(t)
   }, [])

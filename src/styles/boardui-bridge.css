@@ -679,3 +679,12 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
 .provider-row.soon .bk-ic { color: var(--ink-3); }
 .provider-row.soon .bk-title { color: var(--ink-2); }
 @media (max-width: 640px) { .bank-row { grid-template-columns: 1fr auto; } .bank-date { grid-column: 1 / -1; } }
+
+/* ---------- Invite friends ---------- */
+.invite-link { display: flex; gap: 8px; }
+.invite-link .input { flex: 1; min-width: 0; font-size: 13px; }
+.share-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.share-btn { display: flex; align-items: center; gap: 8px; padding: 9px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: inherit; font-size: 13px; text-decoration: none; cursor: pointer; transition: border-color .15s var(--ease), background .15s var(--ease); }
+.share-btn:hover { border-color: var(--line-strong); background: var(--surface-2, var(--surface)); }
+.share-mark { flex: none; width: 22px; height: 22px; border-radius: 99px; display: grid; place-items: center; color: #fff; font-size: 11.5px; font-weight: 700; line-height: 1; }
+.share-mark.more { background: var(--ink-3); }

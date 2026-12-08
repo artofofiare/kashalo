@@ -1,11 +1,12 @@
 import { useState } from 'react'
-import { Check, ChevronsUpDown, CloudUpload, LogIn, LogOut, Moon, Settings, Sun, UserRound, UserPen, X } from 'lucide-react'
+import { Check, ChevronsUpDown, CloudUpload, Gift, LogIn, LogOut, Moon, Settings, Sun, UserRound, UserPen, X } from 'lucide-react'
 import { auth, useAuth } from '../lib/auth'
 import { DISPLAY_CURRENCIES, rateBetween } from '../lib/format'
 import { useStore, type Profile } from '../lib/store'
 import { Field, Modal } from './ui'
 import { FormFooter } from './forms'
 import { usePopover } from './usePopover'
+import { InviteSheet } from './Invite'
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -51,6 +52,7 @@ export function AccountButton() {
   const s = useStore()
   const pop = usePopover()
   const [editing, setEditing] = useState(false)
+  const [inviting, setInviting] = useState(false)
   const dark = s.theme === 'dark' || (s.theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)
   const p = s.profile
   const a = useAuth()
@@ -90,6 +92,7 @@ export function AccountButton() {
             })}
           </div>
           <div className="menu-sep" />
+          <button role="menuitem" onClick={() => { pop.setOpen(false); setInviting(true) }}><Gift size={15} strokeWidth={1.6} /> Invite friends</button>
           <button role="menuitem" onClick={() => s.setTheme(dark ? 'light' : 'dark')}>
             {dark ? <Sun size={15} strokeWidth={1.6} /> : <Moon size={15} strokeWidth={1.6} />} {dark ? 'Light mode' : 'Dark mode'}
           </button>
@@ -108,6 +111,7 @@ export function AccountButton() {
         <ChevronsUpDown size={14} className="faint" />
       </button>
       {editing && <ProfileForm onClose={() => setEditing(false)} />}
+      {inviting && <InviteSheet onClose={() => setInviting(false)} />}
       <SaveNudge />
     </div>
   )
