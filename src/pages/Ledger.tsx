@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Download, Plus, Trash2, Search } from 'lucide-react'
 import Papa from 'papaparse'
-import { useStore } from '../lib/store'
+import { labelOf, useStore } from '../lib/store'
 import { outstanding } from '../lib/finance'
 import { money, monthKey, monthLabel, todayISO } from '../lib/format'
 import { CATEGORIES } from '../lib/categories'
@@ -66,7 +66,7 @@ export function Ledger() {
     return hint
   })
   const [status, setStatus] = useState<'open' | 'all' | 'balanced'>('open')
-  const accOptions = s.accounts.filter((a) => !a.archived).map((a) => ({ value: a.id, label: a.name }))
+  const accOptions = s.accounts.filter((a) => !a.archived).map((a) => ({ value: a.id, label: labelOf(s, a.id) }))
   const months = useMemo(() => [...new Set(s.transactions.map((t) => monthKey(t.date)))].sort().reverse(), [s.transactions])
 
   const editTxn = (id: string, patch: Partial<Transaction>) => {

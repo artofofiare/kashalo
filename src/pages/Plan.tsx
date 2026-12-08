@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ArrowRight, Check, CircleDollarSign, Pencil, Sparkles, TriangleAlert, Undo2 } from 'lucide-react'
-import { useStore } from '../lib/store'
+import { labelOf, useStore } from '../lib/store'
 import { accountNames, bucketDebts, bucketPeriod, floorStatus, openShares, adviseAll, shareKey, splitIncome } from '../lib/plan'
 import { CURRENCIES, money, monthKey, prettyDate, todayISO } from '../lib/format'
 import { PageHeader } from '../components/PageHeader'
@@ -135,7 +135,7 @@ function SendRow({ income, share }: { income: Income; share: Share }) {
   if (!bucket || !adv) return null
   const from = income.accountId
   const to = share.toAccountId
-  const nameOf = (id: string) => s.accounts.find((a) => a.id === id)?.name ?? 'Unknown'
+  const nameOf = (id: string) => labelOf(s, id)
   return (
     <div className="list-row plan-send">
       <div style={{ flex: 1, minWidth: 0 }}>
@@ -223,7 +223,7 @@ export function LogIncome({ onClose }: { onClose: () => void }) {
           </Field>
           <Field label="Came into">
             <select className="select" value={accountId} onChange={(e) => setAccountId(e.target.value)}>
-              {live.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+              {live.map((a) => <option key={a.id} value={a.id}>{labelOf(s, a.id)}</option>)}
             </select>
           </Field>
           {foreign && (
@@ -242,7 +242,7 @@ export function LogIncome({ onClose }: { onClose: () => void }) {
                 <div key={p.bucketId} className="row small" style={{ gap: 8 }}>
                   <span style={{ width: 96 }}>{b.name} {b.percent}%</span>
                   <b className="num" style={{ width: 90 }}>{money(p.amount)}</b>
-                  <span className="faint tiny">{p.status === 'kept' ? `stays in ${s.accounts.find((a) => a.id === accountId)?.name}` : `send to ${s.accounts.find((a) => a.id === p.toAccountId)?.name}`}</span>
+                  <span className="faint tiny">{p.status === 'kept' ? `stays in ${labelOf(s, accountId)}` : `send to ${labelOf(s, p.toAccountId)}`}</span>
                 </div>
               )
             })}
@@ -288,7 +288,7 @@ export function ToSendCard() {
               const adv = advice.get(shareKey(income.id, share.bucketId))
               return (
                 <div key={income.id + share.bucketId} className="list-row small" style={{ gap: 6 }}>
-                  <span style={{ flex: 1, minWidth: 0 }}>{b?.name} <span className="faint">→ {s.accounts.find((a) => a.id === share.toAccountId)?.name}</span></span>
+                  <span style={{ flex: 1, minWidth: 0 }} title={`${b?.name} share`}>{labelOf(s, income.accountId)} <span className="faint">→</span> {labelOf(s, share.toAccountId)}</span>
                   <span className="num">{money(adv?.send ?? 0, { cents: false })}</span>
                 </div>
               )

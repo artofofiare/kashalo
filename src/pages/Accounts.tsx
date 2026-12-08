@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { Plus, Pencil, Building2 } from 'lucide-react'
-import { useStore } from '../lib/store'
+import { byPlan, useStore } from '../lib/store'
+import { accountNames, bucketColor, bucketOfAccount, groupAccounts } from '../lib/plan'
 import { balances, loanPositions, openLoans, outstanding } from '../lib/finance'
 import { money } from '../lib/format'
 import { CATEGORIES } from '../lib/categories'
 import { PageHeader } from '../components/PageHeader'
-import { AccountChip, AskKash, Field, Modal } from '../components/ui'
+import { AccountChip, AskKash, Field, GroupToggle, Modal } from '../components/ui'
 import { KTable } from '../components/KTable'
 import { Chip } from '@/components/base/badges/chip'
 import type { Account, AccountKind } from '../lib/types'
@@ -100,27 +101,28 @@ export function Accounts() {
   const live = s.accounts.filter((a) => !a.archived)
   const open = openLoans(s.loans)
 
-  // matrix[borrower][lender] = outstanding
-  const matrix: Record<string, Record<string, number>> = {}
+  const grouped = byPlan(s) && !!s.plan
+  const groups = grouped ? groupAccounts(s.plan!, live, bal) : []
+  const netWorthTotal = live.reduce((x, a) => x + Math.max(0, bal[a.id] ?? 0), 0)
+
+  // The owes grid follows the grouping: by bucket (loans between accounts in one bucket drop out) or by bank.
+  const keyOf = (id: string) => (grouped ? bucketOfAccount(s.plan, id)?.id ?? id : id)
+  const keyMatrix: Record<string, Record<string, number>> = {}
   for (const l of open) {
-    matrix[l.borrowerId] ??= {}
-    matrix[l.borrowerId][l.lenderId] = (matrix[l.borrowerId][l.lenderId] ?? 0) + outstanding(l)
+    const [r, c] = [keyOf(l.borrowerId), keyOf(l.lenderId)]
+    if (r === c) continue
+    keyMatrix[r] ??= {}
+    keyMatrix[r][c] = (keyMatrix[r][c] ?? 0) + outstanding(l)
   }
-  const involved = live.filter((a) => open.some((l) => l.lenderId === a.id || l.borrowerId === a.id))
+  const keys = [...new Set(open.flatMap((l) => [keyOf(l.borrowerId), keyOf(l.lenderId)]))].filter((k) => keyMatrix[k] || Object.values(keyMatrix).some((row) => row[k]))
+  const keyLabel = (k: string) => s.plan?.buckets.find((b) => b.id === k)?.name ?? s.accounts.find((a) => a.id === k)?.name ?? 'Unknown'
+  const KeyChip = ({ k }: { k: string }) => {
+    const b = grouped ? s.plan!.buckets.find((x) => x.id === k) : undefined
+    if (!b) return <AccountChip id={k} />
+    return <span className="acc-chip"><span className="dot" style={{ background: bucketColor(s.plan!, b.id) }} />{b.name} <span className="faint" style={{ fontWeight: 400 }}>({accountNames(s.accounts, b.accountIds)})</span></span>
+  }
 
-  return (
-    <>
-      <PageHeader
-        title="Accounts"
-        sub={`${live.length} accounts across ${new Set(live.map((a) => a.institution.split('·')[0].trim())).size} places`}
-        actions={<button className="btn primary" onClick={() => setEditing('new')}><Plus size={15} /> Add account</button>}
-      />
-      <div className="row" style={{ marginBottom: 16 }}>
-        <AskKash prompt="Give me a quick rundown of each account: where it is, what it's for and whether it's where it should be." label="Ask Kash for a rundown" />
-      </div>
-
-      <div className="grid g-3">
-        {live.map((a) => {
+  const card = (a: Account) => {
           const b = bal[a.id]
           const p = pos[a.id] ?? 0
           const pct = a.target ? Math.min(100, (b / a.target) * 100) : null
@@ -152,6 +154,7 @@ export function Accounts() {
                   </div>
                 )}
                 <div className="row wrap" style={{ gap: 6, marginTop: 'auto' }}>
+                  {!grouped && bucketOfAccount(s.plan, a.id) && <span className="badge" style={{ color: bucketColor(s.plan!, bucketOfAccount(s.plan, a.id)!.id) }}>{bucketOfAccount(s.plan, a.id)!.name}</span>}
                   <span className="badge">{KINDS.find((k) => k.value === a.kind)?.label}</span>
                   {p > 0.005 && <span className="badge good">Owed {money(p)}</span>}
                   {p < -0.005 && <span className="badge warn">Owes {money(-p)}</span>}
@@ -162,29 +165,66 @@ export function Accounts() {
               </div>
             </section>
           )
-        })}
+  }
+
+  return (
+    <>
+      <PageHeader
+        title="Accounts"
+        sub={grouped ? `${live.length} accounts in ${groups.filter((g) => g.bucket).length} plan buckets` : `${live.length} accounts across ${new Set(live.map((a) => a.institution.split('·')[0].trim())).size} places`}
+        actions={<button className="btn primary" onClick={() => setEditing('new')}><Plus size={15} /> Add account</button>}
+      />
+      <div className="row" style={{ marginBottom: 16, gap: 10 }}>
+        <AskKash prompt="Give me a quick rundown of each account: where it is, what it's for and whether it's where it should be." label="Ask Kash for a rundown" />
+        <span className="spacer" />
+        <GroupToggle />
       </div>
 
-      {involved.length > 1 && (
+      {grouped ? (
+        groups.map((g) => (
+          <div key={g.id}>
+            <div className="group-head">
+              <span className="nm"><span className="dot" style={{ background: g.color }} />{g.name}</span>
+              <span className="meta">
+                {g.bucket ? `${g.bucket.percent}% of income` : 'Not in your plan yet'}
+                {g.bucket?.purpose ? ` · ${g.bucket.purpose}` : ''}
+                {netWorthTotal > 0 && g.total > 0 ? ` · ${((g.total / netWorthTotal) * 100).toFixed(0)}% of your money` : ''}
+              </span>
+              <span className="v num">{money(g.total)}</span>
+            </div>
+            {g.accounts.length ? (
+              <div className="grid g-3">{g.accounts.map(card)}</div>
+            ) : (
+              <div className="small faint" style={{ padding: '4px 2px 8px' }}>No bank linked yet. <button className="link" onClick={() => s.setPlanSetup('build')}>Pick one in your plan</button></div>
+            )}
+          </div>
+        ))
+      ) : (
+        <div className="grid g-3">
+          {live.map(card)}
+        </div>
+      )}
+
+      {keys.length > 1 && (
         <section className="card section-gap">
           <div className="card-head">
             <h2 className="card-title">Who owes whom</h2>
-            <span className="hint">Rows owe columns · open loans only</span>
+            <span className="hint">Rows owe columns · open loans only{grouped ? ' · by plan bucket' : ''}</span>
           </div>
           <KTable
             ariaLabel="Who owes whom"
-            rows={involved}
-            getId={(a) => a.id}
+            rows={keys.map((k) => ({ id: k }))}
+            getId={(r) => r.id}
             columns={[
-              { id: 'who', header: 'Owes ↓ / to →', cell: (r) => <AccountChip id={r.id} /> },
-              ...involved.map((c) => ({
-                id: c.id,
-                header: c.name,
+              { id: 'who', header: 'Owes ↓ / to →', cell: (r) => <KeyChip k={r.id} /> },
+              ...keys.map((c) => ({
+                id: c,
+                header: keyLabel(c),
                 align: 'right' as const,
-                sort: (r: (typeof involved)[number]) => matrix[r.id]?.[c.id] ?? 0,
-                cell: (r: (typeof involved)[number]) => {
-                  const v = matrix[r.id]?.[c.id]
-                  return r.id === c.id ? <span className="faint">—</span> : v ? <Chip variant="caption" color="yellow">{money(v)}</Chip> : <span className="faint">·</span>
+                sort: (r: { id: string }) => keyMatrix[r.id]?.[c] ?? 0,
+                cell: (r: { id: string }) => {
+                  const v = keyMatrix[r.id]?.[c]
+                  return r.id === c ? <span className="faint">—</span> : v ? <Chip variant="caption" color="yellow">{money(v)}</Chip> : <span className="faint">·</span>
                 },
               })),
             ]}

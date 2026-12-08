@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import type { Account, EntrySource, ForeignAmount, FxSetting, Income, LoadedStatement, Loan, NoteState, Page, Plan, Settlement, ShareStatus, StatementFlag, Transaction } from './types'
-import { adviseAll, shareKey, splitIncome } from './plan'
+import { accountLabel, adviseAll, shareKey, splitIncome } from './plan'
 import { buildSampleData } from './sampleData'
 import { applySettlement } from './finance'
 import { parseNote, fingerprint, type NoteEntry, type NoteOptions } from './noteParser'
@@ -91,6 +91,9 @@ interface State extends Data {
   /** The plan chooser has been offered once on first run. */
   planPrompted: boolean
   setPlanSetup: (v: State['planSetup']) => void
+  /** Group money by the plan's buckets (banks nested inside) or show banks on their own. Saved. */
+  groupBy: 'plan' | 'bank'
+  setGroupBy: (g: 'plan' | 'bank') => void
   setFx: (fx: FxSetting | null) => void
   /** Records income in an account and splits it by the plan into shares to send. */
   logIncome: (i: { amount: number; accountId: string; date?: string; original?: ForeignAmount; note?: string; category?: string }) => Income | null
@@ -121,6 +124,14 @@ export function noteOptions(s: Pick<Data, 'plan' | 'fx'>): NoteOptions {
     fx: s.fx,
     buckets: s.plan?.buckets.filter((b) => b.accountIds[0]).map((b) => ({ name: b.name, accountId: b.accountIds[0] })) ?? [],
   }
+}
+
+/** True when money should be shown by plan bucket: there is a plan and the person hasn't switched to banks. */
+export const byPlan = (s: Pick<State, 'plan' | 'groupBy'>) => !!s.plan && s.groupBy !== 'bank'
+
+/** An account's display name: "Bucket (Bank)" when grouping by plan, the bank's own name otherwise. */
+export function labelOf(s: Pick<State, 'plan' | 'groupBy' | 'accounts'>, id: string) {
+  return accountLabel(s.plan, s.accounts.find((a) => a.id === id), byPlan(s))
 }
 
 const snapshot = (s: State): Data => ({
@@ -306,6 +317,8 @@ export const useStore = create<State>()(
       planPrompted: false,
       setPlanSetup: (planSetup) => set((s) => ({ planSetup, planPrompted: s.planPrompted || !!planSetup })),
       setFx: (fx) => set({ fx }),
+      groupBy: 'plan',
+      setGroupBy: (groupBy) => set({ groupBy }),
       logIncome: ({ amount, accountId, date = todayISO(), original, note, category = 'Salary' }) => {
         const s = get()
         if (!s.plan || !(amount > 0)) return null
@@ -378,7 +391,7 @@ export const useStore = create<State>()(
     }),
     {
       name: 'kashalo:data:v1',
-      partialize: (s) => ({ ...snapshot(s), currency: s.currency, theme: s.theme, profile: s.profile, navCollapsed: s.navCollapsed, planPrompted: s.planPrompted }),
+      partialize: (s) => ({ ...snapshot(s), currency: s.currency, theme: s.theme, profile: s.profile, navCollapsed: s.navCollapsed, planPrompted: s.planPrompted, groupBy: s.groupBy }),
       onRehydrateStorage: () => (s) => {
         if (s) setFormatCurrency(s.currency)
       },

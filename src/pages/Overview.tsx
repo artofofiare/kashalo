@@ -4,11 +4,12 @@ import { NotificationBell, SearchBox } from '../components/HomeTop'
 import { Composer } from '../components/Composer'
 import { sendWithFiles } from '../ai/sendWithFiles'
 import { smoothly } from '../lib/transition'
-import { useStore } from '../lib/store'
+import { byPlan, labelOf, useStore } from '../lib/store'
+import { groupAccounts } from '../lib/plan'
 import { useChat } from '../ai/chat'
 import { balances, cumulativeSpending, dailySpending, moneyFlow, monthlyCashflow, netWorth, netWorthSeries, openLoans, outstanding, pairwiseTransfers, spendingByCategory, weekdaySpending } from '../lib/finance'
 import { addDays, monthKey, money, monthLabel, prettyDate, todayISO } from '../lib/format'
-import { AccountChip, AskKash, Empty } from '../components/ui'
+import { AccountChip, AskKash, Empty, GroupToggle } from '../components/ui'
 import { CategoryGlyph, CategoryIcon, categoryColor } from '../components/categoryIcon'
 import { CardTitle, ChartHead, Period, StatTiles, pct } from '../components/viz/kit'
 import { LineChartViz } from '../components/viz/LineChartCard'
@@ -58,6 +59,7 @@ function NetWorthCard() {
   const assetTotal = assets.reduce((x, a) => x + bal[a.id], 0)
   const liabTotal = liabilities.reduce((x, a) => x + -bal[a.id], 0)
   const rows = side === 'assets' ? assets : liabilities
+  const grouped = byPlan(s)
 
   return (
     <section className="card" style={{ paddingBottom: 12 }}>
@@ -82,9 +84,26 @@ function NetWorthCard() {
         <button className={side === 'liabilities' ? 'on' : ''} onClick={() => setSide('liabilities')}>
           Liabilities <span className="v num">{money(liabTotal, { cents: false })}</span>
         </button>
+        {s.plan && <span className="group-toggle-inline"><GroupToggle /></span>}
       </div>
       {rows.length === 0 ? (
         <Empty title={side === 'assets' ? 'No assets yet' : 'No liabilities'}>{side === 'liabilities' ? 'No account is below zero.' : null}</Empty>
+      ) : grouped && s.plan ? (
+        <StageBars
+          key={side + 'plan'}
+          onOpen={() => s.setPage('accounts')}
+          rows={groupAccounts(s.plan, rows, bal)
+            .filter((g) => g.accounts.length)
+            .map((g) => ({
+              id: g.id,
+              label: g.name,
+              sub: g.accounts.map((a) => a.name).join(', '),
+              value: Math.abs(g.total),
+              color: g.color,
+              icon: <span className="dot" style={{ background: g.color, width: 8, height: 8 }} />,
+              items: g.accounts.map((a) => ({ id: a.id, label: `${a.name}${a.institution ? ` · ${a.institution}` : ''}`, value: Math.abs(bal[a.id]), color: `var(--series-${a.colorSlot})` })),
+            }))}
+        />
       ) : (
         <StageBars
           key={side}
@@ -98,6 +117,12 @@ function NetWorthCard() {
             icon: <span className="dot" style={{ background: `var(--series-${a.colorSlot})`, width: 8, height: 8 }} />,
           }))}
         />
+      )}
+      {!s.plan && rows.length > 0 && side === 'assets' && (
+        <div className="vz-stage-nudge">
+          <span style={{ flex: 1 }}>Group these by what the money is for: Growth, Essentials and so on.</span>
+          <button className="btn sm ghost" onClick={() => s.setPlanSetup('choose')}>Choose a plan</button>
+        </div>
       )}
       <div className="tiny faint" style={{ padding: '12px 0 0' }}>As of {prettyDate(today, true)} · {money(netWorth(s, addDays(today, -30)), { cents: false })} a month ago</div>
     </section>
@@ -452,7 +477,7 @@ function MoneyFlowCard() {
   const s = useStore()
   const [months, setMonths] = useState<'1' | '3' | '6'>('3')
   const links = useMemo(() => moneyFlow(s, Number(months)), [s, months])
-  const accName = (id: string) => s.accounts.find((a) => a.id === id)?.name ?? 'Unknown'
+  const accName = (id: string) => labelOf(s, id)
   const ids = [...new Set(links.flatMap((l) => [l.source, l.target]))]
   const incomeColors = ['var(--series-3)', 'var(--series-1)', 'var(--series-5)', 'var(--series-4)']
   let ic = 0

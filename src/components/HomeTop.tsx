@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { ArrowRight, Bell, FileSearch, NotebookPen, Scale, Search, Sparkles, Wallet, Receipt, LayoutGrid } from 'lucide-react'
-import { noteOptions, useStore } from '../lib/store'
+import { labelOf, noteOptions, useStore } from '../lib/store'
 import { useChat } from '../ai/chat'
 import { openLoans, outstanding } from '../lib/finance'
 import { parseNote } from '../lib/noteParser'
@@ -34,7 +34,7 @@ export function SearchBox() {
     const name = (id: string) => s.accounts.find((a) => a.id === id)?.name ?? ''
     const done = () => { setQ(''); pop.setOpen(false) }
     const accounts = s.accounts.filter((a) => !a.archived && has(a.name, a.institution, a.purpose)).slice(0, 4).map((a) => ({
-      key: a.id, icon: Wallet, title: a.name, sub: [a.institution, a.purpose].filter(Boolean).join(' · '),
+      key: a.id, icon: Wallet, title: labelOf(s, a.id), sub: [a.institution, a.purpose].filter(Boolean).join(' · '),
       go: () => { done(); s.setPage('accounts') },
     }))
     const txs = [...s.transactions].filter((t) => has(t.description, t.category)).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5).map((t) => ({

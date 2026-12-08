@@ -1,24 +1,40 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { X, Sparkles } from 'lucide-react'
-import { useStore } from '../lib/store'
+import { byPlan, labelOf, useStore } from '../lib/store'
+import { bucketColor, bucketOfAccount } from '../lib/plan'
 import { useChat } from '../ai/chat'
 import type { EntrySource } from '../lib/types'
 import { Chip } from '@/components/base/badges/chip'
 
+/** Names accounts the way the person groups money: "Bucket (Bank)" by plan, or the bank alone. */
 export function useAccountName() {
   const accounts = useStore((s) => s.accounts)
-  return (id: string) => accounts.find((a) => a.id === id)?.name ?? 'Unknown'
+  const plan = useStore((s) => s.plan)
+  const groupBy = useStore((s) => s.groupBy)
+  return (id: string) => labelOf({ accounts, plan, groupBy }, id)
 }
 
 export function AccountChip({ id, muted }: { id: string; muted?: boolean }) {
   const acc = useStore((s) => s.accounts.find((a) => a.id === id))
+  const plan = useStore((s) => s.plan)
+  const grouped = useStore(byPlan)
   if (!acc) return <span className="faint">Unknown</span>
+  const bucket = grouped ? bucketOfAccount(plan, acc.id) : undefined
   return (
     <span className="acc-chip" style={muted ? { fontWeight: 500 } : undefined}>
-      <span className="dot" style={{ background: `var(--series-${acc.colorSlot})` }} />
-      {acc.name}
+      <span className="dot" style={{ background: bucket && plan ? bucketColor(plan, bucket.id) : `var(--series-${acc.colorSlot})` }} />
+      {bucket ? <>{bucket.name} <span className="faint" style={{ fontWeight: 400 }}>({acc.name})</span></> : acc.name}
     </span>
   )
+}
+
+/** Switch between grouping money by plan bucket or by bank. Hidden until there is a plan. */
+export function GroupToggle() {
+  const plan = useStore((s) => s.plan)
+  const groupBy = useStore((s) => s.groupBy)
+  const setGroupBy = useStore((s) => s.setGroupBy)
+  if (!plan) return null
+  return <Seg<'plan' | 'bank'> value={groupBy} onChange={setGroupBy} options={[{ value: 'plan', label: 'By plan' }, { value: 'bank', label: 'By bank' }]} />
 }
 
 export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {

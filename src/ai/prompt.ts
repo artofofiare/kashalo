@@ -1,5 +1,5 @@
 import { contextSnapshot } from './tools'
-import { useStore } from '../lib/store'
+import { byPlan, useStore } from '../lib/store'
 import { todayISO } from '../lib/format'
 
 export function systemPrompt() {
@@ -18,7 +18,7 @@ How to work:
 - Use the tools to read live numbers. Never invent balances or amounts.
 - When the person asks what to send, call suggest_transfers and give exact amounts, from which account to which.
 - Act when asked (record a loan, mark a transfer sent, import the note). Every change can be undone in the app, so don't ask for confirmation on clear requests; ask one short question only when an account or amount is ambiguous.
-- Reply in a calm, concise, friendly voice. Short paragraphs or a compact list. Use the currency ${s.currency}. Refer to accounts by name.
+- Reply in a calm, concise, friendly voice. Short paragraphs or a compact list. Use the currency ${s.currency}. ${byPlan(s) ? "Refer to accounts as Bucket (Bank), e.g. \"Rewards (Harbor)\", the way the tools name them." : "Refer to accounts by name."}
 - When income comes in ("$500 came into X"), call log_income, then tell them what to send where. For a new plan, offer the presets or ask the four questions for recommend_plan; save with set_plan only once they agree.
 - You can't move real money; you only record what the person did.
 

@@ -33,6 +33,10 @@
   --color-separator-border-strong: var(--line-strong);
   --color-border-focus-ring: var(--accent);
 
+  /* Segmented controls (period pickers): follow our light/dark surfaces too. */
+  --color-segmented-control-background: var(--sunken);
+  --color-segmented-control-selected-background: var(--surface);
+
   --color-foreground-icon-primary: var(--ink);
   --color-foreground-icon-secondary: var(--ink-2);
   --color-foreground-icon-tertiary: var(--ink-3);
@@ -236,3 +240,20 @@ button.vz-stage-row { cursor: pointer; }
 .plan-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .plan-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 @media (max-width: 560px) { .plan-fields { grid-template-columns: 1fr; } }
+
+/* Banks nested inside a plan bucket row: they slide open on hover or focus. */
+.vz-stage-items { grid-column: 1 / -1; display: grid; grid-template-rows: 0fr; transition: grid-template-rows 220ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.vz-stage-items.open { grid-template-rows: 1fr; }
+.vz-stage-items > span { overflow: hidden; display: flex; flex-direction: column; gap: 2px; padding-left: 14px; }
+.vz-stage-items.open > span { padding-top: 2px; padding-bottom: 4px; }
+.vz-stage-item { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; align-items: center; gap: 8px; font-size: 12px; color: var(--ink-2); padding-right: 48px; }
+.vz-stage-item .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vz-stage-item .dot { width: 6px; height: 6px; }
+.vz-stage-nudge { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding: 8px 12px; border-radius: 12px; background: var(--surface-2, var(--surface)); font-size: 12px; color: var(--ink-2); }
+.group-head { display: flex; align-items: baseline; gap: 10px; margin: 22px 0 10px; }
+.group-head:first-of-type { margin-top: 4px; }
+.group-head .nm { display: inline-flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 500; color: var(--ink); }
+.group-head .meta { font-size: 12px; color: var(--ink-3); }
+.group-head .v { margin-left: auto; font-size: 15px; }
+.group-toggle-inline { margin-left: auto; padding-right: 20px; align-self: center; }
+.group-toggle-inline .seg button { height: 24px; padding: 0 10px; font-size: 12px; }

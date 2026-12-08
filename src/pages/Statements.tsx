@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { FileUp, Sparkles, Check, X, ArrowDownToLine } from 'lucide-react'
-import { useStore } from '../lib/store'
+import { labelOf, useStore } from '../lib/store'
 import { sampleStatementCSV } from '../lib/statement'
 import { money, prettyDate, todayISO } from '../lib/format'
 import { PageHeader } from '../components/PageHeader'
@@ -45,7 +45,7 @@ export function Statements() {
           <section className="card stack">
             <Field label="Which account is this statement for?">
               <select className="select" value={accountId} onChange={(e) => setAccountId(e.target.value)}>
-                {live.map((a) => <option key={a.id} value={a.id}>{a.name} · {a.institution}</option>)}
+                {live.map((a) => <option key={a.id} value={a.id}>{labelOf(s, a.id)} · {a.institution}</option>)}
               </select>
             </Field>
             <label

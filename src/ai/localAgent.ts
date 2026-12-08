@@ -1,5 +1,5 @@
 import type { AgentHooks, AgentResult, ActionRecord } from './providers'
-import { noteOptions, useStore } from '../lib/store'
+import { labelOf, noteOptions, useStore } from '../lib/store'
 import { fxPrefixes, parseNoteLine } from '../lib/noteParser'
 import { findAccount } from '../lib/finance'
 import { money, parseAmount } from '../lib/format'
@@ -39,7 +39,7 @@ export async function runLocalAgent(text: string, hooks: AgentHooks, exec: Exec)
     const income = q.match(/^(?:i\s+)?(?:got|received|income(?: of)?)?\s*(.+?)\s+(?:came into|landed in|arrived in|hit|into|in)\s+(.+?)[.!]?$/)
     if (income && parseAmount(income[1]) && /\b(came|landed|arrived|hit|got|received|income|salary|paid me)\b/.test(q)) {
       const accName = income[2].replace(/\s+(today|yesterday)$/, '')
-      const acc = findAccount(s.accounts, accName)
+      const acc = findAccount(s.accounts, accName, s.plan)
       if (!acc) return { text: `Which account did it come into? I don’t know “${accName}”.`, actions }
       if (!s.plan) return { text: 'Pick a plan first, then I can split income for you.', actions, navigateTo: 'plan' }
       const amt = income[1].trim()
@@ -50,10 +50,10 @@ export async function runLocalAgent(text: string, hooks: AgentHooks, exec: Exec)
       }
       const lines = r.shares.map((x) =>
         x.status === 'kept'
-          ? `• ${x.bucket}: ${money(x.amount)} stays in ${acc.name}`
+          ? `• ${x.bucket}: ${money(x.amount)} stays in ${labelOf(s, acc.id)}`
           : `• ${x.bucket}: send ${money(x.send_now)} to ${x.send_to}${x.netted_against_loans ? ` (${x.netted_against_loans > 0 ? 'less' : 'plus'} ${money(Math.abs(x.netted_against_loans))} for loans)` : ''}`,
       )
-      return { text: `Logged ${money(r.amount)} into ${acc.name} and split it:\n${lines.join('\n')}\n\nMark each one sent on the Plan page.`, actions, navigateTo: 'plan' }
+      return { text: `Logged ${money(r.amount)} into ${labelOf(s, acc.id)} and split it:\n${lines.join('\n')}\n\nMark each one sent on the Plan page.`, actions, navigateTo: 'plan' }
     }
 
     if (/\b(plan|percent|split|budget)\b/.test(q) && /\b(recommend|suggest|make|create|build|new|choose|pick|help)\b/.test(q)) {
@@ -120,16 +120,16 @@ export async function runLocalAgent(text: string, hooks: AgentHooks, exec: Exec)
         const lender = s.accounts.find((a) => a.id === entry.lenderId)!.name
         const borrower = s.accounts.find((a) => a.id === entry.borrowerId)!.name
         call('record_loan', { lender, borrower, amount: entry.amount, reason: entry.reason, date: entry.date, mode: entry.mode })
-        return { text: `Recorded. ${borrower} owes ${lender} ${money(entry.amount)} for “${entry.reason}”. It’s on your balancing list.`, actions }
+        return { text: `Recorded. ${labelOf(s, entry.borrowerId)} owes ${labelOf(s, entry.lenderId)} ${money(entry.amount)} for “${entry.reason}”. It’s on your balancing list.`, actions }
       }
       if (entry?.kind === 'unclear') return { text: `I couldn’t read that one: ${entry.why.toLowerCase()}. Try “Bills → Everyday 50 for lunch”, using your account names.`, actions }
     }
 
-    const acc = findAccount(s.accounts, q.replace(/^(show|open|what is|what's)\s+/, '').replace(/\?$/, ''))
+    const acc = findAccount(s.accounts, q.replace(/^(show|open|what is|what's)\s+/, '').replace(/\?$/, ''), s.plan)
     if (acc) {
       const r = call('list_accounts') as { name: string; balance: number; owed_to_it: number; it_owes: number; held_at: string; purpose: string }[]
       const a = r.find((x) => x.name === acc.name)!
-      return { text: `${a.name} at ${a.held_at}: ${money(a.balance)}. ${a.purpose}${a.it_owes ? ` It owes ${money(a.it_owes)}.` : ''}${a.owed_to_it ? ` It’s owed ${money(a.owed_to_it)}.` : ''}`, actions }
+      return { text: `${labelOf(s, acc.id)} at ${a.held_at}: ${money(a.balance)}. ${a.purpose}${a.it_owes ? ` It owes ${money(a.it_owes)}.` : ''}${a.owed_to_it ? ` It’s owed ${money(a.owed_to_it)}.` : ''}`, actions }
     }
 
     const pages: [RegExp, string][] = [[/\bplan\b/, 'plan'], [/account/, 'accounts'], [/ledger|spreadsheet|sheet/, 'ledger'], [/setting/, 'settings'], [/dashboard|home|overview/, 'overview']]

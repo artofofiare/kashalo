@@ -1,4 +1,4 @@
-import { noteOptions, useStore } from '../lib/store'
+import { labelOf, noteOptions, useStore } from '../lib/store'
 import {
   balances,
   findAccount,
@@ -12,7 +12,7 @@ import {
   spendingByCategory,
 } from '../lib/finance'
 import { parseNote } from '../lib/noteParser'
-import { bucketDebts, bucketPeriod, floorStatus, makePlan, openShares, recommendPlan, adviseAll, shareKey, type Goal } from '../lib/plan'
+import { bucketDebts, bucketPeriod, floorStatus, makePlan, openShares, recommendPlan, adviseAll, bucketOfAccount, shareKey, type Goal } from '../lib/plan'
 import { money, monthKey, todayISO } from '../lib/format'
 import { CATEGORIES, guessCategory } from '../lib/categories'
 import type { Page } from '../lib/types'
@@ -216,7 +216,9 @@ export const TOOLS: ToolDef[] = [
   },
 ]
 
-const name = (id: string) => useStore.getState().accounts.find((a) => a.id === id)?.name ?? id
+/** How Kash names an account in replies: "Bucket (Bank)" when the person groups by plan. */
+const name = (id: string) => labelOf(useStore.getState(), id)
+const bankName = (id: string) => useStore.getState().accounts.find((a) => a.id === id)?.name ?? id
 
 function need(acc: ReturnType<typeof findAccount>, raw: unknown) {
   if (!acc) throw new Error(`No account matches "${String(raw)}". Use list_accounts for exact names.`)
@@ -251,7 +253,7 @@ export function runTool(tool: string, input: Record<string, unknown>): ToolOutco
       return {
         result: s.accounts
           .filter((a) => !a.archived)
-          .map((a) => ({ id: a.id, name: a.name, held_at: a.institution, kind: a.kind, purpose: a.purpose, pays_for: a.categories, balance: b[a.id], target: a.target ?? null, owed_to_it: pos[a.id] > 0 ? pos[a.id] : 0, it_owes: pos[a.id] < 0 ? -pos[a.id] : 0 })),
+          .map((a) => ({ id: a.id, name: a.name, bucket: bucketOfAccount(s.plan, a.id)?.name ?? null, held_at: a.institution, kind: a.kind, purpose: a.purpose, pays_for: a.categories, balance: b[a.id], target: a.target ?? null, owed_to_it: pos[a.id] > 0 ? pos[a.id] : 0, it_owes: pos[a.id] < 0 ? -pos[a.id] : 0 })),
         summary: 'Read your accounts',
         mutated: false,
       }
@@ -275,8 +277,8 @@ export function runTool(tool: string, input: Record<string, unknown>): ToolOutco
       }
     }
     case 'record_loan': {
-      const lender = need(findAccount(s.accounts, input.lender as string), input.lender)
-      const borrower = need(findAccount(s.accounts, input.borrower as string), input.borrower)
+      const lender = need(findAccount(s.accounts, input.lender as string, s.plan), input.lender)
+      const borrower = need(findAccount(s.accounts, input.borrower as string, s.plan), input.borrower)
       if (lender.id === borrower.id) throw new Error('Lender and borrower must be different accounts.')
       const amount = Math.abs(Number(input.amount))
       if (!amount) throw new Error('Amount must be a positive number.')
@@ -289,16 +291,16 @@ export function runTool(tool: string, input: Record<string, unknown>): ToolOutco
         mode: input.mode === 'covered' ? 'covered' : 'transfer',
         source: 'assistant',
       })
-      return { result: { ok: true, loan_id: loan.id }, summary: `Recorded: ${borrower.name} owes ${lender.name} ${money(amount)}`, mutated: true }
+      return { result: { ok: true, loan_id: loan.id }, summary: `Recorded: ${name(borrower.id)} owes ${name(lender.id)} ${money(amount)}`, mutated: true }
     }
     case 'mark_transfer_sent': {
-      const from = need(findAccount(s.accounts, input.from as string), input.from)
-      const to = need(findAccount(s.accounts, input.to as string), input.to)
+      const from = need(findAccount(s.accounts, input.from as string, s.plan), input.from)
+      const to = need(findAccount(s.accounts, input.to as string, s.plan), input.to)
       const amount = Math.abs(Number(input.amount))
       const st = s.settle(from.id, to.id, amount)
       return {
         result: { ok: true, loans_affected: st.loanIds.length, still_open: openLoans(useStore.getState().loans).length },
-        summary: `Marked ${money(amount)} sent from ${from.name} to ${to.name}`,
+        summary: `Marked ${money(amount)} sent from ${name(from.id)} to ${name(to.id)}`,
         mutated: true,
       }
     }
@@ -310,12 +312,12 @@ export function runTool(tool: string, input: Record<string, unknown>): ToolOutco
       return { result: { ok: true, balanced: valid.length }, summary: `Marked ${valid.length} loan${valid.length === 1 ? '' : 's'} balanced`, mutated: true }
     }
     case 'add_transaction': {
-      const acc = need(findAccount(s.accounts, input.account as string), input.account)
+      const acc = need(findAccount(s.accounts, input.account as string, s.plan), input.account)
       const amount = Number(input.amount)
       const description = String(input.description ?? 'Entry')
       const category = (input.category as string) || guessCategory(description, amount)
       s.addTransaction({ date: (input.date as string) || todayISO(), accountId: acc.id, amount, description, category, kind: amount < 0 ? 'expense' : 'income', source: 'assistant' })
-      return { result: { ok: true }, summary: `Added ${money(amount, { sign: true })} · ${description} to ${acc.name}`, mutated: true }
+      return { result: { ok: true }, summary: `Added ${money(amount, { sign: true })} · ${description} to ${name(acc.id)}`, mutated: true }
     }
     case 'spending_summary': {
       const month = (input.month as string) || monthKey(todayISO())
@@ -394,7 +396,7 @@ export function runTool(tool: string, input: Record<string, unknown>): ToolOutco
         percent: Number(b.percent),
         purpose: b.purpose ?? '',
         usedFor: b.used_for ?? [],
-        accountIds: (b.accounts ?? []).map((a) => need(findAccount(s.accounts, a), a).id),
+        accountIds: (b.accounts ?? []).map((a) => need(findAccount(s.accounts, a, s.plan), a).id),
         floorMonths: b.floor_months || undefined,
       })))
       s.setPlan(plan)
@@ -402,7 +404,7 @@ export function runTool(tool: string, input: Record<string, unknown>): ToolOutco
     }
     case 'log_income': {
       if (!s.plan) throw new Error('There is no plan yet, so income cannot be split. Set one up first (set_plan or recommend_plan).')
-      const acc = need(findAccount(s.accounts, input.account as string), input.account)
+      const acc = need(findAccount(s.accounts, input.account as string, s.plan), input.account)
       const raw = Math.abs(Number(input.amount))
       const cur = (input.currency as string | undefined)?.toUpperCase()
       const foreign = cur && cur !== s.currency
@@ -423,7 +425,7 @@ export function runTool(tool: string, input: Record<string, unknown>): ToolOutco
             return { bucket: now.plan!.buckets.find((b) => b.id === sh.bucketId)?.name, amount: sh.amount, status: sh.status, send_to: name(sh.toAccountId), send_now: adv?.send ?? 0, netted_against_loans: adv?.netted ?? 0 }
           }),
         },
-        summary: `Logged ${money(inc.amount)} into ${acc.name} and split it by ${now.plan!.name}`,
+        summary: `Logged ${money(inc.amount)} into ${name(acc.id)} and split it by ${now.plan!.name}`,
         mutated: true,
         navigateTo: 'plan',
       }
@@ -450,10 +452,10 @@ export function contextSnapshot(): string {
   const b = balances(s)
   const lines = s.accounts
     .filter((a) => !a.archived)
-    .map((a) => `- ${a.name} (${a.institution}; ${a.kind}) balance ${money(b[a.id])}${a.target ? `, target ${money(a.target)}` : ''}. For: ${a.purpose}`)
+    .map((a) => `- ${a.name}${bucketOfAccount(s.plan, a.id) ? ` [bucket ${bucketOfAccount(s.plan, a.id)!.name}]` : ''} (${a.institution}; ${a.kind}) balance ${money(b[a.id])}${a.target ? `, target ${money(a.target)}` : ''}. For: ${a.purpose}`)
   const open = openLoans(s.loans)
   const loans = open.map((l) => `- ${name(l.borrowerId)} owes ${name(l.lenderId)} ${money(outstanding(l))} (${l.reason}, ${l.date}, id ${l.id})`)
-  const plan = s.plan ? [`Plan "${s.plan.name}": ${s.plan.buckets.map((b) => `${b.name} ${b.percent}% (in ${b.accountIds.map(name).join(', ') || 'no account yet'})`).join('; ')}. Shares still to send: ${openShares(s.incomes).length}.`] : ['No income plan yet.']
+  const plan = s.plan ? [`Plan "${s.plan.name}": ${s.plan.buckets.map((b) => `${b.name} ${b.percent}% (in ${b.accountIds.map(bankName).join(', ') || 'no account yet'})`).join('; ')}. Shares still to send: ${openShares(s.incomes).length}.`] : ['No income plan yet.']
   const fx = s.fx ? [`Second currency: ${s.fx.currency}, 1 ${s.currency} = ${s.fx.rate} ${s.fx.currency}.`] : []
   return [`Accounts:`, ...lines, '', `Open loans (${open.length}):`, ...(loans.length ? loans : ['- none']), '', ...plan, ...fx].join('\n')
 }

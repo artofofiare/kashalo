@@ -76,6 +76,41 @@ export const planTotal = (p: Pick<Plan, 'buckets'>) => r2(p.buckets.reduce((x, b
 
 export const bucketOfAccount = (plan: Plan | null, accountId: string) => plan?.buckets.find((b) => b.accountIds.includes(accountId))
 
+/** Colour of a bucket: its place in the plan, matching the Plan page. */
+export const bucketColor = (plan: Plan, bucketId: string) => `var(--series-${(Math.max(0, plan.buckets.findIndex((b) => b.id === bucketId)) % 6) + 1})`
+
+/** "Rewards (Harbor)" when grouping by plan, otherwise just the account name. */
+export function accountLabel(plan: Plan | null, account: Account | undefined, byPlan = true) {
+  if (!account) return 'Unknown'
+  const b = byPlan ? bucketOfAccount(plan, account.id) : undefined
+  return b ? `${b.name} (${account.name})` : account.name
+}
+
+export interface AccountGroup {
+  id: string
+  name: string
+  color: string
+  bucket?: Bucket
+  accounts: Account[]
+  total: number
+}
+
+/**
+ * Accounts gathered under the plan's buckets, in plan order. An account belongs to the first
+ * bucket that lists it; accounts in no bucket fall under "Unassigned" at the end.
+ */
+export function groupAccounts(plan: Plan, accounts: Account[], bal: Record<string, number>): AccountGroup[] {
+  const seen = new Set<string>()
+  const groups: AccountGroup[] = plan.buckets.map((b) => {
+    const accs = b.accountIds.map((id) => accounts.find((a) => a.id === id)).filter((a): a is Account => !!a && !seen.has(a.id))
+    accs.forEach((a) => seen.add(a.id))
+    return { id: b.id, name: b.name, color: bucketColor(plan, b.id), bucket: b, accounts: accs, total: r2(accs.reduce((x, a) => x + (bal[a.id] ?? 0), 0)) }
+  })
+  const rest = accounts.filter((a) => !seen.has(a.id))
+  if (rest.length) groups.push({ id: 'unassigned', name: 'Unassigned', color: 'var(--ink-3)', accounts: rest, total: r2(rest.reduce((x, a) => x + (bal[a.id] ?? 0), 0)) })
+  return groups
+}
+
 /** How much `debtor` owes `creditor` across open loans, net of what flows the other way. */
 export function owedBetween(loans: Loan[], debtorId: string, creditorId: string) {
   let v = 0

@@ -9,6 +9,8 @@ export interface StageRow {
   color: string
   icon?: ReactNode
   sub?: string
+  /** Smaller rows nested inside this one (e.g. the banks in a plan bucket), shown on hover or focus. */
+  items?: { id: string; label: string; value: number; color?: string }[]
 }
 
 /**
@@ -56,6 +58,19 @@ export function StageBars({ rows, total, onOpen, active, onActive }: { rows: Sta
             </span>
             <span className="vz-stage-v num">{money(r.value, { cents: false })}</span>
             <span className="vz-stage-share num">{share.toFixed(0)}%</span>
+            {r.items && r.items.length > 0 && (
+              <span className={`vz-stage-items ${on === r.id ? 'open' : ''}`} aria-label={`Inside ${r.label}`}>
+                <span>
+                  {r.items.map((it) => (
+                    <span key={it.id} className="vz-stage-item">
+                      <i className="dot" style={{ background: it.color ?? r.color }} />
+                      <span className="nm">{it.label}</span>
+                      <span className="num">{money(it.value, { cents: false })}</span>
+                    </span>
+                  ))}
+                </span>
+              </span>
+            )}
           </Tag>
         )
       })}

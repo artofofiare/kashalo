@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { PRESETS, adviseAll, bucketDebts, bucketPeriod, floorStatus, makePlan, owedBetween, planTotal, recommendPlan, sendAdvice, shareKey, splitIncome } from '../plan'
+import { PRESETS, accountLabel, adviseAll, groupAccounts, bucketDebts, bucketPeriod, floorStatus, makePlan, owedBetween, planTotal, recommendPlan, sendAdvice, shareKey, splitIncome } from '../plan'
 import type { Account, Income, Loan } from '../types'
+import { findAccount } from '../finance'
 
 const acc = (id: string, openingBalance = 0): Account => ({ id, name: id, institution: 'Test bank', kind: 'checking', purpose: '', categories: [], openingBalance, aliases: [], colorSlot: 1 })
 const loan = (id: string, lenderId: string, borrowerId: string, amount: number, repaid = 0): Loan => ({ id, date: '2026-11-02', lenderId, borrowerId, amount, repaid, reason: 'Test', mode: 'transfer', status: repaid >= amount ? 'balanced' : 'open', source: 'manual' })
@@ -109,5 +110,31 @@ describe('adviseAll', () => {
     // Same day: the one logged first is treated as older.
     const same = adviseAll([mk('a', '2026-01-02'), mk('b', '2026-01-02')], loans as never)
     expect(same.get(shareKey('a', plan.buckets[0].id))?.send).toBe(200)
+  })
+})
+
+describe('grouping accounts by bucket', () => {
+  const accs = ['Harbor', 'Maple', 'Summit', 'Cove'].map((n, i) => ({ id: n.toLowerCase(), name: n, institution: '', kind: 'checking', purpose: '', categories: [], openingBalance: 0, aliases: [], colorSlot: i + 1 })) as Account[]
+  const plan = makePlan('Test', [
+    { name: 'Growth', percent: 60, purpose: '', usedFor: [], accountIds: ['summit', 'harbor'] },
+    { name: 'Essentials', percent: 40, purpose: '', usedFor: [], accountIds: ['maple', 'harbor'] },
+  ])
+  const bal = { harbor: 100, maple: 50, summit: 25, cove: 10 }
+
+  it('puts each account in its first bucket, in plan order, with the rest under Unassigned', () => {
+    const g = groupAccounts(plan, accs, bal)
+    expect(g.map((x) => [x.name, x.accounts.map((a) => a.id), x.total])).toEqual([
+      ['Growth', ['summit', 'harbor'], 125],
+      ['Essentials', ['maple'], 50],
+      ['Unassigned', ['cove'], 10],
+    ])
+  })
+
+  it('labels accounts as Bucket (Bank) and finds them back from that label', () => {
+    expect(accountLabel(plan, accs[2])).toBe('Growth (Summit)')
+    expect(accountLabel(plan, accs[2], false)).toBe('Summit')
+    expect(accountLabel(plan, accs[3])).toBe('Cove')
+    expect(findAccount(accs, 'Growth (Summit)', plan)?.id).toBe('summit')
+    expect(findAccount(accs, 'essentials', plan)?.id).toBe('maple')
   })
 })
