@@ -906,3 +906,21 @@ h1.headline.kf-hero { text-align: center; margin-bottom: 22px; }
 .nav.collapsed button.brand-mark { cursor: pointer; }
 .select.sm, .input.sm { min-height: 32px; height: 32px; padding-top: 0; padding-bottom: 0; font-size: 12.5px; border-radius: 10px; width: auto; }
 .select.sm { padding-right: 30px; background-position: right 10px center; }
+
+/* Ledger group: inputs folded under Ledger */
+.nav-caret { position: absolute; right: 4px; width: 26px; height: 26px; border-radius: 8px; border: 0; background: none; display: grid; place-items: center; color: var(--ink-3); cursor: pointer; transition: opacity 160ms ease; }
+.nav-caret:hover { background: var(--hover); color: var(--ink); }
+.nav-caret svg { transition: transform 160ms ease; }
+.nav-group .nav-row > .nav-item .count { margin-right: 22px; }
+.nav-sub { position: relative; display: flex; flex-direction: column; margin-left: 17px; padding-left: 9px; border-left: 1px solid var(--line); margin-top: 2px; margin-bottom: 2px; animation: nav-sub-in 160ms ease; }
+.nav-sub .nav-item { height: 30px; font-size: 13px; }
+@keyframes nav-sub-in { from { opacity: 0; transform: translateY(-3px); } }
+.nav.collapsed .nav-caret { opacity: 0; pointer-events: none; }
+.nav-fly { position: fixed; left: 64px; z-index: 60; min-width: 200px; padding: 6px; border-radius: 12px; background: var(--surface); box-shadow: 0 12px 32px rgba(15, 23, 42, .16), 0 0 0 1px var(--line); display: flex; flex-direction: column; cursor: default; }
+.nav-fly::before { content: ''; position: absolute; left: -10px; top: 0; bottom: 0; width: 10px; }
+.nav-fly-head { font-size: 11px; color: var(--ink-3); padding: 6px 8px 4px; }
+.nav-fly-item { display: flex; align-items: center; gap: 9px; height: 32px; padding: 0 8px; border: 0; border-radius: 8px; background: none; color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; text-align: left; }
+.nav-fly-item:hover { background: var(--hover); }
+.nav-fly-item.on { background: var(--nav-active); }
+.nav-fly-item svg { color: var(--ink-2); }
+.nav-fly-item .count { margin-left: auto; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 99px; display: grid; place-items: center; font-family: var(--font-mono); font-size: 10.5px; background: var(--ink); color: var(--bg); }

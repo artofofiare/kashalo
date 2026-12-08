@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Home, Percent, Users, Wallet, Sheet, Scale, NotebookPen, FileSearch, Plus, PanelLeft, ChevronDown, X, Mic, CalendarClock, Landmark } from 'lucide-react'
 import { dueWithin } from '../lib/bills'
 import { useStore } from '../lib/store'
@@ -75,6 +75,45 @@ function VoiceNoteButton() {
   )
 }
 
+type NavItem = { id: Page; label: string; icon: typeof Wallet; count?: number }
+
+/** Ledger, with the ways money comes in (note, statements, bank) folded under it. */
+function LedgerGroup({ ledger, inputs, renderItem, button }: { ledger: NavItem; inputs: NavItem[]; renderItem: (it: NavItem) => ReactNode; button: (it: NavItem) => ReactNode }) {
+  const page = useStore((s) => s.page)
+  const collapsed = useStore((s) => s.navCollapsed)
+  const setPage = useStore((s) => s.setPage)
+  const childActive = inputs.some((i) => i.id === page)
+  const [open, setOpen] = useState(childActive)
+  const [fly, setFly] = useState<number | null>(null)
+  const shown = open || childActive
+  const waiting = inputs.reduce((x, i) => x + (i.count ?? 0), 0)
+  return (
+    <div
+      className={`nav-group ${shown ? 'open' : ''}`}
+      onMouseEnter={(e) => collapsed && setFly(e.currentTarget.getBoundingClientRect().top)}
+      onMouseLeave={() => setFly(null)}
+    >
+      <div className="nav-row">
+        {button({ ...ledger, count: shown ? undefined : waiting || undefined })}
+        <button className="nav-caret" aria-label={shown ? 'Hide inputs' : 'Show inputs: note, statements, bank'} aria-expanded={shown} onClick={() => setOpen(!shown)}>
+          <ChevronDown size={13} style={{ transform: shown ? 'none' : 'rotate(-90deg)' }} />
+        </button>
+      </div>
+      {shown && !collapsed && <div className="nav-sub">{inputs.map(renderItem)}</div>}
+      {collapsed && fly !== null && (
+        <div className="nav-fly" style={{ top: fly }} role="menu">
+          <div className="nav-fly-head">Ledger and inputs</div>
+          {[ledger, ...inputs].map((it) => (
+            <button key={it.id} role="menuitem" className={`nav-fly-item ${page === it.id ? 'on' : ''}`} onClick={(e) => { e.stopPropagation(); setFly(null); setPage(it.id) }}>
+              <it.icon size={14} strokeWidth={1.6} /> {it.label}{!!it.count && <span className="count">{it.count}</span>}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
 export function Nav() {
   const s = useStore()
   const fresh = useChat((c) => c.messages.length === 0)
@@ -82,15 +121,15 @@ export function Nav() {
   const todo = openShares(s.incomes).length
   const flags = s.statement?.flags.filter((f) => f.proposal && !f.handled).length ?? 0
 
-  const items: { id: Page; label: string; icon: typeof Wallet; count?: number }[] = [
+  const items: NavItem[] = [
     { id: 'overview', label: 'Home', icon: Home },
     { id: 'plan', label: 'Plan', icon: Percent, count: todo },
     { id: 'accounts', label: 'Accounts', icon: Wallet },
     { id: 'contacts', label: 'Contacts', icon: Users },
-    { id: 'ledger', label: 'Ledger', icon: Sheet },
     { id: 'balance', label: 'Balance', icon: Scale, count: open },
     { id: 'bills', label: 'Bills', icon: CalendarClock, count: dueWithin(s.bills, 3).length },
   ]
+  const ledger: (typeof items)[number] = { id: 'ledger', label: 'Ledger', icon: Sheet }
   const inputs: typeof items = [
     { id: 'note', label: 'Shared note', icon: NotebookPen },
     { id: 'statements', label: 'Statements', icon: FileSearch, count: flags },
@@ -144,9 +183,9 @@ export function Nav() {
       </button>
       <div className="nav-scroll">
         <div className="nav-section" style={{ paddingTop: 4 }}>Track</div>
-        {items.map(renderItem)}
-        <div className="nav-section">Inputs</div>
-        {inputs.map(renderItem)}
+        {items.slice(0, 4).map(renderItem)}
+        <LedgerGroup ledger={ledger} inputs={inputs} renderItem={renderItem} button={button} />
+        {items.slice(4).map(renderItem)}
         <Recents />
       </div>
 

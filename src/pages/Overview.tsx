@@ -1,6 +1,6 @@
 import { AccountLogo } from '../components/BankLogo'
 import { useMemo, useState } from 'react'
-import { FileSearch, MoreHorizontal, NotebookPen, PieChart, Scale, Sparkles, Wallet } from 'lucide-react'
+import { CalendarClock, FileSearch, MoreHorizontal, NotebookPen, PieChart, Scale, Sparkles, TrendingDown, TrendingUp, Wallet } from 'lucide-react'
 import { NotificationBell, SearchBox } from '../components/HomeTop'
 import { Composer } from '../components/Composer'
 import { sendWithFiles } from '../ai/sendWithFiles'
@@ -15,7 +15,9 @@ import { CategoryGlyph, CategoryIcon, categoryColor } from '../components/catego
 import { CardTitle, ChartHead, Period, StatTiles, pct } from '../components/viz/kit'
 import { LineChartViz } from '../components/viz/LineChartCard'
 import { COMBO_COLORS, ComboChart, type ComboSeries } from '../components/viz/ComboChart'
-import { KashWeek } from '../components/KashWeek'
+import { RotatingTile, type TileSlide } from '../components/RotatingTile'
+import { cashForecast, unusualSpending, weeklyDigest } from '../lib/insights'
+import { dueWithin } from '../lib/bills'
 import { TrackBars } from '../components/viz/TrackBars'
 import { RadialRings } from '../components/viz/RadialRings'
 import { StageBars } from '../components/viz/StageBars'
@@ -532,21 +534,39 @@ function SoftHome() {
   const prevSame = data[Number(todayISO().slice(8, 10)) - 1]?.previous ?? 0
   const live = s.accounts.filter((a) => !a.archived).length
 
-  const tiles = [
-    {
-      icon: Wallet, c: 'var(--series-1)', to: 'accounts' as Page, label: 'Net worth',
-      body: <><b>{money(nw, { cents: false })}</b> across {s.plan ? `${s.plan.buckets.length} buckets` : `${live} accounts`}, {pct >= 0 ? 'up' : 'down'} {Math.abs(pct).toFixed(1)}% in the last three months.</>,
-    },
-    {
-      icon: Scale, c: 'var(--series-2)', to: (s.plan ? 'plan' : 'balance') as Page, label: 'To send',
-      body: sends.count
-        ? <>Send <b>{money(sends.total, { cents: false })}</b> in {sends.count} transfer{sends.count === 1 ? '' : 's'} to put every share and loan in place.</>
-        : <>Everything is in place. Nothing to send today.</>,
-    },
-    {
-      icon: PieChart, c: 'var(--series-3)', to: 'ledger' as Page, label: 'Spending',
-      body: <><b>{money(spent, { cents: false })}</b> spent this month, {money(Math.abs(spent - prevSame), { cents: false })} {spent <= prevSame ? 'less' : 'more'} than this point in {monthLabel(prevKey)}.</>,
-    },
+  // Kash's read of the week and the month ahead takes turns with the headline numbers.
+  const bal = balances(s)
+  const fmt0 = (n: number) => money(n, { cents: false })
+  const fc = cashForecast(s, bal)
+  const digest = weeklyDigest(s, bal, fmt0)
+  const odd = unusualSpending(s.transactions)
+  const due = dueWithin(s.bills, 7)
+  const go = (p: Page) => () => s.setPage(p)
+  const week = digest.find((d) => d.key === 'spent')
+  const tiles: TileSlide[][] = [
+    [
+      { key: 'nw', icon: Wallet, c: 'var(--series-1)', label: 'Net worth', onOpen: go('accounts'),
+        body: <><b>{fmt0(nw)}</b> across {s.plan ? `${s.plan.buckets.length} buckets` : `${live} accounts`}, {pct >= 0 ? 'up' : 'down'} {Math.abs(pct).toFixed(1)}% in the last three months.</> },
+      { key: 'fc', icon: fc.end >= fc.start ? TrendingUp : TrendingDown, c: 'var(--series-1)', label: 'Next 30 days', onOpen: go('bills'),
+        body: fc.low.balance < 0
+          ? <>Cash could dip below zero around <b>{prettyDate(fc.low.date)}</b>. About <b>{fmt0(fc.end)}</b> by {prettyDate(addDays(todayISO(), 30))}.</>
+          : <>About <b>{fmt0(fc.end)}</b> in 30 days: {fmt0(fc.incomeIn)} in, {fmt0(fc.billsOut)} in bills, ~{fmt0(fc.dailySpend)} a day on the rest.</> },
+    ],
+    [
+      { key: 'send', icon: Scale, c: 'var(--series-2)', label: 'To send', onOpen: go(s.plan ? 'plan' : 'balance'),
+        body: sends.count
+          ? <>Send <b>{fmt0(sends.total)}</b> in {sends.count} transfer{sends.count === 1 ? '' : 's'} to put every share and loan in place.</>
+          : <>Everything is in place. Nothing to send today.</> },
+      ...(due.length ? [{ key: 'bills', icon: CalendarClock, c: 'var(--series-2)', label: 'Bills this week', onOpen: go('bills'),
+        body: <><b>{due.length} bill{due.length === 1 ? '' : 's'}</b> due in the next 7 days, <b>{fmt0(due.reduce((x, d) => x + d.bill.amount, 0))}</b> in all. {due[0].bill.name} is first.</> }] : []),
+    ],
+    [
+      { key: 'spend', icon: PieChart, c: 'var(--series-3)', label: 'Spending', onOpen: go('ledger'),
+        body: <><b>{fmt0(spent)}</b> spent this month, {fmt0(Math.abs(spent - prevSame))} {spent <= prevSame ? 'less' : 'more'} than this point in {monthLabel(prevKey)}.</> },
+      ...(week ? [{ key: 'week', icon: Sparkles, c: 'var(--series-3)', label: 'Your week', onOpen: go('ledger'), body: <>{week.text.replace(/^You spent ([^ ]+)/, 'You spent $1')}</> }] : []),
+      ...(odd.length ? [{ key: 'odd', icon: TrendingUp, c: 'var(--series-3)', label: 'Running high', onOpen: go('ledger'),
+        body: <><b>{odd[0].category}</b> is up {Math.round(odd[0].change)}% on your usual for this point in the month{odd[1] ? <>, and {odd[1].category} +{Math.round(odd[1].change)}%</> : null}.</> }] : []),
+    ],
   ]
 
   return (
@@ -577,18 +597,10 @@ function SoftHome() {
       </div>
 
       <div className="soft-tiles">
-        {tiles.map((t) => (
-          <button key={t.label} className="soft-tile" onClick={() => s.setPage(t.to)}>
-            <span className="soft-icon" style={{ ['--c' as string]: t.c }}><t.icon size={22} strokeWidth={1.6} /></span>
-            <span className="soft-text">{t.body}</span>
-            <span className="soft-foot">{t.label}</span>
-          </button>
-        ))}
+        {tiles.map((t, k) => <RotatingTile key={k} slides={t} offset={k * 2600} />)}
       </div>
 
       <SoftAsk />
-
-      <KashWeek />
 
       <h2 className="soft-h2">The details</h2>
       <div className="grid g-home g-level">
