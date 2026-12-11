@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react'
-import { ArrowRight, Check, RotateCcw, X, AlertCircle, Maximize2, SquarePen } from 'lucide-react'
+import { ArrowRight, Check, RotateCcw, AlertCircle, Maximize2, PanelRight, SquarePen } from 'lucide-react'
+import { Shimmer } from './motion'
 import { useChat, type ChatMessage } from '../ai/chat'
 import { sendWithFiles } from '../ai/sendWithFiles'
 import { Composer } from './Composer'
@@ -97,7 +98,7 @@ export function KashThread({ scrollRef }: { scrollRef: React.RefObject<HTMLDivEl
               <Check size={13} /> {a.summary}
             </div>
           ))}
-          <div className="typing"><span /><span /><span /></div>
+          <div className="kash-thinking"><Shimmer>{chat.live.length ? 'Working on it…' : 'Thinking…'}</Shimmer></div>
         </div>
       )}
     </div>
@@ -136,16 +137,16 @@ export function Assistant({ hidden = false }: { hidden?: boolean }) {
   return (
     <aside className={`assistant ${shown ? '' : 'closed'}`} aria-label="Kash assistant" aria-hidden={!shown} inert={!shown || undefined}>
       <div className="as-head">
+        <button className="kf-icon" title="Hide Kash (⌘J)" aria-label="Hide Kash" onClick={() => smoothly(() => chat.setOpen(false))}>
+          <PanelRight size={15} strokeWidth={1.7} />
+        </button>
         <div className="as-title">Kash</div>
         <span className="spacer" />
         <button className="kf-icon" title="New chat" aria-label="New chat" onClick={chat.newChat}>
-          <SquarePen size={16} strokeWidth={1.6} />
+          <SquarePen size={15} strokeWidth={1.7} />
         </button>
         <button className="kf-icon" title="Open full screen" aria-label="Open full screen" onClick={() => smoothly(() => setPage('new'))}>
-          <Maximize2 size={16} strokeWidth={1.6} />
-        </button>
-        <button className="kf-icon" title="Hide (⌘J)" aria-label="Hide Kash" onClick={() => smoothly(() => chat.setOpen(false))}>
-          <X size={17} strokeWidth={1.6} />
+          <Maximize2 size={15} strokeWidth={1.7} />
         </button>
       </div>
 

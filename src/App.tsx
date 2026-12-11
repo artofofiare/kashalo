@@ -22,6 +22,8 @@ import { Profile } from './pages/Profile'
 import { useReminders } from './lib/reminders'
 import { captureReferral } from './lib/invite'
 import { AuthScreens } from './components/Auth'
+import { useTooltips } from './components/motion'
+import { TitleBar } from './components/TitleBar'
 
 // Agentation: click-to-annotate feedback toolbar for working with AI agents. Dev builds only.
 const Agentation = import.meta.env.DEV ? lazy(() => import('agentation').then((m) => ({ default: m.Agentation }))) : null
@@ -100,6 +102,7 @@ export default function App() {
   }, [])
 
   useReminders()
+  useTooltips()
 
   // Live exchange rates: on start, then every half hour (it only fetches when they're a few hours old).
   useEffect(() => {
@@ -119,11 +122,14 @@ export default function App() {
   }, [])
 
   return (
-    <div className="shell soft-on">
+    <div className="shell soft-on obs">
       <Nav />
       <main className="main soft-stage">
+        <TitleBar />
         <div className={`main-inner soft-panel ${page === 'new' ? 'full' : ''}`}>
-          <Page key={fmt} />
+          <div key={page} className="obs-page">
+            <Page key={fmt} />
+          </div>
         </div>
       </main>
       <Assistant hidden={page === 'new'} />

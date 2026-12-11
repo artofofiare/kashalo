@@ -258,7 +258,7 @@ export const useStore = create<State>()(
       ...sampleData(),
       profile: null,
       setProfile: (profile) => set({ profile }),
-      navCollapsed: false,
+      navCollapsed: true,
       toggleNav: () => set((s) => ({ navCollapsed: !s.navCollapsed })),
       ledgerQuery: '',
       setLedgerQuery: (ledgerQuery) => set({ ledgerQuery }),

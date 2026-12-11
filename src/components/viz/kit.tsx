@@ -1,3 +1,4 @@
+import { SegPill } from '../motion'
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { ChevronRight } from 'lucide-react'
@@ -109,6 +110,7 @@ export function ChartHead({
 export function Period<T extends string>({ value, options, onChange, label = 'Period' }: { value: T; options: { id: T; label: string }[]; onChange: (v: T) => void; label?: string }) {
   return (
     <div className="seg" role="tablist" aria-label={label}>
+<SegPill />
       {options.map((o) => (
         <button key={o.id} role="tab" aria-selected={o.id === value} className={o.id === value ? 'on' : ''} onClick={() => onChange(o.id)}>{o.label}</button>
       ))}

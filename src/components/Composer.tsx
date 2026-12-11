@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowUp, FileText, Mic, Paperclip, Plus, Square, X } from 'lucide-react'
+import { ArrowUp, FileText, ImageIcon, Mic, Paperclip, Square, X } from 'lucide-react'
 import { describeFile, formatSize } from '../lib/attachments'
 import { useDictation } from '../lib/speech'
 
@@ -73,39 +73,41 @@ export function Composer({
           })}
         </div>
       )}
+      <textarea
+        id={id}
+        ref={ta}
+        rows={1}
+        value={value}
+        placeholder={mic.on ? 'Listening…' : placeholder}
+        aria-label="Message Kash"
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() }
+        }}
+      />
+      <input
+        ref={picker}
+        type="file"
+        multiple
+        hidden
+        accept=".csv,.tsv,.txt,.pdf,image/*"
+        onChange={(e) => { setFiles((f) => [...f, ...Array.from(e.target.files ?? [])]); e.target.value = '' }}
+      />
       <div className="cbox-row">
-        <button type="button" className="cbox-icon" aria-label="Add files" title="Add files (CSV statements are checked by Kash)" onClick={() => picker.current?.click()}>
-          <Plus size={18} strokeWidth={1.6} />
+        <button type="button" className="cbox-chip" title="Add files (CSV statements are checked by Kash)" onClick={() => picker.current?.click()}>
+          <ImageIcon size={15} strokeWidth={1.7} /> Files
         </button>
-        <input
-          ref={picker}
-          type="file"
-          multiple
-          hidden
-          accept=".csv,.tsv,.txt,.pdf,image/*"
-          onChange={(e) => { setFiles((f) => [...f, ...Array.from(e.target.files ?? [])]); e.target.value = '' }}
-        />
-        <textarea
-          id={id}
-          ref={ta}
-          rows={1}
-          value={value}
-          placeholder={mic.on ? 'Listening…' : placeholder}
-          aria-label="Message Kash"
-          onChange={(e) => onChange(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() }
-          }}
-        />
         {mic.supported && (
-          <button type="button" className={`cbox-icon ${mic.on ? 'on' : ''}`} aria-label={mic.on ? 'Stop dictation' : 'Dictate'} aria-pressed={mic.on} title={mic.on ? 'Stop dictation' : 'Dictate'} onClick={mic.toggle}>
-            <Mic size={17} strokeWidth={1.6} />
+          <button type="button" className={`cbox-chip ${mic.on ? 'on' : ''}`} aria-label={mic.on ? 'Stop dictation' : 'Dictate'} aria-pressed={mic.on} title={mic.on ? 'Stop dictation' : 'Dictate'} onClick={mic.toggle}>
+            <Mic size={15} strokeWidth={1.7} /> {mic.on ? 'Listening' : 'Voice'}
           </button>
         )}
+        <span className="cbox-chip static" aria-hidden><span className="kash-spark" /> Kash</span>
+        <span className="spacer" />
         {busy ? (
-          <button type="button" className="cbox-send ready" onClick={onStop} title="Stop" aria-label="Stop"><Square size={11} /></button>
+          <button type="button" className="cbox-send ready" onClick={onStop} title="Stop" aria-label="Stop"><Square size={10} fill="currentColor" /></button>
         ) : (
-          <button type="submit" className={`cbox-send ${ready ? 'ready' : ''}`} disabled={!ready} title="Send" aria-label="Send"><ArrowUp size={16} /></button>
+          <button type="submit" className={`cbox-send ${ready ? 'ready' : ''}`} disabled={!ready} title="Send" aria-label="Send"><ArrowUp size={15} strokeWidth={2.2} /></button>
         )}
       </div>
     </form>

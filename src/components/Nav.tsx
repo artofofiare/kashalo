@@ -1,3 +1,4 @@
+import { SegPill } from './motion'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Home, Percent, Users, Wallet, Sheet, Scale, NotebookPen, FileSearch, Plus, PanelLeft, ChevronDown, X, Mic, CalendarClock, Landmark, Inbox } from 'lucide-react'
 import { dueWithin } from '../lib/bills'
@@ -164,7 +165,7 @@ export function Nav() {
       }}
     >
       <div className="brand">
-        <button type="button" className="brand-mark" aria-label={s.navCollapsed ? 'Open sidebar' : 'Kashalo'} onClick={() => s.navCollapsed && s.toggleNav()}>K</button>
+        <button type="button" className="brand-mark" aria-label={s.navCollapsed ? 'Open sidebar' : 'Kashalo'} onClick={() => (s.navCollapsed ? s.toggleNav() : s.setPage('overview'))}><span className="brand-shine" />K</button>
         <div className="brand-name">Kashalo</div>
         <span className="spacer" />
         <button className="icon-btn nav-toggle" aria-label={s.navCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={`${s.navCollapsed ? 'Expand' : 'Collapse'} sidebar (⌘\\)`} onClick={s.toggleNav}
@@ -183,6 +184,7 @@ export function Nav() {
         <span className="kbd">⌘K</span>
       </button>
       <div className="nav-scroll">
+        <SegPill selector=".nav-item.active" className="rail-indicator" />
         <div className="nav-section" style={{ paddingTop: 4 }}>Track</div>
         {items.slice(0, 4).map(renderItem)}
         <InputsGroup items={inputs} renderItem={renderItem} />

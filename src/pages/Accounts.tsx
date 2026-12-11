@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { Wallet, Scale, PiggyBank, Landmark } from 'lucide-react'
+import { KpiRow, Leaders, type Kpi } from '../components/obsidian'
+import { netWorthSeries, openLoans } from '../lib/finance'
 import { Plus, MoreHorizontal, ChevronDown, Pencil, Archive, ArrowRight, GripVertical, StickyNote } from 'lucide-react'
 import { byPlan, useStore } from '../lib/store'
 import { bucketColor, bucketOfAccount, bucketSummary, guessBucket, moveImpact, type BucketSummary, type MoveImpact } from '../lib/plan'
@@ -439,6 +442,18 @@ export function Accounts() {
     )
   }
 
+  const owedTotal = Object.values(pos).reduce((x, v) => x + Math.max(0, v), 0)
+  const loanCount = openLoans(s.loans).length
+  const savings = live.filter((a) => a.kind === 'savings' || a.kind === 'investment').reduce((x, a) => x + (bal[a.id] ?? 0), 0)
+  const nwSpark = netWorthSeries(s, 60, 4).map((p) => p.total)
+  const kpis: Kpi[] = [
+    { key: 'tot', label: 'Total balance', icon: Wallet, value: money(total, { cents: false }), delta: nwSpark.length > 1 && nwSpark[0] ? ((nwSpark[nwSpark.length - 1] - nwSpark[0]) / Math.abs(nwSpark[0])) * 100 : null, spark: nwSpark },
+    { key: 'sav', label: 'Saved and invested', icon: PiggyBank, value: money(savings, { cents: false }), foot: total > 0 ? `${Math.round((savings / total) * 100)}% of everything` : '' },
+    { key: 'owe', label: 'Lent between accounts', icon: Scale, value: money(owedTotal, { cents: false }), foot: `${loanCount} open loan${loanCount === 1 ? '' : 's'}`, onOpen: () => s.setPage('balance') },
+    { key: 'n', label: 'Accounts', icon: Landmark, value: String(live.length), foot: `${new Set(live.map((a) => (bankOfAccount(a)?.name ?? a.institution).split('·')[0].trim())).size} banks` },
+  ]
+  const ranked = [...live].sort((a, b) => (bal[b.id] ?? 0) - (bal[a.id] ?? 0))
+
   const dragged = dnd.drag && live.find((a) => a.id === dnd.drag!.id)
 
   return (
@@ -448,6 +463,7 @@ export function Accounts() {
         sub={grouped ? `${live.length} accounts in ${groups.length} buckets. Drag one to move it.` : `${live.length} accounts`}
         actions={<><ViewToggle value={view} onChange={setView} /><button className="btn primary" onClick={() => setEditing('new')}><Plus size={15} /> Add account</button></>}
       />
+      <KpiRow items={kpis} />
       <div className="acc-layout">
         <div className="acc-sections" role="list">
           {grouped ? (
@@ -486,6 +502,18 @@ export function Accounts() {
         <aside className="card acc-summary">
           <div className="k">Total balance</div>
           <div className="acc-total num">{money(total)}</div>
+          {!grouped && (
+            <Leaders rows={ranked.map((a) => ({
+              key: a.id,
+              icon: <AccountLogo account={a} size={30} />,
+              name: a.name,
+              count: money(bal[a.id] ?? 0, { cents: false }),
+              share: total > 0 ? Math.max(0, bal[a.id] ?? 0) / total : 0,
+              color: `var(--series-${a.colorSlot})`,
+              pct: `${total > 0 ? Math.round((Math.max(0, bal[a.id] ?? 0) / total) * 100) : 0}%`,
+              onOpen: () => setEditing(a),
+            }))} />
+          )}
           {grouped && (
             <>
               <div className="split-bar" aria-hidden>

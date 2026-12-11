@@ -1,3 +1,5 @@
+import { SegPill } from '../components/motion'
+import { Home } from './Home'
 import { AccountLogo } from '../components/BankLogo'
 import { useMemo, useState } from 'react'
 import { CalendarClock, FileSearch, MoreHorizontal, NotebookPen, PieChart, Scale, Sparkles, TrendingDown, TrendingUp, Wallet } from 'lucide-react'
@@ -81,6 +83,7 @@ function NetWorthCard() {
       </div>
 
       <div className="seg seg-fill" role="tablist" aria-label="Assets or liabilities" style={{ margin: '14px 0 12px' }}>
+<SegPill />
         <button role="tab" aria-selected={side === 'assets'} className={side === 'assets' ? 'on' : ''} onClick={() => setSide('assets')}>
           Assets <span className="v num">{money(assetTotal, { cents: false })}</span>
         </button>
@@ -614,5 +617,33 @@ function SoftHome() {
 }
 
 export function Overview() {
-  return <SoftHome />
+  const [tab, setTab] = useState<'overview' | 'reports'>('overview')
+  if (tab === 'overview') return <Home onReports={() => setTab('reports')} />
+  return (
+    <div className="page-content">
+      <header className="page-head enter" style={{ ['--i' as string]: 1 }}>
+        <div className="page-head-text">
+          <h1 className="page-title">Reports</h1>
+          <p className="page-sub">Net worth, spending pace, categories and where money went.</p>
+        </div>
+        <div className="page-actions"><button className="btn" onClick={() => setTab('overview')}>Back to Home</button></div>
+      </header>
+      <div className="grid g-home g-level enter" style={{ ['--i' as string]: 2 }}>
+        <div className="stack" style={{ gap: 7, minWidth: 0 }}>
+          <NetWorthCard />
+          <SpendCalendarCard />
+          <CategoryCard horizontal />
+        </div>
+        <div className="stack" style={{ gap: 7, minWidth: 0 }}>
+          <ToSendCard />
+          <SpendingCard />
+          <WeekdayCard />
+        </div>
+      </div>
+      <div className="enter" style={{ marginTop: 28, ['--i' as string]: 3 }}><Reports /></div>
+    </div>
+  )
 }
+
+/** Kept for reference: the previous soft Home. */
+export const _SoftHome = SoftHome
