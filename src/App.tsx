@@ -5,6 +5,7 @@ import { Nav } from './components/Nav'
 import { Assistant } from './components/Assistant'
 import { smoothly } from './lib/transition'
 import { Toast } from './components/Toast'
+import { CardWaves } from './components/CardWaves'
 import { New } from './pages/New'
 import { Overview } from './pages/Overview'
 import { Accounts } from './pages/Accounts'
@@ -130,6 +131,7 @@ export default function App() {
       <PlanSetup />
       <AuthScreens />
       <Toast />
+      <CardWaves />
       {Agentation && (
         <Suspense fallback={null}>
           <Agentation className="kashalo-agentation" />

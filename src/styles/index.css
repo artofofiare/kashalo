@@ -800,3 +800,10 @@ h1.headline.kf-hero { text-align: center; margin-bottom: 22px; }
 .nav-fly-item.on { background: var(--nav-active); }
 .nav-fly-item svg { color: var(--ink-2); }
 .nav-fly-item .count { margin-left: auto; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 99px; display: grid; place-items: center; font-family: var(--font-mono); font-size: 10.5px; background: var(--ink); color: var(--bg); }
+
+/* Voice glow: the beam shows listening, so the box keeps its quiet outline */
+.cbox-beam { display: block; }
+.cbox-beam .cbox.listening { box-shadow: 0 0 0 1px var(--line-strong), var(--soft-shadow); }
+.cbox-beam .cbox { box-shadow: inset 0 0 0 1px var(--line); }
+.cbox-beam .cbox:focus-within, .cbox-beam .cbox.listening { box-shadow: inset 0 0 0 1px var(--line-strong); }
+.cbox-beam .cbox.flat, .soft-input .cbox-beam .cbox { box-shadow: none; }
