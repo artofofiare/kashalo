@@ -2,6 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import { ArrowUp, FileText, Mic, Paperclip, Plus, Square, X } from 'lucide-react'
 import { describeFile, formatSize } from '../lib/attachments'
 import { useDictation } from '../lib/speech'
+import { BorderBeam } from 'border-beam'
+import { VoiceBeam, useMicrophone } from 'voice-glow'
+import { useDark } from './motion'
 
 /**
  * The one chat box used everywhere Kash is: New, the docked panel and Home.
@@ -32,6 +35,14 @@ export function Composer({
   const ta = useRef<HTMLTextAreaElement>(null)
   const picker = useRef<HTMLInputElement>(null)
   const mic = useDictation(value, onChange)
+  // A second, silent tap on the microphone feeds the glow along the bottom edge while dictating.
+  const voice = useMicrophone()
+  const dark = useDark()
+  useEffect(() => {
+    if (mic.on) void voice.start()
+    else voice.stop()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mic.on])
 
   useEffect(() => {
     const el = ta.current
@@ -52,6 +63,8 @@ export function Composer({
   }
 
   return (
+    <BorderBeam className="k-beam" active={!!busy} size="md" colorVariant="ocean" theme={dark ? 'dark' : 'light'} strength={dark ? 0.85 : 0.7} duration={2.4}>
+    <VoiceBeam className="k-beam" stream={voice.stream} active={mic.on} type="default" colorVariant="ocean" theme={dark ? 'dark' : 'light'} strength={0.9}>
     <form
       className={`cbox ${className} ${mic.on ? 'listening' : ''}`}
       onSubmit={(e) => { e.preventDefault(); send() }}
@@ -109,5 +122,7 @@ export function Composer({
         )}
       </div>
     </form>
+    </VoiceBeam>
+    </BorderBeam>
   )
 }

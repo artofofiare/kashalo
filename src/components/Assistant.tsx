@@ -4,6 +4,8 @@ import { useChat, type ChatMessage } from '../ai/chat'
 import { sendWithFiles } from '../ai/sendWithFiles'
 import { Composer } from './Composer'
 import { KashText } from './KashText'
+import { ThinkingOrb } from 'thinking-orbs'
+import { Shimmer } from './motion'
 import { smoothly } from '../lib/transition'
 import { useAISettings, providerLabel } from '../ai/settings'
 import { useStore } from '../lib/store'
@@ -97,7 +99,7 @@ export function KashThread({ scrollRef }: { scrollRef: React.RefObject<HTMLDivEl
               <Check size={13} /> {a.summary}
             </div>
           ))}
-          <div className="typing"><span /><span /><span /></div>
+          <div className="kash-thinking"><ThinkingOrb state={chat.live.length ? 'working' : 'composing'} size={20} /><Shimmer>{chat.live.length ? 'Working on it…' : 'Thinking…'}</Shimmer></div>
         </div>
       )}
     </div>
@@ -136,7 +138,7 @@ export function Assistant({ hidden = false }: { hidden?: boolean }) {
   return (
     <aside className={`assistant ${shown ? '' : 'closed'}`} aria-label="Kash assistant" aria-hidden={!shown} inert={!shown || undefined}>
       <div className="as-head">
-        <div className="as-title">Kash</div>
+        <div className="as-title"><span className="kash-mark"><ThinkingOrb state={chat.busy ? 'working' : 'breathing'} size={20} speed={chat.busy ? 1 : 0.6} /></span>Kash</div>
         <span className="spacer" />
         <button className="kf-icon" title="New chat" aria-label="New chat" onClick={chat.newChat}>
           <SquarePen size={16} strokeWidth={1.6} />

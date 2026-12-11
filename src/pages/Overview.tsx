@@ -1,3 +1,4 @@
+import { SegPill } from '../components/motion'
 import { AccountLogo } from '../components/BankLogo'
 import { useMemo, useState } from 'react'
 import { CalendarClock, FileSearch, MoreHorizontal, NotebookPen, PieChart, Scale, Sparkles, TrendingDown, TrendingUp, Wallet } from 'lucide-react'
@@ -81,6 +82,7 @@ function NetWorthCard() {
       </div>
 
       <div className="seg seg-fill" role="tablist" aria-label="Assets or liabilities" style={{ margin: '14px 0 12px' }}>
+<SegPill />
         <button role="tab" aria-selected={side === 'assets'} className={side === 'assets' ? 'on' : ''} onClick={() => setSide('assets')}>
           Assets <span className="v num">{money(assetTotal, { cents: false })}</span>
         </button>
@@ -567,6 +569,7 @@ function SoftHome() {
         <SearchBox />
         <div className="row" style={{ justifyContent: 'flex-end', gap: 10 }}>
           <div className="seg" role="tablist" aria-label="Home view">
+<SegPill />
             {(['overview', 'reports'] as const).map((t) => (
               <button key={t} className={t === tab ? 'on' : ''} role="tab" aria-selected={t === tab} onClick={() => setTab(t)}>{t === 'overview' ? 'Overview' : 'Reports'}</button>
             ))}

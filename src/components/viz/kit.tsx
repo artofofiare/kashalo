@@ -1,3 +1,4 @@
+import { Roll, SegPill } from '../motion'
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { ChevronRight } from 'lucide-react'
@@ -86,7 +87,6 @@ export function ChartHead({
   sub?: ReactNode
   right?: ReactNode
 }) {
-  const shown = useRoll(value)
   return (
     <div className="vz-head">
       <div className="card-head" style={{ marginBottom: 6 }}>
@@ -96,7 +96,7 @@ export function ChartHead({
       </div>
       {label && <div className="vz-label">{label}</div>}
       <div className="vz-figure">
-        <span className="vz-number num">{format(shown)}</span>
+        <Roll className="vz-number num" value={format(value)} />
         <DeltaChip value={delta ?? null} goodWhenDown={goodWhenDown} />
       </div>
       {sub && <div className="vz-sub">{sub}</div>}
@@ -109,6 +109,7 @@ export function ChartHead({
 export function Period<T extends string>({ value, options, onChange, label = 'Period' }: { value: T; options: { id: T; label: string }[]; onChange: (v: T) => void; label?: string }) {
   return (
     <div className="seg" role="tablist" aria-label={label}>
+<SegPill />
       {options.map((o) => (
         <button key={o.id} role="tab" aria-selected={o.id === value} className={o.id === value ? 'on' : ''} onClick={() => onChange(o.id)}>{o.label}</button>
       ))}

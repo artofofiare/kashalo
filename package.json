@@ -17,6 +17,8 @@
     "@remixicon/react": "^4.9.0",
     "@tailwindcss/postcss": "^4.3.5",
     "@tanstack/react-table": "^8.21.3",
+    "border-beam": "^1.4.1",
+    "distortion-waves": "^0.1.0",
     "lucide-react": "^1.88.0",
     "papaparse": "^5.7.1",
     "react": "^19.3.1",
@@ -25,6 +27,8 @@
     "recharts": "^3.11.3",
     "tailwind-merge": "^3.7.3",
     "tailwindcss": "^4.3.5",
+    "thinking-orbs": "^0.3.2",
+    "voice-glow": "^0.5.0",
     "zustand": "^5.1.0"
   },
   "devDependencies": {

@@ -1,3 +1,4 @@
+import { Roll } from '../components/motion'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Plus, MoreHorizontal, ChevronDown, Pencil, Archive, ArrowRight, GripVertical, StickyNote } from 'lucide-react'
@@ -485,7 +486,7 @@ export function Accounts() {
 
         <aside className="card acc-summary">
           <div className="k">Total balance</div>
-          <div className="acc-total num">{money(total)}</div>
+          <div className="acc-total num"><Roll value={money(total)} /></div>
           {grouped && (
             <>
               <div className="split-bar" aria-hidden>

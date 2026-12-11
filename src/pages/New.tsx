@@ -1,3 +1,4 @@
+import { ThinkingOrb } from 'thinking-orbs'
 import { useRef } from 'react'
 import { Scale, NotebookPen, PieChart, PanelRight, SquarePen } from 'lucide-react'
 import { useChat } from '../ai/chat'
@@ -49,6 +50,7 @@ export function New() {
       <div className="kf-body" ref={bodyRef}>
         {empty ? (
           <div className="kf-col kf-empty">
+            <div className="kf-hero-orb"><ThinkingOrb state="breathing" size={64} speed={0.7} /></div>
             <h1 className="headline kf-hero">{greeting(name)} What should we balance?</h1>
             <KashComposer placeholder="Ask Kash anything" autoFocus />
             <div className="kf-suggest">

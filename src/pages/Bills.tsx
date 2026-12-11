@@ -1,3 +1,4 @@
+import { Roll } from '../components/motion'
 import { useMemo, useState } from 'react'
 import { Bell, BellOff, Check, MoreHorizontal, Pencil, Plus, Sparkles, Trash2, X } from 'lucide-react'
 import { useStore } from '../lib/store'
@@ -143,7 +144,7 @@ export function Bills() {
           <section className="card bills-hero">
             <div>
               <div className="eyebrow">Every month</div>
-              <div className="hero-number num">{money(monthlyTotal(s.bills))}</div>
+              <div className="hero-number num"><Roll value={money(monthlyTotal(s.bills))} /></div>
               <div className="muted small">
                 {week.length ? <>{week.length} due this week · <b className="num">{money(weekTotal)}</b></> : s.bills.length ? 'Nothing due this week.' : 'Add your bills, or let Kash find them in your ledger.'}
               </div>

@@ -1,3 +1,4 @@
+import { SegPill } from './motion'
 import { AccountLogo } from './BankLogo'
 import { Sheet } from './Sheet'
 import { useEffect, useState, type ReactNode } from 'react'
@@ -40,6 +41,7 @@ export { Field } from './forms'
 export function Seg<T extends string>({ value, options, onChange }: { value: T; options: { value: T; label: string }[]; onChange: (v: T) => void }) {
   return (
     <div className="seg" role="tablist">
+<SegPill />
       {options.map((o) => (
         <button key={o.value} className={o.value === value ? 'on' : ''} onClick={() => onChange(o.value)} role="tab" aria-selected={o.value === value}>
           {o.label}

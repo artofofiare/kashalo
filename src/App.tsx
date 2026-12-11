@@ -22,6 +22,7 @@ import { Profile } from './pages/Profile'
 import { useReminders } from './lib/reminders'
 import { captureReferral } from './lib/invite'
 import { AuthScreens } from './components/Auth'
+import { useGlide, useTooltips } from './components/motion'
 
 // Agentation: click-to-annotate feedback toolbar for working with AI agents. Dev builds only.
 const Agentation = import.meta.env.DEV ? lazy(() => import('agentation').then((m) => ({ default: m.Agentation }))) : null
@@ -100,6 +101,8 @@ export default function App() {
   }, [])
 
   useReminders()
+  useGlide()
+  useTooltips()
 
   // Live exchange rates: on start, then every half hour (it only fetches when they're a few hours old).
   useEffect(() => {

@@ -1,4 +1,8 @@
-import { useEffect, useState } from 'react'
+import { Roll } from '../components/motion'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+
+// The wave is WebGL and only runs when a transfer is marked sent, so it loads on its own.
+const DistortionWave = lazy(() => import('distortion-waves').then((m) => ({ default: m.DistortionWave })))
 import { ArrowRight, Check, CheckCheck, ChevronDown, X } from 'lucide-react'
 import { AmountSheet } from '../components/forms'
 import { useStore } from '../lib/store'
@@ -15,8 +19,23 @@ function TransferRow({ t, onSent, showLoans }: { t: TransferSuggestion; onSent?:
   const nameOf = useAccountName()
   const [less, setLess] = useState(false)
   const [open, setOpen] = useState(false)
+  // Marking sent runs a wave out of the button that leaves a receipt behind, then the row settles.
+  const [sent, setSent] = useState<{ amount: number; note?: string } | null>(null)
+  const markBtn = useRef<HTMLButtonElement>(null)
+  const settled = useRef(false)
   const covered = loans.filter((l) => t.loanIds.includes(l.id))
-  return (
+  const send = (amount: number, note?: string) => {
+    if (sent) return
+    setSent({ amount, note })
+    // Whatever the wave does, the transfer is recorded shortly after.
+    setTimeout(() => finish(amount, note), 1400)
+  }
+  const finish = (amount: number, note?: string) => {
+    if (settled.current) return
+    settled.current = true
+    onSent?.(amount, note)
+  }
+  const row = (
     <div className="xfer">
       <div className="xfer-main">
         <span className="xfer-route"><AccountChip id={t.fromId} /> <ArrowRight size={14} className="arrow" /> <AccountChip id={t.toId} /></span>
@@ -30,7 +49,7 @@ function TransferRow({ t, onSent, showLoans }: { t: TransferSuggestion; onSent?:
       {onSent && (
         <span className="row" style={{ gap: 6 }}>
           <button className="btn sm ghost" onClick={() => setLess(true)}>Sent less</button>
-          <button className="btn sm primary" onClick={() => onSent(t.amount)}><Check size={13} /> Mark sent</button>
+          <button ref={markBtn} className="btn sm primary" onClick={() => send(t.amount)}><Check size={13} /> Mark sent</button>
         </span>
       )}
       {open && (
@@ -50,11 +69,34 @@ function TransferRow({ t, onSent, showLoans }: { t: TransferSuggestion; onSent?:
           sub={<>{nameOf(t.fromId)} → {nameOf(t.toId)} · suggested {money(t.amount)}</>}
           initial={t.amount}
           primary="Mark sent"
-          onSave={(n, note) => onSent(n, note)}
+          onSave={(n, note) => send(n, note)}
           onClose={() => setLess(false)}
         />
       )}
     </div>
+  )
+  if (!onSent) return row
+  return (
+    <Suspense fallback={row}>
+    <DistortionWave
+      className="xfer-wave"
+      revealed={!!sent}
+      source={markBtn}
+      type="center"
+      palette="ocean"
+      capture={false}
+      onFinish={(r) => r && sent && setTimeout(() => finish(sent.amount, sent.note), 350)}
+      revealedContent={
+        <div className="xfer xfer-done" aria-live="polite">
+          <span className="xfer-route"><span className="xfer-tick"><Check size={12} strokeWidth={2.4} /></span> Sent <AccountChip id={t.fromId} /> <ArrowRight size={14} className="arrow" /> <AccountChip id={t.toId} /></span>
+          <span className="xfer-amt num">{money(sent?.amount ?? t.amount)}</span>
+          <span className="tiny faint">Balanced</span>
+        </div>
+      }
+    >
+      {row}
+    </DistortionWave>
+    </Suspense>
   )
 }
 
@@ -99,7 +141,7 @@ export function Balance() {
           </div>
           <div style={{ flex: '1 1 320px' }}>
             <div className="eyebrow">Still to balance</div>
-            <div className="hero-number num" style={{ marginTop: 8, color: total ? 'var(--ink)' : 'var(--good)' }}>{money(total)}</div>
+            <div className="hero-number num" style={{ marginTop: 8, color: total ? 'var(--ink)' : 'var(--good)' }}><Roll value={money(total)} /></div>
             <div className="muted" style={{ marginTop: 8 }}>
               {open.length ? (
                 <>

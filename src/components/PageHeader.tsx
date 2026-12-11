@@ -1,3 +1,4 @@
+import { SegPill } from './motion'
 import type { ReactNode } from 'react'
 import { Sparkles } from 'lucide-react'
 import { useChat } from '../ai/chat'
@@ -51,6 +52,7 @@ export function PageHeader<T extends string>({
       </header>
       {tabs && (
         <div className="seg page-tabs" role="tablist">
+<SegPill />
           {tabs.map((t) => (
             <button key={t.value} role="tab" aria-selected={t.value === tab} className={t.value === tab ? 'on' : ''} onClick={() => onTab?.(t.value)}>
               {t.label}
