@@ -1,0 +1,194 @@
+/* ---------------------------------------------------------------------------
+ * Editorial layer (ElevenLabs-inspired), in Kashalo's cool slate and Geist.
+ * One paper canvas, flat tinted cards, hairline dividers, whisper-weight
+ * headlines, pill buttons, monochrome UI. Colour (blue + orange) only lives
+ * inside product visuals: the Kash sphere, charts and money states.
+ * Loaded last so it wins over the soft-card layer.
+ * --------------------------------------------------------------------------- */
+
+:root {
+  --e-canvas: #fcfcfd;   /* paper */
+  --e-band: #f3f4f6;     /* card surface, one step deeper */
+  --e-plate: #e8eaee;    /* icon plates, hairlines */
+  --e-line: #e8eaee;
+  --e-btn-line: #e3e5ea;
+  --e-ink: #0b0c0e;
+  --e-graphite: #3d414b;
+  --e-smoke: #6b707c;
+  --e-ash: #a0a4ae;
+  --e-spark-a: #2f6bff;  /* our blue */
+  --e-spark-b: #ff5a1f;  /* our orange */
+  --e-spark-c: #ff8fb8;
+  --e-whisper: rgba(10, 12, 16, 0.4) 0 0 1px 0, rgba(10, 12, 16, 0.04) 0 1px 1px 0, rgba(10, 12, 16, 0.04) 0 2px 4px 0;
+
+  --bg: var(--e-canvas);
+  --surface: var(--e-canvas);
+  --surface-2: var(--e-canvas);
+  --sunken: var(--e-band);
+  --line: var(--e-line);
+  --line-strong: #d9dce3;
+  --ink: var(--e-ink);
+  --ink-2: var(--e-smoke);
+  --ink-3: var(--e-ash);
+  --stage: var(--e-canvas);
+  --panel: var(--e-canvas);
+  --nav-bg: var(--e-canvas);
+  --nav-active: var(--e-band);
+  --hover: var(--e-band);
+  --soft-shadow: none;
+  --radius: 20px;
+  --ring: 0 0 0 3px rgba(11, 12, 14, 0.08);
+}
+:root[data-theme='dark'] {
+  --e-canvas: #0d0e10;
+  --e-band: #16171a;
+  --e-plate: #212328;
+  --e-line: #202227;
+  --e-btn-line: #2a2c32;
+  --e-ink: #f3f4f6;
+  --e-graphite: #c9ccd3;
+  --e-smoke: #9a9ea8;
+  --e-ash: #6c707a;
+  --e-whisper: rgba(0, 0, 0, 0.6) 0 0 1px 0, rgba(0, 0, 0, 0.3) 0 2px 6px 0;
+  --line-strong: #2e3036;
+  --ring: 0 0 0 3px rgba(255, 255, 255, 0.1);
+}
+
+body { background: var(--e-canvas); }
+
+/* ---------- One paper canvas: no grey stage, no floating panels ---------- */
+.shell.soft-on .nav { background: var(--e-canvas); border-right: 1px solid var(--e-line); }
+.main.soft-stage, .shell.soft-on .main.soft-stage { background: var(--e-canvas); padding: 0; }
+.main-inner.soft-panel {
+  background: var(--e-canvas); border-radius: 0;
+  padding: 28px max(48px, calc((100% - 1080px) / 2)) 96px;
+}
+.main-inner.soft-panel.full { padding: 0; }
+.shell.soft-on .assistant { margin: 0; height: 100vh; border-radius: 0; background: var(--e-canvas); border-left: 1px solid var(--e-line); }
+.shell.soft-on .assistant.closed { border-left: 0; }
+
+/* Sidebar: quiet text list, active is a taupe pill */
+.nav-item { border-radius: 9999px; font-size: 14px; letter-spacing: 0.01em; color: var(--e-graphite); }
+.nav-item svg { color: var(--e-smoke); }
+.shell.soft-on .nav-item.active { background: var(--e-band); box-shadow: none; color: var(--e-ink); }
+.shell.soft-on .nav-item:hover:not(.active) { background: color-mix(in srgb, var(--e-band) 70%, transparent); }
+.nav-new, .shell.soft-on .nav-new { border-radius: 9999px; }
+.shell.soft-on .nav-new.active { background: var(--e-band); }
+.nav-section { font-family: var(--font-mono); font-size: 11.5px; text-transform: none; letter-spacing: 0; color: var(--e-ash); }
+.brand-mark { border-radius: 9999px; }
+
+/* ---------- Type: whisper headlines, calm body ---------- */
+h1.headline, .soft-panel .topbar h1.headline, .soft-hero h1.headline, .soft-panel .topbar h1 {
+  font-size: 40px; font-weight: 300; line-height: 1.1; letter-spacing: -0.02em; color: var(--e-ink);
+}
+.soft-hero h1.headline, .soft-hero h1 { font-size: 48px; line-height: 1.08; max-width: 18ch; font-weight: 300; }
+h1.headline.kf-hero { font-size: 40px; font-weight: 300; letter-spacing: -0.02em; }
+.as-hello { font-size: 28px; font-weight: 300; letter-spacing: -0.02em; }
+.soft-panel .topbar { margin: 24px 0 32px; padding-bottom: 28px; border-bottom: 1px solid var(--e-line); align-items: flex-end; }
+.soft-panel .topbar .sub, .topbar .sub { font-size: 15px; color: var(--e-smoke); letter-spacing: 0.01em; margin-top: 10px; }
+.soft-h2 { font-size: 24px; font-weight: 300; letter-spacing: -0.02em; margin: 64px 0 20px; padding-top: 28px; border-top: 1px solid var(--e-line); }
+.label, .eyebrow, .k { font-family: var(--font-mono); font-size: 12px; text-transform: none; letter-spacing: 0; color: var(--e-ash); font-weight: 400; }
+.soft-panel .card-title, .card-title { font-family: var(--font-ui); font-size: 15px; font-weight: 500; letter-spacing: 0.005em; color: var(--e-ink); text-transform: none; }
+.num, .tabular { font-variant-numeric: tabular-nums; }
+
+/* ---------- Surfaces: flat taupe cards, 20px radius, no borders ---------- */
+.card, .soft-panel .card {
+  background: var(--e-band); border: 0; box-shadow: none; border-radius: 20px; padding: 24px 28px 28px;
+}
+.card .card, .card .soft-tile { background: var(--e-canvas); }
+.soft-tiles { gap: 16px; }
+.soft-tile { background: var(--e-band); box-shadow: none; border-radius: 20px; padding: 24px 26px; gap: 22px; }
+.soft-tile:hover { transform: none; background: color-mix(in srgb, var(--e-band) 60%, var(--e-plate)); }
+.soft-icon { width: 40px; height: 40px; border-radius: 12px; background: var(--e-plate); color: var(--e-ink); }
+.soft-text { font-size: 20px; font-weight: 300; line-height: 1.3; letter-spacing: -0.015em; }
+.soft-text b { font-weight: 400; }
+.soft-foot { font-family: var(--font-mono); font-size: 12px; color: var(--e-ash); }
+
+/* Ask Kash block on Home: large feature card */
+.soft-ask { background: var(--e-band); border-radius: 24px; padding: 8px; margin-top: 16px; }
+.soft-ask-head { color: var(--e-smoke); padding: 10px 16px 12px; }
+.soft-input { background: var(--e-canvas); box-shadow: var(--e-whisper); border-radius: 18px; }
+
+/* ---------- Buttons: pills only, black filled + outline ---------- */
+.btn, .soft-panel .btn {
+  height: 36px; padding: 0 16px; border-radius: 9999px; font-size: 14px; font-weight: 500; letter-spacing: 0.01em;
+  background: var(--e-canvas); border: 1px solid var(--e-btn-line); color: var(--e-ink); box-shadow: none;
+}
+.btn:hover { background: var(--e-band); border-color: var(--e-btn-line); }
+.btn.sm, .soft-panel .btn.sm { height: 30px; padding: 0 12px; font-size: 13px; }
+.btn.primary, .btn.dark, .btn.brass { background: var(--e-ink); border-color: var(--e-ink); color: var(--e-canvas); box-shadow: none; }
+.btn.primary:hover, .btn.dark:hover, .btn.brass:hover { background: var(--e-ink); opacity: 0.84; }
+.btn.ghost { border-color: transparent; background: transparent; color: var(--e-graphite); }
+.btn.ghost:hover { background: var(--e-band); }
+.soft-panel .topbar-actions .btn:not(.primary):not(.dark) { box-shadow: none; border-color: var(--e-btn-line); }
+.icon-btn { border-radius: 9999px; }
+.chip, .pill-soft { border-radius: 9999px; border-color: var(--e-btn-line); color: var(--e-graphite); background: var(--e-canvas); }
+.chip:hover, .pill-soft:hover { background: var(--e-band); }
+
+/* ---------- Tabs: separate pills, the active one carries a small spark dot ---------- */
+.seg { background: transparent; box-shadow: none; padding: 0; gap: 6px; border-radius: 0; }
+.seg button {
+  height: 32px; padding: 0 14px; border-radius: 9999px; border: 1px solid var(--e-btn-line);
+  background: var(--e-canvas); color: var(--e-smoke); font-size: 13px; font-weight: 500;
+}
+.seg button:hover { color: var(--e-ink); background: var(--e-band); }
+.seg button.on { background: var(--e-canvas); color: var(--e-ink); border-color: var(--e-ink); }
+.seg button.on::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--e-spark-b); flex: none; }
+.seg.seg-fill { gap: 6px; }
+.seg.page-tabs { margin: 0 0 28px; }
+
+/* ---------- Inputs: quiet, hairline ---------- */
+.input, .select, .textarea { background: var(--e-canvas); border: 1px solid var(--e-btn-line); border-radius: 10px; box-shadow: none; }
+.input:focus, .select:focus, .textarea:focus, .select:focus-within { border-color: var(--e-ink); box-shadow: var(--ring); }
+.composer, .soft-panel .composer { background: var(--e-canvas); border: 1px solid var(--e-btn-line); box-shadow: var(--e-whisper); border-radius: 22px; }
+.shell.soft-on .assistant .composer { background: var(--e-canvas); }
+
+/* ---------- Lists and tables: hairlines instead of boxes ---------- */
+.transfer, .soft-panel .transfer { border-color: var(--e-line); }
+.k-table th, table th { font-family: var(--font-mono); font-size: 12px; font-weight: 400; color: var(--e-ash); text-transform: none; letter-spacing: 0; }
+.k-table td, table td { border-color: var(--e-line); }
+.badge { border-radius: 9999px; font-weight: 500; }
+
+/* ---------- The one visual: the Kash sphere (blue + orange spark) ---------- */
+.e-sphere, .as-title::before, .kf-empty::before, .soft-hero::after {
+  content: ''; display: block; border-radius: 50%; flex: none;
+  background:
+    radial-gradient(circle at 30% 28%, rgba(255, 255, 255, 0.85) 0 8%, transparent 32%),
+    radial-gradient(circle at 72% 70%, var(--e-spark-b) 0, transparent 58%),
+    radial-gradient(circle at 26% 76%, var(--e-spark-c) 0, transparent 52%),
+    radial-gradient(circle at 60% 30%, var(--e-spark-a) 0, transparent 62%),
+    #c9d6ff;
+  filter: saturate(1.05);
+  animation: e-drift 14s ease-in-out infinite alternate;
+  background-size: 140% 140%;
+}
+.as-title { display: inline-flex; align-items: center; gap: 10px; }
+.as-title::before { width: 22px; height: 22px; }
+.kf-empty::before { width: 120px; height: 120px; margin: 0 auto 36px; }
+.soft-hero { position: relative; align-items: center; margin: 40px 0 40px; }
+.soft-hero::after { width: 112px; height: 112px; }
+@keyframes e-drift {
+  0% { background-position: 0% 0%; transform: rotate(0deg); }
+  100% { background-position: 100% 100%; transform: rotate(24deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .e-sphere, .as-title::before, .kf-empty::before, .soft-hero::after { animation: none; }
+}
+
+/* ---------- Sheets, menus, toasts: whisper elevation ---------- */
+.sheet, .modal, .menu-pop, .popover { box-shadow: var(--e-whisper), 0 24px 48px -24px rgba(10, 12, 16, 0.18); border-color: var(--e-line); }
+.sheet { background: var(--e-canvas); }
+
+@container (max-width: 860px) {
+  .soft-hero h1.headline, .soft-hero h1 { font-size: 36px; }
+  .soft-hero::after { width: 72px; height: 72px; }
+}
+@media (max-width: 900px) { .main-inner.soft-panel { padding: 20px 20px 64px; } }
+
+/* Kash composer: canvas pill with a hairline and the whisper shadow */
+.cbox { background: var(--e-canvas); border-radius: 24px; box-shadow: 0 0 0 1px var(--e-btn-line), var(--e-whisper); }
+.cbox:focus-within { box-shadow: 0 0 0 1px var(--e-ink), var(--e-whisper); }
+.soft-hero::after { margin-left: auto; }
+.soft-hero h1.headline, .soft-hero h1 { flex: 0 1 auto; }
+.soft-text { font-size: 19px; }
+.acc-total { font-size: 40px; font-weight: 300; letter-spacing: -0.02em; }
