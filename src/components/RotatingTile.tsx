@@ -20,10 +20,6 @@ export interface TileSlide {
   /** Colour token, kept for callers; the glass tone comes from the tile. */
   c?: string
   label: string
-  /** Small line at the top centre, e.g. "Net worth · +3.2% in 3 months". */
-  top?: string
-  /** The big word on the right. */
-  word: string
   body: ReactNode
   chart?: TileChart
   onOpen: () => void
@@ -84,9 +80,9 @@ function GlassChart({ chart, id }: { chart: TileChart; id: string }) {
 }
 
 /**
- * A Home tile in frosted glass over a soft colour field: a small line at the top, the sentence on
- * the left, one big word on the right and a thin line chart below. Every ~8s it crossfades to the
- * next slide; hovering or focusing holds it, and the dots pick one directly.
+ * A Home tile that takes turns showing a few things: every ~8s it crossfades to the next.
+ * Hovering or focusing it holds the current one; the dots pick one directly. It sits on a soft
+ * colour field (its tone), with a thin line chart beside the icon when the slide has one.
  */
 export function RotatingTile({ slides, tone, offset = 0, every = 8000 }: { slides: TileSlide[]; tone: TileTone; offset?: number; every?: number }) {
   const [i, setI] = useState(0)
@@ -105,7 +101,7 @@ export function RotatingTile({ slides, tone, offset = 0, every = 8000 }: { slide
   if (!cur) return null
   return (
     <div
-      className={`aura-tile tone-${tone}`}
+      className={`soft-tile rot-tile aura-tile tone-${tone}`}
       role="group"
       aria-roledescription="carousel"
       aria-label={cur.label}
@@ -116,25 +112,25 @@ export function RotatingTile({ slides, tone, offset = 0, every = 8000 }: { slide
     >
       <span className="aura-field" aria-hidden><i /><i /><i /></span>
       <button className="rot-hit" onClick={cur.onOpen} aria-label={`Open ${cur.label}`} />
-      <div className="aura-stage" aria-live="polite">
+      <div className="rot-stage" aria-live="polite">
         {slides.map((s, k) => (
-          <div key={s.key} className={`aura-slide ${k === i ? 'on' : ''}`} aria-hidden={k !== i}>
-            <div className="aura-top">{s.top ?? s.label}</div>
-            <div className="aura-mid">
-              <p className="aura-copy">{s.body}</p>
-              <span className="aura-word">{s.word}</span>
-            </div>
-            {s.chart ? <GlassChart chart={s.chart} id={`${tone}-${s.key}`} /> : <div className="aura-chart" />}
+          <div key={s.key} className={`rot-slide ${k === i ? 'on' : ''}`} aria-hidden={k !== i}>
+            {s.icon && <span className="soft-icon"><s.icon size={22} strokeWidth={1.6} /></span>}
+            {s.chart && <GlassChart chart={s.chart} id={`${tone}-${s.key}`} />}
+            <span className="soft-text">{s.body}</span>
           </div>
         ))}
       </div>
-      {n > 1 && (
-        <span className="aura-dots">
-          {slides.map((s, k) => (
-            <button key={s.key} className={k === i ? 'on' : ''} aria-label={`Show ${s.label}`} aria-current={k === i} onClick={() => setI(k)} />
-          ))}
-        </span>
-      )}
+      <div className="rot-foot">
+        <span className="soft-foot">{cur.label}</span>
+        {n > 1 && (
+          <span className="rot-dots">
+            {slides.map((s, k) => (
+              <button key={s.key} className={k === i ? 'on' : ''} aria-label={`Show ${s.label}`} aria-current={k === i} onClick={() => setI(k)} />
+            ))}
+          </span>
+        )}
+      </div>
     </div>
   )
 }
