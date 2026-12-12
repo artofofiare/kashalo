@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Home, Percent, Users, Wallet, Sheet, Scale, NotebookPen, FileSearch, Plus, PanelLeft, ChevronDown, X, Mic, CalendarClock, Landmark, Inbox } from 'lucide-react'
 import { dueWithin } from '../lib/bills'
+import { BrandIcon, BrandLogo } from './Brand'
 import { useStore } from '../lib/store'
 import { useChat } from '../ai/chat'
 import { openLoans } from '../lib/finance'
@@ -166,8 +167,8 @@ export function Nav() {
       }}
     >
       <div className="brand">
-        <button type="button" className="brand-mark" aria-label={s.navCollapsed ? 'Open sidebar' : 'Kashalo, go to Home'} onClick={() => (s.navCollapsed ? s.toggleNav() : s.setPage('overview'))}>K</button>
-        <button type="button" className="brand-name" aria-label="Kashalo, go to Home" onClick={() => s.setPage('overview')}>Kashalo</button>
+        <button type="button" className="brand-mark" aria-label={s.navCollapsed ? 'Open sidebar' : 'Kashalo, go to Home'} onClick={() => (s.navCollapsed ? s.toggleNav() : s.setPage('overview'))}><BrandIcon size={24} /></button>
+        <button type="button" className="brand-name" aria-label="Kashalo, go to Home" onClick={() => s.setPage('overview')}><BrandLogo height={24} /></button>
         <span className="spacer" />
         <button className="icon-btn nav-toggle" aria-label={s.navCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={`${s.navCollapsed ? 'Expand' : 'Collapse'} sidebar (⌘\\)`} onClick={s.toggleNav}
           tabIndex={s.navCollapsed ? -1 : 0}>

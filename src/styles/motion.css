@@ -181,3 +181,19 @@ button.brand-name { border: 0; background: none; padding: 0; margin: 0; font: in
 [data-align-to] { overflow: hidden; flex: none !important; }
 [data-align-to] .vz-fill-chart { flex: 1 1 0; min-height: 150px; position: relative; }
 [data-align-to] .vz-fill-chart > .recharts-responsive-container { position: absolute; inset: 0; }
+
+/* ---------- Brand: logo in the sidebar and sign-in, mark when the sidebar is slim ---------- */
+.brand-logo { position: relative; display: inline-block; flex: none; }
+.brand-logo img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.brand-logo-dark { display: none !important; }
+:root[data-theme='dark'] .brand-logo-light { display: none !important; }
+:root[data-theme='dark'] .brand-logo-dark { display: block !important; }
+.brand-icon { display: block; flex: none; }
+.nav .brand { gap: 0; }
+.nav button.brand-mark, .brand-mark { width: 24px; height: 24px; background: none; border-radius: 0; color: inherit; display: grid; place-items: center; }
+.nav:not(.collapsed) button.brand-mark { width: 0; opacity: 0; overflow: hidden; pointer-events: none; }
+.nav.collapsed button.brand-mark { width: 24px; opacity: 1; }
+.nav button.brand-mark, button.brand-name { transition: width var(--t-slow) var(--ease), opacity var(--t) var(--ease); }
+button.brand-name { display: inline-flex; align-items: center; }
+.auth-brand { display: inline-flex; align-items: center; }
+.bo-k { background: var(--surface) !important; }

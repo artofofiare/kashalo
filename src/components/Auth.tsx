@@ -6,6 +6,7 @@ import { GUEST_DATA, afterSignIn, hasData, readSaved } from '../lib/accountData'
 import { inviterName, referredBy } from '../lib/invite'
 import { CURRENCIES, DISPLAY_CURRENCIES } from '../lib/format'
 import { PRESETS, autoAssign, makePlan } from '../lib/plan'
+import { BrandLogo } from './Brand'
 import { Field } from './forms'
 
 /* ---------------- Shared bits ---------------- */
@@ -432,7 +433,7 @@ export function AuthScreens() {
     <div className="auth" role="dialog" aria-modal="true" aria-label="Your account">
       <div className="auth-left">
         <div className="auth-top">
-          <span className="auth-brand"><span className="auth-logo">K</span> Kashalo</span>
+          <span className="auth-brand"><BrandLogo height={24} /></span>
           <span className="spacer" />
           {screen !== 'onboarding' && screen !== 'welcome' && <button className="btn ghost sm" onClick={close}><X size={14} /> Keep using as guest</button>}
         </div>
