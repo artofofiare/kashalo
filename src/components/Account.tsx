@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Check, ChevronsUpDown, CloudUpload, Gift, LogIn, LogOut, Moon, Settings, Sun, UserRound, UserPen, X } from 'lucide-react'
-import { auth, useAuth } from '../lib/auth'
+import { useAuth } from '../lib/auth'
+import { signOut } from '../lib/accountData'
 import { DISPLAY_CURRENCIES, rateBetween } from '../lib/format'
 import { useStore, type Profile } from '../lib/store'
 import { usePopover } from './usePopover'
@@ -60,14 +61,14 @@ export function AccountButton() {
             {dark ? <Sun size={15} strokeWidth={1.6} /> : <Moon size={15} strokeWidth={1.6} />} {dark ? 'Light mode' : 'Dark mode'}
           </button>
           {session && (
-            <button role="menuitem" onClick={async () => { pop.setOpen(false); await auth.logOut(); a.setSession(null); s.notify('Logged out. Your data stays on this device.') }}><LogOut size={15} strokeWidth={1.6} /> Log out</button>
+            <button role="menuitem" onClick={async () => { pop.setOpen(false); await signOut(); useStore.getState().notify('Logged out. Log back in any time to pick up where you left off.') }}><LogOut size={15} strokeWidth={1.6} /> Log out</button>
           )}
         </div>
       )}
       <button className={`acct-btn ${p ? '' : 'setup'} ${pop.open || s.page === 'settings' || s.page === 'profile' ? 'on' : ''}`} onClick={() => pop.setOpen(!pop.open)} aria-haspopup="menu" aria-expanded={pop.open}>
         <span className="avatar">{p?.avatar ? <img src={p.avatar} alt="" /> : p ? initials(p) : <UserRound size={15} strokeWidth={1.6} />}</span>
         {p ? (
-          <span className="acct-text"><span className="acct-name">{p.firstName} {p.lastName}</span><span className="acct-mail">{session ? p.email : 'Guest · this device'}</span></span>
+          <span className="acct-text"><span className="acct-name">{p.firstName} {p.lastName}</span><span className="acct-mail">{session ? p.email || session.email : 'Guest · this device'}</span></span>
         ) : (
           <span className="acct-text"><span className="acct-name">Guest</span><span className="acct-mail">Not saved to an account</span></span>
         )}

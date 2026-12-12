@@ -4,12 +4,12 @@ import { detectStatementAccount } from './banks'
 export interface AttachmentInfo {
   name: string
   size: number
-  /** CSV/TSV/TXT exports are read as bank statements; anything else is only mentioned to Kash by name. */
+  /** CSV/TSV/TXT exports and PDF statements are read as bank statements; anything else is only mentioned to Kash by name. */
   kind: 'statement' | 'file'
 }
 
 export function describeFile(f: { name: string; size: number; type?: string }): AttachmentInfo {
-  const statement = /\.(csv|tsv|txt)$/i.test(f.name) || /^text\/(csv|tab-separated-values|plain)$/.test(f.type ?? '')
+  const statement = /\.(csv|tsv|txt|pdf)$/i.test(f.name) || /^(text\/(csv|tab-separated-values|plain)|application\/pdf)$/.test(f.type ?? '')
   return { name: f.name, size: f.size, kind: statement ? 'statement' : 'file' }
 }
 

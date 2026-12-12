@@ -1,9 +1,11 @@
 /**
- * Invite friends. A share link with this device's referral code. The app address is a placeholder
- * until Kashalo has its public home; the code is random, so nothing personal goes in the link.
+ * Invite friends. A share link with a referral code. The app address is app.kashalo.com, a
+ * placeholder until that domain is live; set VITE_APP_URL (for example http://localhost:5173)
+ * to try links locally. The code is random, so nothing personal goes in the link. When someone
+ * signs up after following a link, the Kashalo server credits the person who shared it.
  */
 
-export const APP_URL = 'https://kashalo.app'
+export const APP_URL = ((import.meta.env?.VITE_APP_URL as string | undefined) || 'https://app.kashalo.com').replace(/\/$/, '')
 const KEY = 'kashalo:ref'
 const FROM = 'kashalo:referredBy'
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789' // no 0/O or 1/I
@@ -12,6 +14,20 @@ export function newRefCode(rand: () => number = Math.random) {
   return Array.from({ length: 6 }, () => ALPHABET[Math.floor(rand() * ALPHABET.length)]).join('')
 }
 
+/** The code of whoever invited this device, if anyone. */
+export const referredBy = () => localStorage.getItem(FROM) ?? undefined
+
+/** The inviter's first name, from the Kashalo server, for "Ada invited you". */
+export async function inviterName(code = referredBy()) {
+  if (!code) return null
+  try {
+    const r = await fetch(`/api/invite/${encodeURIComponent(code)}`, { credentials: 'same-origin' })
+    if (!r.ok) return null
+    return ((await r.json()) as { firstName: string | null }).firstName
+  } catch { return null }
+}
+
+/** This device's own invite code (guests and local accounts). Server accounts use their account's code. */
 export function refCode() {
   let c = localStorage.getItem(KEY)
   if (!c || !/^[A-Z2-9]{6}$/.test(c)) {

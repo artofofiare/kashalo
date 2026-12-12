@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Plus, MoreHorizontal, ChevronDown, Pencil, Archive, ArrowRight, GripVertical, StickyNote } from 'lucide-react'
+import { Plus, MoreHorizontal, ChevronDown, Pencil, Archive, ArrowRight, GripVertical, StickyNote, ArchiveRestore } from 'lucide-react'
 import { byPlan, useStore } from '../lib/store'
 import { bucketColor, bucketOfAccount, bucketSummary, guessBucket, moveImpact, type BucketSummary, type MoveImpact } from '../lib/plan'
 import { balances, loanPositions } from '../lib/finance'
@@ -369,6 +369,8 @@ export function Accounts() {
   const bal = balances(s)
   const pos = loanPositions(s)
   const live = s.accounts.filter((a) => !a.archived)
+  const archived = s.accounts.filter((a) => a.archived)
+  const [showArchived, setShowArchived] = useState(false)
   const grouped = byPlan(s) && !!s.plan
   const groups: BucketSummary[] = grouped ? bucketSummary(s.plan!, live, bal, s.incomes) : []
   const total = live.reduce((x, a) => x + (bal[a.id] ?? 0), 0)
@@ -479,6 +481,25 @@ export function Accounts() {
           ) : (
             <section className="card bk-sec">
               <div className={view === 'cards' ? 'bk-tiles' : 'bk-rows'}>{live.map((a) => row(a))}</div>
+            </section>
+          )}
+          {archived.length > 0 && (
+            <section className={`card bk-sec acc-archived ${showArchived ? '' : 'closed'}`}>
+              <button className="bk-head" aria-expanded={showArchived} onClick={() => setShowArchived(!showArchived)}>
+                <ChevronDown size={15} className="bk-chev" />
+                <span className="bk-name"><Archive size={14} /> Archived</span>
+                <span className="bk-pct">{archived.length}</span>
+              </button>
+              {showArchived && (
+                <div className="bk-rows">
+                  {archived.map((a) => (
+                    <div key={a.id} className="acc-row archived" role="listitem">
+                      <Body a={a} balance={bal[a.id] ?? 0} owed={pos[a.id] ?? 0} />
+                      <button className="btn sm" onClick={() => { s.restoreAccount(a.id); s.notify(`${a.name} restored`, true) }}><ArchiveRestore size={14} /> Restore</button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </section>
           )}
         </div>

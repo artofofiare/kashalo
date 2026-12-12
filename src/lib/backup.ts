@@ -27,7 +27,7 @@ const b64 = (buf: ArrayBuffer | Uint8Array) => {
 }
 const unb64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0))
 
-async function keyFrom(passphrase: string, salt: Uint8Array, iter: number) {
+export async function keyFrom(passphrase: string, salt: Uint8Array, iter: number) {
   const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(passphrase.normalize('NFKC')), 'PBKDF2', false, ['deriveKey'])
   return crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: salt as BufferSource, iterations: iter }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt'])
 }
@@ -47,6 +47,16 @@ export async function encryptBackup(payload: unknown, passphrase: string, now = 
   const cipher = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv as BufferSource }, key, plain)
   return { app: BACKUP_APP, kind: 'encrypted-backup', version: 2, createdAt: now.toISOString(), enc: { alg: 'AES-GCM', kdf: 'PBKDF2-SHA256', iter: ITER, salt: b64(salt), iv: b64(iv) }, data: b64(cipher) }
 }
+
+/** A backup locked with a key made earlier from the passphrase (auto-backup keeps the key, never the passphrase). */
+export async function encryptWithKey(payload: unknown, key: CryptoKey, salt: Uint8Array, iter = ITER, now = new Date()): Promise<EncryptedBackup> {
+  const iv = crypto.getRandomValues(new Uint8Array(12))
+  const plain = new TextEncoder().encode(JSON.stringify(payload))
+  const cipher = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv as BufferSource }, key, plain)
+  return { app: BACKUP_APP, kind: 'encrypted-backup', version: 2, createdAt: now.toISOString(), enc: { alg: 'AES-GCM', kdf: 'PBKDF2-SHA256', iter, salt: b64(salt), iv: b64(iv) }, data: b64(cipher) }
+}
+
+export const BACKUP_ITER = ITER
 
 export class WrongPassphrase extends Error {
   constructor() { super('That passphrase doesn’t open this backup.') }

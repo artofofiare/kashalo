@@ -1,9 +1,11 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Bot, Cpu, Laptop, Sparkles, RotateCcw, Trash2, ShieldCheck, RefreshCw, UserRound, SlidersHorizontal, Check, Gift } from 'lucide-react'
 import { BackupGroup } from '../components/Backup'
 import { ago } from '../lib/rates'
 import { useStore } from '../lib/store'
 import { auth, useAuth } from '../lib/auth'
+import { signOut, useSync } from '../lib/accountData'
+import { useAccountSheets } from '../components/AccountManage'
 import { useAISettings, ANTHROPIC_MODELS, HF_SUGGESTED, type ProviderId } from '../ai/settings'
 import { useChat } from '../ai/chat'
 import { CURRENCIES, DISPLAY_CURRENCIES, rateBetween } from '../lib/format'
@@ -32,6 +34,11 @@ function AccountSection() {
   const s = useStore()
   const a = useAuth()
   const [inviting, setInviting] = useState(false)
+  const sheets = useAccountSheets()
+  const sync = useSync()
+  const [joined, setJoined] = useState<number | null>(null)
+  useEffect(() => { if (a.session?.refCode && auth.referrals) auth.referrals().then((r) => setJoined(r.joined)).catch(() => {}) }, [a.session])
+  const syncText = !a.serverInfo ? 'This preview keeps accounts in this browser only.' : sync.status === 'offline' ? 'Couldn’t reach the server; changes save when it’s back.' : sync.status === 'saving' ? 'Saving…' : sync.at ? `Saved to your account ${ago(sync.at)}.` : 'Saved to your account.'
   const p = s.profile
   const name = p ? `${p.firstName} ${p.lastName}`.trim() : a.session?.name || 'Guest'
   return (
@@ -45,8 +52,8 @@ function AccountSection() {
           <button className="btn sm" onClick={() => s.setPage('profile')}>Edit profile</button>
         </SetRow>
         {a.session ? (
-          <SetRow title="Signed in" desc={`As ${a.session.email}. Your data still lives on this device.`}>
-            <button className="btn sm" onClick={async () => { await auth.logOut(); a.setSession(null); s.notify('Logged out. Your data stays on this device.') }}>Log out</button>
+          <SetRow title="Signed in" desc={`As ${a.session.email}. ${syncText}`}>
+            <button className="btn sm" onClick={async () => { await signOut(); s.notify('Logged out. Log back in any time to pick up where you left off.') }}>Log out</button>
           </SetRow>
         ) : (
           <SetRow title="Save your data to an account" desc="You’re a guest. Everything is kept in this browser only.">
@@ -55,11 +62,32 @@ function AccountSection() {
           </SetRow>
         )}
       </SetGroup>
+      {a.session && (
+        <SetGroup title="Sign-in">
+          {auth.requestEmailChange && (
+            <SetRow icon={sheets.icons.email} title="Email" desc={a.session.verified ? a.session.email : `${a.session.email} · not verified yet`}>
+              {!a.session.verified && <button className="btn sm ghost" onClick={async () => { await auth.sendVerifyCode(a.session!.email).catch(() => {}); a.open('verify', a.session!.email) }}>Verify</button>}
+              <button className="btn sm" onClick={() => sheets.open('email')}>Change</button>
+            </SetRow>
+          )}
+          {auth.changePassword && (
+            <SetRow icon={sheets.icons.password} title="Password" desc={a.session.hasPassword === false ? 'You sign in with Google. Set a password to log in with email too.' : 'Changing it logs out your other devices.'}>
+              <button className="btn sm" onClick={() => sheets.open('password')}>{a.session.hasPassword === false ? 'Set' : 'Change'}</button>
+            </SetRow>
+          )}
+          {auth.deleteAccount && (
+            <SetRow icon={sheets.icons.delete} title="Delete account" desc="Removes the account and everything saved with it.">
+              <button className="btn sm danger" onClick={() => sheets.open('delete')}>Delete</button>
+            </SetRow>
+          )}
+        </SetGroup>
+      )}
       <SetGroup title="Friends">
-        <SetRow icon={<Gift size={16} />} title="Invite friends" desc="Share a link to Kashalo. They start with their own empty space.">
+        <SetRow icon={<Gift size={16} />} title="Invite friends" desc={joined === null ? 'Share a link to Kashalo. They start with their own empty space.' : joined === 0 ? 'Share your link. Friends who join are credited to you.' : `${joined} ${joined === 1 ? 'friend has' : 'friends have'} joined with your link.`}>
           <button className="btn sm" onClick={() => setInviting(true)}>Invite</button>
         </SetRow>
       </SetGroup>
+      {sheets.sheets}
       {inviting && <InviteSheet onClose={() => setInviting(false)} />}
     </>
   )
