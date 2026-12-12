@@ -9,12 +9,21 @@ const BULLET = /^\s*(?:[•\-*]|\d+[.)])\s+/
 const XFER = /^(?:send\s+)?((?:[^\d\s]{1,3}\s?)?[\d,]+(?:\.\d+)?)\s+from\s+(.+?)\s*(?:→|->|\bto\b)\s+(.+?)[.;]?$/i
 const AMOUNT = /((?:[$€£₦¥]|NGN\s?|USD\s?)[\d,]+(?:\.\d+)?)/g
 
-function inline(text: string): ReactNode[] {
+/** Counts words across one reply, so each word can arrive a beat after the last. */
+type Stream = { n: number } | null
+
+/** Streaming text: each word resolves out of a soft blur, a beat after the one before. */
+function words(text: string, st: Stream): ReactNode {
+  if (!st) return text
+  return text.split(/(\s+)/).map((w, k) => (/^\s*$/.test(w) ? w : <span key={k} className="sw" style={{ ['--i' as string]: Math.min(st.n++, 90) }}>{w}</span>))
+}
+
+function inline(text: string, st: Stream = null): ReactNode[] {
   return text.split(/(\*\*[^*]+\*\*)/g).map((part, i) => {
-    if (/^\*\*[^*]+\*\*$/.test(part)) return <strong key={i}>{part.slice(2, -2)}</strong>
+    if (/^\*\*[^*]+\*\*$/.test(part)) return <strong key={i}>{words(part.slice(2, -2), st)}</strong>
     return (
       <Fragment key={i}>
-        {part.split(AMOUNT).map((p, j) => (j % 2 ? <span key={j} className="num amt">{p}</span> : p))}
+        {part.split(AMOUNT).map((p, j) => (j % 2 ? <span key={j} className={`num amt ${st ? 'sw' : ''}`} style={st ? { ['--i' as string]: Math.min(st.n++, 90) } : undefined}>{p}</span> : words(p, st)))}
       </Fragment>
     )
   })
@@ -64,18 +73,19 @@ function blocks(text: string): Block[] {
 }
 
 /** Kash's reply, with lists of transfers shown as rows you can scan. */
-export function KashText({ text }: { text: string }) {
+export function KashText({ text, stream }: { text: string; stream?: boolean }) {
+  const st: Stream = stream ? { n: 0 } : null
   return (
-    <div className="kash-text">
+    <div className={`kash-text ${stream ? 'streaming' : ''}`}>
       {blocks(text).map((b, i) =>
         b.kind === 'p' ? (
-          <p key={i}>{b.lines.map((l, j) => <Fragment key={j}>{j > 0 && <br />}{inline(l)}</Fragment>)}</p>
+          <p key={i}>{b.lines.map((l, j) => <Fragment key={j}>{j > 0 && <br />}{inline(l, st)}</Fragment>)}</p>
         ) : b.kind === 'ul' ? (
-          <ul key={i}>{b.items.map((it, j) => <li key={j}>{inline(it)}</li>)}</ul>
+          <ul key={i}>{b.items.map((it, j) => <li key={j}>{inline(it, st)}</li>)}</ul>
         ) : (
           <div key={i} className="kx-list">
             {b.items.map((m, j) => (
-              <div key={j} className="kx-row">
+              <div key={j} className={`kx-row ${st ? 'sw' : ''}`} style={st ? { ['--i' as string]: Math.min((st.n += 4), 90) } : undefined}>
                 <Side text={m[2].trim()} />
                 <ArrowRight size={12} className="kx-arrow" />
                 <Side text={m[3].trim()} />

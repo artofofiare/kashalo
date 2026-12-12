@@ -6,6 +6,7 @@ import { PRESETS, applyNotes, autoAssign, essentialsBaseline, makePlan, notesOf,
 import { FormFooter, NotesInput } from './forms'
 import { monthlyCashflow } from '../lib/finance'
 import { CURRENCIES, money } from '../lib/format'
+import { MagneticSlider } from './motionKit'
 import { Field, Modal } from './ui'
 import type { Plan } from '../lib/types'
 
@@ -186,6 +187,7 @@ function PlanEditor({ name, setName, drafts, setDrafts, onBack, onSave }: { name
               <label className="plan-pct"><input className="input num" inputMode="decimal" value={d.percent || ''} placeholder="0" onChange={(e) => up(i, { percent: Number(e.target.value.replace(/[^\d.]/g, '')) || 0 })} aria-label={`${d.name || 'Bucket'} percent`} /><span>%</span></label>
               <button type="button" className="icon-btn" aria-label={`Remove ${d.name || 'bucket'}`} onClick={() => setDrafts((all) => all.filter((_, j) => j !== i))}><X size={15} /></button>
             </div>
+            <MagneticSlider value={d.percent} onChange={(v) => up(i, { percent: v })} label={`${d.name || 'Bucket'} share`} color={`var(--series-${(i % 6) + 1})`} />
             <Field label="Notes" counter={`${notes.length}/400`}>
               <NotesInput value={notes} max={400} rows={2} onChange={(v) => up(i, { notes: v })} placeholder="What it’s for, then any rules: “Keep 6 months of essentials. Split 50 active / 50 pending. Target $10,000.”" />
             </Field>

@@ -1,9 +1,10 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowRight, Check, RotateCcw, X, AlertCircle, Maximize2, SquarePen } from 'lucide-react'
 import { useChat, type ChatMessage } from '../ai/chat'
 import { sendWithFiles } from '../ai/sendWithFiles'
 import { Composer } from './Composer'
 import { KashText } from './KashText'
+import { DotMatrix } from './motionKit'
 import { smoothly } from '../lib/transition'
 import { useAISettings, providerLabel } from '../ai/settings'
 import { useStore } from '../lib/store'
@@ -40,10 +41,16 @@ const PAGE_LABEL: Record<Page, string> = {
   new: 'New', overview: 'Home', plan: 'Plan', accounts: 'Accounts', contacts: 'Contacts', ledger: 'Ledger', balance: 'Balance', bills: 'Bills', note: 'Shared note', statements: 'Statements', bank: 'Connect bank', settings: 'Settings', profile: 'Profile', chats: 'Chats',
 }
 
+const OPENED_AT = Date.now()
+const SHOWN = new Set<string>()
+
 function Message({ m, onUndo }: { m: ChatMessage; onUndo: () => void }) {
   const setPage = useStore((s) => s.setPage)
   const setOpen = useChat((s) => s.setOpen)
   const here = useStore((s) => s.page)
+  // Replies that arrived while the app was open stream in word by word, once.
+  const [fresh] = useState(() => m.role === 'assistant' && m.at > OPENED_AT && !SHOWN.has(m.id))
+  useEffect(() => { SHOWN.add(m.id) }, [m.id])
   if (m.role === 'user') return <div className="msg from-user">{m.text}</div>
   const mutated = (m.actions ?? []).some((a) => a.mutated)
   return (
@@ -54,7 +61,7 @@ function Message({ m, onUndo }: { m: ChatMessage; onUndo: () => void }) {
           <span style={{ flex: 1 }}>{a.summary}</span>
         </div>
       ))}
-      {m.error ? <div className="msg error">{m.text}</div> : <KashText text={m.text} />}
+      {m.error ? <div className="msg error">{m.text}</div> : <KashText text={m.text} stream={fresh} />}
       {m.link && m.link !== here && (
         <div className="row" style={{ marginTop: 8 }}>
           <button className="btn sm" onClick={() => { setOpen(true); setPage(m.link!) }}>
@@ -98,7 +105,7 @@ export function KashThread({ scrollRef }: { scrollRef: React.RefObject<HTMLDivEl
               <Check size={13} /> {a.summary}
             </div>
           ))}
-          <div className="typing"><span /><span /><span /></div>
+          <div className="kash-thinking"><DotMatrix /> <span className="shimmer-text">{chat.live.length ? 'Working on it' : 'Thinking'}</span></div>
         </div>
       )}
     </div>
