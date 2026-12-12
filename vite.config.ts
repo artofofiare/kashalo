@@ -1,10 +1,12 @@
 import react from '@vitejs/plugin-react'
 import { fileURLToPath, URL } from 'node:url'
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv } from 'vite'
+import { kashaloApi } from './server/plugin.ts'
 
 // https://vite.dev/config/
-export default defineConfig({
-  plugins: [react()],
+export default defineConfig(({ mode }) => ({
+  // The Kashalo API (accounts, email codes, Google sign-in, saved data) runs inside `npm run dev`.
+  plugins: [react(), kashaloApi(loadEnv(mode, process.cwd(), ''))],
   // Relative asset paths so the build can be loaded by a desktop shell (Tauri / Electron).
   base: './',
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
@@ -19,4 +21,4 @@ export default defineConfig({
       },
     },
   },
-})
+}))
