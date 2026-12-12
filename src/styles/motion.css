@@ -88,3 +88,62 @@ number-flow-react.money-flow { --number-flow-char-height: 0.95em; --number-flow-
 }
 /* Inline amounts in sentences: keep the edge fade from eating the space after the number */
 b > number-flow-react.money-flow, p number-flow-react.money-flow { --number-flow-mask-width: 0.1em; margin-inline-end: 0.1em; }
+
+/* ============ transitions.dev picks ============ */
+
+/* ---------- Tabs sliding: one pill glides to the active tab (pill placed by useSlidingPills) ---------- */
+.seg, .kind-pick { position: relative; isolation: isolate; }
+.seg-pill {
+  position: absolute; left: 0; top: 0; z-index: 0; pointer-events: none;
+  border-radius: 7px; background: var(--seg-on); box-shadow: var(--seg-on-shadow);
+  transition: transform 420ms var(--ease-spring), width 420ms var(--ease-spring), height 420ms var(--ease-spring), opacity var(--t) var(--ease);
+  will-change: transform, width;
+}
+.has-pill > button { position: relative; z-index: 1; transition: color var(--t) var(--ease), transform var(--t-fast) var(--ease); }
+.has-pill > button.on, .has-pill > button[aria-selected='true'] { background: transparent !important; box-shadow: none !important; animation: none; }
+
+/* ---------- Success check: disc blurs and spins in, then the tick draws ---------- */
+.success-check { flex: none; display: block; margin-inline-start: -4px; animation: sc-in 560ms var(--ease-spring) both; }
+.success-check .sc-disc { fill: var(--good, #22a06b); }
+.success-check .sc-tick { fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: sc-draw 340ms var(--ease) 220ms forwards; }
+@keyframes sc-in { from { opacity: 0; filter: blur(4px); transform: rotate(-120deg) scale(0.4); } 60% { opacity: 1; filter: blur(0); } }
+@keyframes sc-draw { to { stroke-dashoffset: 0; } }
+
+/* ---------- Toggle: the thumb slides with a double bounce, and stretches while pressed ---------- */
+.switch-row input::after {
+  transition: transform 560ms linear(0, 0.36 9%, 0.84 20%, 1.1 31%, 1.14 37%, 1.06 47%, 0.97 58%, 0.98 66%, 1.02 76%, 1 88%, 1),
+              width var(--t-fast) var(--ease), background var(--t) var(--ease);
+}
+.switch-row input:active::after { width: 18px; }
+.switch-row input:checked:active::after { transform: translateX(8px); }
+.switch-row input { transition: background var(--t) var(--ease); }
+
+/* ---------- Streaming text: each word resolves through a soft cross-blur ---------- */
+.kash-text.streaming .sw { animation: sw-in 560ms var(--ease) both; animation-delay: calc(var(--i, 0) * 26ms); }
+@keyframes sw-in { from { opacity: 0; filter: blur(6px); } 50% { opacity: 0.7; } }
+
+/* ---------- Matrix dot loader: 16 dots pulse through four patterns ---------- */
+.dot-matrix { display: inline-flex; align-items: center; flex: none; }
+.dm-grid { display: grid; grid-template-columns: repeat(4, 3px); grid-auto-rows: 3px; gap: 2px; animation: fade var(--t) var(--ease); }
+.dm-grid i { display: block; border-radius: 99px; background: var(--ink); opacity: 0.18; animation: dm-pulse 1100ms var(--ease-io, ease-in-out) infinite; }
+@keyframes dm-pulse { 0%, 100% { opacity: 0.18; transform: scale(0.7); } 35% { opacity: 1; transform: scale(1.1); } 60% { opacity: 0.45; transform: scale(0.9); } }
+.kash-thinking { display: inline-flex; align-items: center; gap: 9px; padding: 6px 2px; font-size: 13px; color: var(--ink-2); }
+.shimmer-text { animation: think-pulse 1.8s ease-in-out infinite; }
+@keyframes think-pulse { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
+
+/* ---------- Magnetic slider: thumb is drawn to stops, then snaps to the nearest on release ---------- */
+.mag-slider { position: relative; height: 22px; display: flex; align-items: center; cursor: pointer; touch-action: none; user-select: none; outline: none; }
+.mag-track { position: relative; width: 100%; height: 4px; border-radius: 99px; background: var(--seg-track); }
+.mag-fill { position: absolute; inset: 0; border-radius: 99px; background: var(--c, var(--accent)); clip-path: inset(0 calc(100% - var(--p, 0%)) 0 0 round 99px); transition: clip-path 460ms var(--ease-spring); }
+.mag-stop { position: absolute; top: 50%; width: 2px; height: 2px; margin: -1px 0 0 -1px; border-radius: 99px; background: var(--ink-3); opacity: 0.5; transition: opacity var(--t) var(--ease), transform var(--t) var(--ease-spring); }
+.mag-stop.on { opacity: 1; transform: scale(1.6); background: var(--surface); }
+.mag-thumb { position: absolute; top: 50%; left: var(--p, 0%); width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 99px; background: var(--surface); box-shadow: 0 1px 3px rgba(14,18,32,.22), 0 0 0 0.5px rgba(14,18,32,.1); transition: left 460ms var(--ease-spring), transform var(--t-fast) var(--ease), box-shadow var(--t) var(--ease); }
+.mag-slider.dragging .mag-thumb, .mag-slider.dragging .mag-fill { transition: transform var(--t-fast) var(--ease), box-shadow var(--t) var(--ease); }
+.mag-slider.dragging .mag-thumb { transform: scale(1.18); }
+.mag-slider:focus-visible .mag-thumb { box-shadow: 0 0 0 3px color-mix(in srgb, var(--c, var(--accent)) 30%, transparent), 0 1px 3px rgba(14,18,32,.22); }
+
+@media (prefers-reduced-motion: reduce) {
+  .seg-pill, .mag-thumb, .mag-fill { transition: none !important; }
+  .kash-text.streaming .sw { animation: none !important; }
+  .success-check .sc-tick { stroke-dashoffset: 0; }
+}
