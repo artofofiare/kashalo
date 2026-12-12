@@ -5,6 +5,7 @@ import { CATEGORIES } from '../lib/categories'
 import { money, moneyIn, prettyDate } from '../lib/format'
 import { ago } from '../lib/rates'
 import { PageHeader } from '../components/PageHeader'
+import { BankOrbit } from '../components/BankOrbit'
 import { Empty } from '../components/ui'
 import type { BankItem } from '../lib/types'
 
@@ -85,7 +86,7 @@ export function Bank() {
           </ul>
           <div className="bb-trust"><ShieldCheck size={14} /> Kashalo never asks for your bank password. Your data stays on this device.</div>
         </div>
-        <OrbitArt />
+        <BankOrbit />
       </section>
 
       <div className="grid g-split bank-cols">
@@ -147,46 +148,5 @@ export function Bank() {
         )}
       </section>
     </>
-  )
-}
-
-/** Generic bank tiles circling the Kashalo mark. Flat fills only, no real bank marks. */
-function OrbitArt() {
-  const tiles = [
-    { a: -150, r: 92, c: 'var(--accent)' },
-    { a: -60, r: 92, c: 'var(--good)' },
-    { a: 20, r: 92, c: 'var(--warn)' },
-    { a: 110, r: 92, c: 'var(--ink-2)' },
-    { a: -105, r: 56, c: 'var(--ink-3)' },
-    { a: 70, r: 56, c: 'var(--accent)' },
-  ]
-  return (
-    <svg className="bb-art" viewBox="-130 -110 260 220" role="img" aria-label="Bank accounts linked around Kashalo">
-      <circle r="92" fill="none" stroke="var(--line-strong)" strokeDasharray="3 5" />
-      <circle r="56" fill="none" stroke="var(--line)" />
-      <g className="bb-orbit">
-        {tiles.map((t, i) => {
-          const x = Math.cos((t.a * Math.PI) / 180) * t.r
-          const y = Math.sin((t.a * Math.PI) / 180) * t.r
-          const sz = t.r > 60 ? 30 : 24
-          return (
-            <g key={i} transform={`translate(${x} ${y})`}>
-              <g className="bb-tile">
-                <rect x={-sz / 2} y={-sz / 2} width={sz} height={sz} rx={sz * 0.3} fill="var(--sunken)" stroke="var(--line-strong)" />
-                <g fill={t.c} transform={`scale(${sz / 30})`}>
-                  <path d="M0 -8 L8 -3.5 H-8 Z" />
-                  <rect x="-6.5" y="-2.5" width="2.4" height="7" rx=".6" />
-                  <rect x="-1.2" y="-2.5" width="2.4" height="7" rx=".6" />
-                  <rect x="4.1" y="-2.5" width="2.4" height="7" rx=".6" />
-                  <rect x="-8" y="5.5" width="16" height="2.4" rx=".8" />
-                </g>
-              </g>
-            </g>
-          )
-        })}
-      </g>
-      <rect x="-24" y="-24" width="48" height="48" rx="14" fill="var(--ink)" />
-      <text x="0" y="1" textAnchor="middle" dominantBaseline="central" fontSize="22" fontWeight="700" fill="var(--surface)">K</text>
-    </svg>
   )
 }

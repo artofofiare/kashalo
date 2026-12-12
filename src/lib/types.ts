@@ -269,7 +269,7 @@ export interface Goal {
   createdAt: string
 }
 
-export type Page = 'new' | 'overview' | 'plan' | 'accounts' | 'contacts' | 'ledger' | 'balance' | 'bills' | 'note' | 'statements' | 'bank' | 'settings' | 'profile'
+export type Page = 'new' | 'overview' | 'plan' | 'accounts' | 'contacts' | 'ledger' | 'balance' | 'bills' | 'note' | 'statements' | 'bank' | 'settings' | 'profile' | 'chats'
 
 /** A transaction that came in from a bank connection or a pasted alert, waiting for a yes. */
 export interface BankItem {

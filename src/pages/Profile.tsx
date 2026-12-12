@@ -4,6 +4,7 @@ import { useStore, type Profile as ProfileT } from '../lib/store'
 import { useAuth } from '../lib/auth'
 import { toAvatar } from '../lib/avatar'
 import { money, todayISO } from '../lib/format'
+import type { Page } from '../lib/types'
 import { PageHeader } from '../components/PageHeader'
 import { Field, FieldRow } from '../components/forms'
 import { initials } from '../components/Account'
@@ -74,6 +75,8 @@ function Activity({ days }: { days: Map<string, number> }) {
   )
 }
 
+const BACK_LABEL: Partial<Record<Page, string>> = { settings: 'Settings', overview: 'Home', plan: 'Plan', accounts: 'Accounts', contacts: 'Contacts', ledger: 'Ledger', balance: 'Balance', bills: 'Bills', note: 'Shared note', statements: 'Statements', bank: 'Connect bank', new: 'Kash', chats: 'Chats', profile: 'Settings' }
+
 export function Profile() {
   const s = useStore()
   const session = useAuth((a) => a.session)
@@ -115,7 +118,7 @@ export function Profile() {
 
   return (
     <>
-      <PageHeader title="Profile" sub="Who you are in Kashalo. Kept on this device." />
+      <PageHeader title="Profile" sub="Who you are in Kashalo." back={{ label: BACK_LABEL[s.prevPage ?? 'settings'] ?? 'Back', onClick: () => s.setPage(s.prevPage && s.prevPage !== 'profile' ? s.prevPage : 'settings') }} />
       <div className="prof">
         <section className="prof-hero">
           <label className="prof-avatar" title="Change picture">

@@ -23,6 +23,7 @@ const SUGGESTIONS: Record<Page, string[]> = {
   bank: ['How do bank alerts work?', 'What’s waiting for review?', 'Is my bank password safe?'],
   settings: ['What can you do?', 'Which model are you using?'],
   profile: ['How much did I balance this month?', 'How am I doing overall?'],
+  chats: ['How am I doing overall?', 'What do I need to send today?'],
 }
 
 export function useKashConnected() {
@@ -36,7 +37,7 @@ export function useKashConnected() {
 }
 
 const PAGE_LABEL: Record<Page, string> = {
-  new: 'New', overview: 'Home', plan: 'Plan', accounts: 'Accounts', contacts: 'Contacts', ledger: 'Ledger', balance: 'Balance', bills: 'Bills', note: 'Shared note', statements: 'Statements', bank: 'Connect bank', settings: 'Settings', profile: 'Profile',
+  new: 'New', overview: 'Home', plan: 'Plan', accounts: 'Accounts', contacts: 'Contacts', ledger: 'Ledger', balance: 'Balance', bills: 'Bills', note: 'Shared note', statements: 'Statements', bank: 'Connect bank', settings: 'Settings', profile: 'Profile', chats: 'Chats',
 }
 
 function Message({ m, onUndo }: { m: ChatMessage; onUndo: () => void }) {

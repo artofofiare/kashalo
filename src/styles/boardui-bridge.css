@@ -896,3 +896,45 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
 .auth-prov-note { text-align: center; }
 .callout.danger-callout { background: color-mix(in srgb, var(--neg, #d64545) 10%, transparent); }
 .callout.danger-callout > svg { color: var(--neg, #d64545); }
+
+/* Toggles: a grey track with the chosen option raised in white, so they never fade into the
+   white cards, sheets and menus they sit on. */
+:root { --seg-track: #e9ecf1; --seg-on: #ffffff; --seg-on-shadow: 0 1px 2px rgba(14, 18, 32, 0.10), 0 0 0 0.5px rgba(14, 18, 32, 0.06); }
+:root[data-theme='dark'] { --seg-track: #232428; --seg-on: #34363c; --seg-on-shadow: 0 1px 2px rgba(0, 0, 0, 0.5); }
+.seg, .kind-pick { background: var(--seg-track); box-shadow: none; }
+.seg button, .kind-pick button { color: var(--ink-2); }
+.seg button.on, .kind-pick button.on { background: var(--seg-on); color: var(--ink); box-shadow: var(--seg-on-shadow); }
+.cur-switch button { background: var(--seg-track); border-color: transparent; }
+.cur-switch button:hover { background: var(--hover); }
+.cur-switch button.on { background: var(--seg-on); border-color: transparent; box-shadow: var(--seg-on-shadow); }
+
+/* Connect bank: real bank logos on two counter-turning rings around the Kashalo mark */
+.bo { position: relative; flex: none; width: 260px; height: 250px; }
+.bo > * { position: absolute; left: 50%; top: 50%; }
+.bo-track { border-radius: 50%; transform: translate(-50%, -50%); pointer-events: none; }
+.bo-track-outer { width: 192px; height: 192px; border: 1px dashed var(--line-strong); }
+.bo-track-inner { width: 120px; height: 120px; border: 1px solid var(--line); }
+.bo-ring { width: 0; height: 0; animation: bo-turn 48s linear infinite; }
+.bo-inner { animation-duration: 32s; animation-direction: reverse; }
+.bo-spoke { position: absolute; left: 0; top: 0; width: var(--r); height: 0; transform-origin: 0 0; transform: rotate(var(--a)); }
+.bo-tile { position: absolute; right: 0; top: 0; transform: translate(50%, -50%); }
+.bo-upright { display: grid; place-items: center; padding: 7px; border-radius: 13px; background: var(--surface); box-shadow: 0 1px 2px rgba(14, 18, 32, .08), 0 8px 20px -8px rgba(14, 18, 32, .28), 0 0 0 .5px rgba(14, 18, 32, .06);
+  /* Undo the spoke's angle and the ring's turn, so every logo stays level. */
+  transform: rotate(calc(-1 * var(--a))); animation: bo-level 48s linear infinite, bo-pop .6s cubic-bezier(.2, .9, .3, 1.25) both; animation-delay: 0s, calc(var(--i) * 90ms + 150ms); }
+.bo-inner .bo-upright { padding: 5px; border-radius: 10px; animation-duration: 32s, .6s; animation-direction: reverse, normal; }
+.bo-upright .bank-logo.img { box-shadow: none; }
+.bo-spoke:hover .bo-upright { box-shadow: 0 0 0 2px var(--ink), 0 10px 24px -8px rgba(14, 18, 32, .35); }
+.bo-dot { position: absolute; left: 0; top: -2.5px; width: 5px; height: 5px; border-radius: 50%; background: var(--ink); opacity: 0;
+  animation: bo-flow 2.8s cubic-bezier(.55, 0, .45, 1) infinite; animation-delay: calc(var(--i) * .47s); }
+.bo-inner .bo-dot { animation-duration: 2.2s; background: var(--good); }
+.bo-core { width: 54px; height: 54px; transform: translate(-50%, -50%); display: grid; place-items: center; }
+.bo-k { position: relative; z-index: 1; width: 54px; height: 54px; border-radius: 16px; background: var(--ink); color: var(--surface); display: grid; place-items: center; font-size: 23px; font-weight: 600; letter-spacing: -0.03em; box-shadow: 0 12px 28px -10px rgba(14, 18, 32, .55); }
+.bo-pulse { position: absolute; inset: 0; border-radius: 18px; border: 1.5px solid var(--ink); opacity: 0; animation: bo-pulse 2.8s ease-out infinite; }
+.bo-pulse-2 { animation-delay: 1.4s; }
+@keyframes bo-turn { to { transform: rotate(360deg); } }
+@keyframes bo-level { from { transform: rotate(calc(-1 * var(--a))); } to { transform: rotate(calc(-1 * var(--a) - 360deg)); } }
+@keyframes bo-pop { from { opacity: 0; scale: .4; } to { opacity: 1; scale: 1; } }
+@keyframes bo-flow { 0% { transform: translateX(var(--r)); opacity: 0; } 15% { opacity: .9; } 85% { opacity: .9; } 100% { transform: translateX(30px); opacity: 0; } }
+@keyframes bo-pulse { 0% { transform: scale(1); opacity: .35; } 100% { transform: scale(1.9); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .bo-ring, .bo-upright, .bo-dot, .bo-pulse { animation: none !important; } .bo-upright { transform: rotate(calc(-1 * var(--a))); } }
+@media (max-width: 760px) { .bo { align-self: center; } }

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Sparkles } from 'lucide-react'
+import { ArrowLeft, Sparkles } from 'lucide-react'
 import { useChat } from '../ai/chat'
 import { smoothly } from '../lib/transition'
 
@@ -16,6 +16,7 @@ export function PageHeader<T extends string>({
   tabs,
   tab,
   onTab,
+  back,
 }: {
   title: ReactNode
   sub?: ReactNode
@@ -23,6 +24,8 @@ export function PageHeader<T extends string>({
   tabs?: Tab<T>[]
   tab?: T
   onTab?: (t: T) => void
+  /** A way back to where the person came from, shown above the title. */
+  back?: { label: string; onClick: () => void }
 }) {
   const open = useChat((s) => s.open)
   const setOpen = useChat((s) => s.setOpen)
@@ -30,6 +33,7 @@ export function PageHeader<T extends string>({
     <>
       <header className="topbar">
         <div>
+          {back && <button className="topbar-back" onClick={back.onClick}><ArrowLeft size={14} strokeWidth={1.8} /> {back.label}</button>}
           <h1 className="headline">{title}</h1>
           {sub && <div className="sub">{sub}</div>}
         </div>
