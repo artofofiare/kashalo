@@ -63,8 +63,8 @@ function GlassChart({ chart, id }: { chart: TileChart; id: string }) {
       <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden>
         <defs>
           <linearGradient id={`af-${id}`} x1="0" x2="0" y1="0" y2="1">
-            <stop offset="0" stopColor="#fff" stopOpacity="0.32" />
-            <stop offset="1" stopColor="#fff" stopOpacity="0" />
+            <stop offset="0" />
+            <stop offset="1" stopOpacity="0" />
           </linearGradient>
         </defs>
         <path className="aura-area" d={area} fill={`url(#af-${id})`} />
@@ -115,7 +115,7 @@ export function RotatingTile({ slides, tone, offset = 0, every = 8000 }: { slide
       <div className="rot-stage" aria-live="polite">
         {slides.map((s, k) => (
           <div key={s.key} className={`rot-slide ${k === i ? 'on' : ''}`} aria-hidden={k !== i}>
-            {s.icon && <span className="soft-icon"><s.icon size={22} strokeWidth={1.6} /></span>}
+            {s.icon && <span className="soft-icon" style={{ ['--c' as string]: s.c }}><s.icon size={22} strokeWidth={1.6} /></span>}
             {s.chart && <GlassChart chart={s.chart} id={`${tone}-${s.key}`} />}
             <span className="soft-text">{s.body}</span>
           </div>
