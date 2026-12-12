@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowLeft, ArrowRight, Check, Eye, EyeOff, Mail, Plus, Sparkles, X } from 'lucide-react'
 import { useStore } from '../lib/store'
-import { AuthError, EMAIL_RE, auth, passwordProblem, useAuth, type Session } from '../lib/auth'
+import { AuthError, EMAIL_RE, auth, passwordProblem, useAuth } from '../lib/auth'
+import { GUEST_DATA, afterSignIn, hasData, readSaved } from '../lib/accountData'
+import { inviterName, referredBy } from '../lib/invite'
 import { CURRENCIES, DISPLAY_CURRENCIES } from '../lib/format'
 import { PRESETS, autoAssign, makePlan } from '../lib/plan'
 import { Field } from './forms'
@@ -19,7 +21,7 @@ function useBusy() {
   return { busy, error, setError, run }
 }
 
-function Password({ value, onChange, autoComplete, autoFocus }: { value: string; onChange: (v: string) => void; autoComplete: string; autoFocus?: boolean }) {
+export function Password({ value, onChange, autoComplete, autoFocus }: { value: string; onChange: (v: string) => void; autoComplete: string; autoFocus?: boolean }) {
   const [show, setShow] = useState(false)
   return (
     <div className="pw">
@@ -30,7 +32,7 @@ function Password({ value, onChange, autoComplete, autoFocus }: { value: string;
 }
 
 /** Six boxes for a one-time code; paste fills them all. */
-function CodeInput({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+export function CodeInput({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   const refs = useRef<(HTMLInputElement | null)[]>([])
   const digits = value.padEnd(6, ' ').slice(0, 6).split('')
   // Fills from box i onward, so fast typing, autofill and multi-digit input all land.
@@ -79,19 +81,25 @@ function CodeInput({ value, onChange }: { value: string; onChange: (v: string) =
   )
 }
 
-function MockNote({ email }: { email: string }) {
+/** Where the code is: on screen for the local mock, in the terminal while email isn't set up. */
+function CodeNote({ email }: { email: string }) {
+  const info = useAuth((a) => a.serverInfo)
   const code = auth.previewCode?.(email)
-  if (!code) return null
-  return <div className="mock-note">Preview only: no email is sent yet. Your code is <b className="num">{code}</b>.</div>
+  if (code) return <div className="mock-note">Preview only: no email is sent here. Your code is <b className="num">{code}</b>.</div>
+  if (info?.email === 'console') return <div className="mock-note">Email isn’t set up yet, so the code is printed in the Terminal window that runs Kashalo (and saved in <span className="num">server/.data/outbox.log</span>).</div>
+  return null
 }
 
-/** Carry the guest's data into the account: for now that's the profile on this device. */
-function adopt(session: Session) {
-  const s = useStore.getState()
-  const [firstName, ...rest] = session.name.split(' ')
-  s.setProfile({ firstName: firstName ?? '', lastName: rest.join(' '), email: session.email })
-  useAuth.getState().setSession(session)
+/** "Ada invited you", when this device arrived through someone's invite link. */
+function InviteBanner() {
+  const [name, setName] = useState<string | null>(null)
+  const server = useAuth((a) => !!a.serverInfo)
+  useEffect(() => { if (server) void inviterName().then(setName) }, [server])
+  if (!name) return null
+  return <div className="invite-banner"><Sparkles size={14} /> <span><b>{name}</b> invited you to Kashalo.</span></div>
 }
+
+const guestHasData = () => hasData(readSaved(GUEST_DATA)?.state)
 
 /* ---------------- Screens ---------------- */
 
@@ -106,6 +114,7 @@ function Welcome() {
   }
   return (
     <AuthCard title="Welcome to Kashalo" sub="See every account in one place, split each income the way you plan, and keep money moved between accounts balanced.">
+      <InviteBanner />
       <div className="welcome-pick">
         <button className="welcome-opt" onClick={() => pick(true)}>
           <span className="welcome-ic"><Plus size={16} /></span>
@@ -129,15 +138,19 @@ function SignUp() {
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [pw, setPw] = useState('')
+  const [hasGuest] = useState(guestHasData)
+  const [carry, setCarry] = useState(true)
   const pwHint = pw ? passwordProblem(pw) : null
   return (
-    <AuthCard title="Save your data" sub="Create an account. Everything you’ve added on this device comes with you.">
-      <Providers onDone={(sess) => { adopt(sess); a.open('onboarding') }} />
+    <AuthCard title="Save your data" sub="Create an account, so your money isn’t tied to this browser.">
+      <InviteBanner />
+      <Providers carry={carry} />
       <div className="auth-or"><span>or with email</span></div>
-      <form className="stack" style={{ gap: 14 }} onSubmit={(e) => { e.preventDefault(); run(async () => { const sess = await auth.signUp({ name, email, password: pw }); adopt(sess); a.open('verify', sess.email) }) }}>
+      <form className="stack" style={{ gap: 14 }} onSubmit={(e) => { e.preventDefault(); run(async () => { const sess = await auth.signUp({ name, email, password: pw, ref: referredBy() }); await afterSignIn(sess, { carryGuest: carry }); a.open('verify', sess.email) }) }}>
         <Field label="Name"><input className="input" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" autoFocus /></Field>
         <Field label="Email"><input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" /></Field>
         <Field label="Password" help={pwHint ?? (pw ? 'Looks good' : 'At least 8 characters, letters and numbers')}><Password value={pw} onChange={setPw} autoComplete="new-password" /></Field>
+        {hasGuest && <label className="auth-check"><input type="checkbox" checked={carry} onChange={(e) => setCarry(e.target.checked)} /> Bring what I’ve added as a guest</label>}
         {error && <div className="auth-error" role="alert">{error}</div>}
         <button className="btn primary lg auth-cta" disabled={busy || !name.trim() || !EMAIL_RE.test(email.trim()) || !!passwordProblem(pw)}>{busy ? 'Creating…' : 'Create account'}</button>
       </form>
@@ -153,9 +166,9 @@ function LogIn() {
   const [pw, setPw] = useState('')
   return (
     <AuthCard title="Welcome back" sub="Log in to pick up where you left off.">
-      <Providers onDone={(sess) => { adopt(sess); a.close() }} />
+      <Providers carry />
       <div className="auth-or"><span>or with email</span></div>
-      <form className="stack" style={{ gap: 14 }} onSubmit={(e) => { e.preventDefault(); run(async () => { const sess = await auth.logIn({ email, password: pw }); adopt(sess); if (!sess.verified) { await auth.sendVerifyCode(sess.email); a.open('verify', sess.email) } else { a.close(); useStore.getState().notify(`Welcome back, ${sess.name.split(' ')[0]}`) } }) }}>
+      <form className="stack" style={{ gap: 14 }} onSubmit={(e) => { e.preventDefault(); run(async () => { const sess = await auth.logIn({ email, password: pw }); await afterSignIn(sess, { carryGuest: true }); if (!sess.verified) { await auth.sendVerifyCode(sess.email); a.open('verify', sess.email) } else { a.close(); useStore.getState().notify(`Welcome back, ${sess.name.split(' ')[0]}`) } }) }}>
         <Field label="Email"><input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" autoFocus /></Field>
         <Field label="Password">
           <Password value={pw} onChange={setPw} autoComplete="current-password" />
@@ -174,13 +187,13 @@ function Verify() {
   const { busy, error, run } = useBusy()
   const [code, setCode] = useState('')
   const [sent, setSent] = useState(0)
-  useEffect(() => { if (code.length === 6) run(async () => { await auth.verifyEmail(a.email, code); useAuth.getState().setSession(auth.current()); a.open('onboarding') }) }, [code]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (code.length === 6) run(async () => { useAuth.getState().setSession(await auth.verifyEmail(a.email, code)); a.open('onboarding') }) }, [code]) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <AuthCard icon={<Mail size={20} />} title="Check your email" sub={<>We sent a 6-digit code to <b>{a.email}</b>.</>} back={() => a.open('signup')}>
-      <MockNote email={a.email} key={sent} />
+      <CodeNote email={a.email} key={sent} />
       <CodeInput value={code} onChange={setCode} />
       {error && <div className="auth-error" role="alert">{error}</div>}
-      <button className="btn primary lg auth-cta" disabled={busy || code.length < 6} onClick={() => run(async () => { await auth.verifyEmail(a.email, code); useAuth.getState().setSession(auth.current()); a.open('onboarding') })}>{busy ? 'Checking…' : 'Verify email'}</button>
+      <button className="btn primary lg auth-cta" disabled={busy || code.length < 6} onClick={() => run(async () => { useAuth.getState().setSession(await auth.verifyEmail(a.email, code)); a.open('onboarding') })}>{busy ? 'Checking…' : 'Verify email'}</button>
       <div className="auth-foot">Didn’t get it? <button className="link" onClick={() => run(async () => { await auth.sendVerifyCode(a.email); setCode(''); setSent((n) => n + 1) })}>Send a new code</button></div>
     </AuthCard>
   )
@@ -216,7 +229,7 @@ function Reset() {
   }
   return (
     <AuthCard title="Choose a new password" sub={<>If <b>{a.email}</b> has an account, a code is on its way.</>} back={() => a.open('forgot')}>
-      <MockNote email={a.email} />
+      <CodeNote email={a.email} />
       <form className="stack" style={{ gap: 14 }} onSubmit={(e) => { e.preventDefault(); run(async () => { await auth.resetPassword({ email: a.email, code, password: pw }); setDone(true) }) }}>
         <Field label="Code"><CodeInput value={code} onChange={setCode} /></Field>
         <Field label="New password" help={pw ? passwordProblem(pw) ?? 'Looks good' : 'At least 8 characters, letters and numbers'}><Password value={pw} onChange={setPw} autoComplete="new-password" /></Field>
@@ -237,6 +250,8 @@ function Onboarding() {
   const [cur, setCur] = useState(s.currency)
   const finish = (then?: () => void) => {
     s.setUses(uses)
+    // Plans were offered here, so don't offer them again on the next visit.
+    useStore.setState({ planPrompted: true })
     if (cur !== s.currency) { s.setCurrency(cur); s.setDisplayCurrency(cur) }
     a.close()
     s.notify(`You’re all set${a.session ? `, ${a.session.name.split(' ')[0]}` : ''}`)
@@ -295,12 +310,69 @@ function Onboarding() {
   )
 }
 
-function Providers({ onDone }: { onDone: (s: Session) => void }) {
-  const { busy, run } = useBusy()
+type GoogleId = {
+  initialize: (o: { client_id: string; callback: (r: { credential: string }) => void; ux_mode?: string; auto_select?: boolean }) => void
+  renderButton: (el: HTMLElement, o: Record<string, unknown>) => void
+}
+const googleId = () => (window as unknown as { google?: { accounts?: { id?: GoogleId } } }).google?.accounts?.id
+let gisLoading: Promise<void> | null = null
+function loadGoogle() {
+  return (gisLoading ??= new Promise<void>((resolve, reject) => {
+    if (googleId()) return resolve()
+    const el = document.createElement('script')
+    el.src = 'https://accounts.google.com/gsi/client'
+    el.async = true
+    el.onload = () => resolve()
+    el.onerror = () => { gisLoading = null; reject(new Error('Google sign-in didn’t load')) }
+    document.head.appendChild(el)
+  }))
+}
+
+/** Google's own button (it opens Google's sign-in), then the server checks the token. */
+function GoogleButton({ carry }: { carry: boolean }) {
+  const a = useAuth()
+  const ref = useRef<HTMLDivElement>(null)
+  const { error, setError, run } = useBusy()
+  const carryRef = useRef(carry)
+  carryRef.current = carry
+  const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined
+  useEffect(() => {
+    if (!clientId) return
+    let gone = false
+    loadGoogle().then(() => {
+      const g = googleId()
+      if (gone || !g || !ref.current) return
+      g.initialize({
+        client_id: clientId,
+        callback: (r) => run(async () => {
+          const { session, created } = await auth.google!(r.credential, referredBy())
+          await afterSignIn(session, { carryGuest: carryRef.current })
+          if (created) a.open('onboarding')
+          else { a.close(); useStore.getState().notify(`Welcome back, ${session.name.split(' ')[0]}`) }
+        }),
+      })
+      g.renderButton(ref.current, { theme: 'outline', size: 'large', shape: 'pill', text: 'continue_with', width: ref.current.offsetWidth || 320 })
+    }).catch(() => setError('Google sign-in didn’t load. Check your connection.'))
+    return () => { gone = true }
+  }, [clientId]) // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <>
+      <div ref={ref} className="gis-slot" />
+      {error && <div className="auth-error" role="alert">{error}</div>}
+    </>
+  )
+}
+
+/** Google when the server has it set up; Apple waits for the live domain. Hidden for the local mock. */
+function Providers({ carry }: { carry: boolean }) {
+  const info = useAuth((a) => a.serverInfo)
+  if (!info) return null
+  const google = info.google && !!import.meta.env.VITE_GOOGLE_CLIENT_ID
   return (
     <div className="auth-providers">
-      <button className="btn lg" disabled={busy} onClick={() => run(async () => onDone(await auth.continueWith('google')))}><span className="prov g" aria-hidden>G</span> Continue with Google</button>
-      <button className="btn lg" disabled={busy} onClick={() => run(async () => onDone(await auth.continueWith('apple')))}><span className="prov a" aria-hidden></span> Continue with Apple</button>
+      {google ? <GoogleButton carry={carry} /> : <button className="btn lg" disabled title="Add a Google client ID to .env to turn this on"><span className="prov g" aria-hidden>G</span> Continue with Google</button>}
+      <button className="btn lg" disabled title="Needs the live app.kashalo.com address"><span className="prov a" aria-hidden></span> Continue with Apple</button>
+      <div className="tiny faint auth-prov-note">{google ? 'Apple sign-in arrives with app.kashalo.com.' : 'Google and Apple sign-in arrive once they’re set up for Kashalo.'}</div>
     </div>
   )
 }
@@ -348,6 +420,7 @@ function Preview() {
 export function AuthScreens() {
   const screen = useAuth((s) => s.screen)
   const close = useAuth((s) => s.close)
+  const server = useAuth((s) => !!s.serverInfo)
   useEffect(() => {
     if (!screen) return
     const k = (e: KeyboardEvent) => { if (e.key === 'Escape' && screen !== 'onboarding' && screen !== 'welcome') close() }
@@ -372,7 +445,7 @@ export function AuthScreens() {
           {screen === 'reset' && <Reset />}
           {screen === 'onboarding' && <Onboarding />}
         </div>
-        <div className="auth-legal tiny faint">Preview: accounts are kept on this device until Kashalo has a server.</div>
+        <div className="auth-legal tiny faint">{server ? 'Your account and data are kept by the Kashalo server running on this computer.' : 'Preview: accounts here are kept in this browser only.'}</div>
       </div>
       <Preview />
     </div>

@@ -885,3 +885,14 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
 .menu-note.warn { color: var(--warn); }
 .btn.note-file-on { border-color: color-mix(in srgb, var(--pos, #2f9e44) 45%, var(--line)); }
 .btn.note-file-warn { border-color: color-mix(in srgb, var(--warn) 55%, var(--line)); color: var(--warn); }
+
+/* Accounts on the Kashalo server */
+.invite-banner { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-radius: 10px; background: var(--accent-soft); font-size: 13px; color: var(--ink); }
+.invite-banner > svg { color: var(--accent); flex: none; }
+.auth-check { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-2); cursor: pointer; }
+.auth-check input { width: 15px; height: 15px; accent-color: var(--ink); }
+.gis-slot { min-height: 44px; display: flex; justify-content: center; }
+.gis-slot:empty { border: 1px solid var(--line); border-radius: 999px; }
+.auth-prov-note { text-align: center; }
+.callout.danger-callout { background: color-mix(in srgb, var(--neg, #d64545) 10%, transparent); }
+.callout.danger-callout > svg { color: var(--neg, #d64545); }

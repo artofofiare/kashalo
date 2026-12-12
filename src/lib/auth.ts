@@ -1,14 +1,16 @@
+
 import { create } from 'zustand'
 
 /**
  * Sign-in for Kashalo.
  *
- * IMPORTANT: there is no server yet. `LocalAuthService` below is a stand-in that keeps a mock
- * session in this browser so the screens and flow can be built and tried. It does not protect
- * anything: real accounts, email codes and password checks need a backend. Swap in a real
- * service that implements `AuthService` (same methods) and the screens keep working.
+ * `ServerAuthService` talks to the Kashalo API (served at /api by the dev and preview servers,
+ * see server/). Accounts, passwords and codes live on that server; the session is an HttpOnly
+ * cookie, so nothing secret is kept in this browser.
  *
- * The mock never stores a password: only a salted SHA-256 hash, and only in this browser.
+ * Where there is no API (the static preview, for instance) `LocalAuthService` keeps a mock
+ * account in this browser so the screens still work. It protects nothing. `initAuth()` picks
+ * one at start-up.
  */
 
 export type Provider = 'email' | 'google' | 'apple'
@@ -20,15 +22,22 @@ export interface Session {
   verified: boolean
   provider: Provider
   createdAt: string
+  /** False for an account made with Google that never set a password. */
+  hasPassword?: boolean
+  /** This person's invite code (server accounts). */
+  refCode?: string
 }
 
 export interface AuthService {
+  readonly kind: 'server' | 'local'
   /** The signed-in person, or null for a guest. */
   current(): Session | null
-  signUp(input: { name: string; email: string; password: string }): Promise<Session>
+  /** Asks the server who is signed in (the cookie may outlive the page). */
+  restore(): Promise<Session | null>
+  signUp(input: { name: string; email: string; password: string; ref?: string }): Promise<Session>
   logIn(input: { email: string; password: string }): Promise<Session>
-  /** Google / Apple. Placeholders in the mock. */
-  continueWith(provider: Exclude<Provider, 'email'>): Promise<Session>
+  /** Google sign-in with the ID token from Google's button. Server only. */
+  google?(credential: string, ref?: string): Promise<{ session: Session; created: boolean }>
   /** Sends a 6-digit code to verify the email. */
   sendVerifyCode(email: string): Promise<void>
   verifyEmail(email: string, code: string): Promise<Session>
@@ -36,6 +45,15 @@ export interface AuthService {
   requestReset(email: string): Promise<void>
   resetPassword(input: { email: string; code: string; password: string }): Promise<void>
   logOut(): Promise<void>
+  /** Change the password, or set one on a Google account (current is then ignored). */
+  changePassword?(input: { current: string; password: string }): Promise<Session>
+  /** Sends a code to the new address; the change lands once it's confirmed. Server only. */
+  requestEmailChange?(input: { email: string; password: string }): Promise<void>
+  confirmEmailChange?(code: string): Promise<Session>
+  /** Deletes the account and everything saved with it. Password, or the email for Google accounts. */
+  deleteAccount?(input: { password?: string; email?: string }): Promise<void>
+  /** How many people joined with this person's invite code. Server only. */
+  referrals?(): Promise<{ code: string; joined: number }>
   /** Mock only: the last code "sent", shown on screen because no email goes out. */
   previewCode?(email: string): string | undefined
 }
@@ -65,10 +83,12 @@ async function hash(password: string, salt: string) {
   return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('')
 }
 
-const toSession = (u: StoredUser): Session => ({ userId: u.id, name: u.name, email: u.email, verified: u.verified, provider: u.provider, createdAt: u.createdAt })
+const toSession = (u: StoredUser): Session => ({ userId: u.id, name: u.name, email: u.email, verified: u.verified, provider: u.provider, createdAt: u.createdAt, hasPassword: !!u.hash })
 const wait = () => new Promise((r) => setTimeout(r, 350))
 
 export class LocalAuthService implements AuthService {
+  readonly kind = 'local' as const
+
   current() {
     const s = read()
     const u = s.session ? Object.values(s.users).find((x) => x.id === s.session) : undefined
@@ -119,16 +139,33 @@ export class LocalAuthService implements AuthService {
     return toSession(u)
   }
 
-  async continueWith(provider: Exclude<Provider, 'email'>) {
+  async restore() {
+    return this.current()
+  }
+
+  async changePassword({ current, password }: { current: string; password: string }) {
     await wait()
-    // Placeholder: a real service opens the provider's sign-in. Here it makes a local account.
     const s = read()
-    const e = `you@${provider}.example`
-    const u = s.users[e] ?? { id: `u_${rand(6)}`, name: provider === 'google' ? 'Google user' : 'Apple user', email: e, verified: true, provider, createdAt: new Date().toISOString() }
-    s.users[e] = u
-    s.session = u.id
+    const u = Object.values(s.users).find((x) => x.id === s.session)
+    if (!u) throw new AuthError('Log in again first.')
+    if (u.salt && (await hash(current, u.salt)) !== u.hash) throw new AuthError('Your current password isn’t right.')
+    const pw = passwordProblem(password)
+    if (pw) throw new AuthError(pw)
+    u.salt = rand(16)
+    u.hash = await hash(password, u.salt)
     write(s)
     return toSession(u)
+  }
+
+  async deleteAccount({ password }: { password?: string }) {
+    await wait()
+    const s = read()
+    const u = Object.values(s.users).find((x) => x.id === s.session)
+    if (!u) throw new AuthError('Log in again first.')
+    if (u.salt && (await hash(password ?? '', u.salt)) !== u.hash) throw new AuthError('Your password isn’t right.')
+    delete s.users[u.email]
+    s.session = null
+    write(s)
   }
 
   async sendVerifyCode(email: string) {
@@ -176,8 +213,101 @@ export class LocalAuthService implements AuthService {
   }
 }
 
-/** The one service the app uses. Replace with a server-backed one later. */
-export const auth: AuthService = new LocalAuthService()
+/* ---------------- Server ---------------- */
+
+export const API = '/api'
+
+async function call<T>(method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown): Promise<T> {
+  let res: Response
+  try {
+    res = await fetch(`${API}${path}`, {
+      method,
+      credentials: 'same-origin',
+      headers: body === undefined ? undefined : { 'content-type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
+  } catch {
+    throw new AuthError('Can’t reach Kashalo. Check the app is still running and try again.')
+  }
+  const json = (await res.json().catch(() => ({}))) as { error?: string }
+  if (!res.ok) throw new AuthError(json.error || 'Something went wrong. Try again.')
+  return json as T
+}
+
+export class ServerAuthService implements AuthService {
+  readonly kind = 'server' as const
+  private me: Session | null = null
+
+  current() { return this.me }
+  private keep(u: Session | null) { this.me = u; return u }
+
+  async restore() {
+    const r = await call<{ user: Session | null }>('GET', '/auth/me')
+    return this.keep(r.user)
+  }
+  async signUp(input: { name: string; email: string; password: string; ref?: string }) {
+    return this.keep((await call<{ user: Session }>('POST', '/auth/signup', input)).user)!
+  }
+  async logIn(input: { email: string; password: string }) {
+    return this.keep((await call<{ user: Session }>('POST', '/auth/login', input)).user)!
+  }
+  async google(credential: string, ref?: string) {
+    const r = await call<{ user: Session; created: boolean }>('POST', '/auth/google', { credential, ref })
+    return { session: this.keep(r.user)!, created: r.created }
+  }
+  async sendVerifyCode() { await call('POST', '/auth/verify/send', {}) }
+  async verifyEmail(_email: string, code: string) {
+    return this.keep((await call<{ user: Session }>('POST', '/auth/verify', { code })).user)!
+  }
+  async requestReset(email: string) { await call('POST', '/auth/reset/request', { email }) }
+  async resetPassword(input: { email: string; code: string; password: string }) { await call('POST', '/auth/reset', input) }
+  async logOut() {
+    try { await call('POST', '/auth/logout', {}) } finally { this.keep(null) }
+  }
+  async changePassword(input: { current: string; password: string }) {
+    return this.keep((await call<{ user: Session }>('POST', '/account/password', input)).user)!
+  }
+  async requestEmailChange(input: { email: string; password: string }) { await call('POST', '/account/email', input) }
+  async confirmEmailChange(code: string) {
+    return this.keep((await call<{ user: Session }>('POST', '/account/email/confirm', { code })).user)!
+  }
+  async deleteAccount(input: { password?: string; email?: string }) {
+    await call('POST', '/account/delete', input)
+    this.keep(null)
+  }
+  referrals() { return call<{ code: string; joined: number }>('GET', '/account/referrals') }
+}
+
+/** What the server can do: whether email really goes out, and whether Google is set up. */
+export interface ServerInfo { email: 'resend' | 'console'; google: boolean }
+
+/**
+ * The one service the app uses. Starts as the local mock; `initAuth()` swaps in the server one
+ * when /api answers. ES modules share this binding, so every `auth.x` call sees the swap.
+ */
+export let auth: AuthService = new LocalAuthService()
+
+/** Finds the API, restores the session from its cookie, and marks sign-in as ready. */
+export async function initAuth(fetchImpl: typeof fetch = fetch) {
+  let info: ServerInfo | null = null
+  try {
+    const ctrl = new AbortController()
+    const t = setTimeout(() => ctrl.abort(), 2500)
+    const res = await fetchImpl(`${API}/health`, { signal: ctrl.signal, credentials: 'same-origin' })
+    clearTimeout(t)
+    const j = res.ok && (res.headers.get('content-type') ?? '').includes('json') ? await res.json() : null
+    if (j?.ok) info = { email: j.email === 'resend' ? 'resend' : 'console', google: !!j.google }
+  } catch { /* no server: stay local */ }
+  let session: Session | null = null
+  if (info) {
+    auth = new ServerAuthService()
+    session = await auth.restore().catch(() => null)
+  } else {
+    session = auth.current()
+  }
+  useAuth.setState({ ready: true, serverInfo: info, session })
+  return { info, session }
+}
 
 export type AuthScreen = 'welcome' | 'signup' | 'login' | 'verify' | 'forgot' | 'reset' | 'onboarding'
 
@@ -190,8 +320,14 @@ export const useAuth = create<{
   open: (screen: AuthScreen, email?: string) => void
   close: () => void
   setSession: (s: Session | null) => void
+  /** True once initAuth has found the server (or not) and restored the session. */
+  ready: boolean
+  /** Null when there is no server and accounts are the local mock. */
+  serverInfo: ServerInfo | null
 }>((set) => ({
-  session: typeof localStorage !== 'undefined' ? auth.current() : null,
+  ready: false,
+  serverInfo: null,
+  session: null,
   screen: null,
   email: '',
   open: (screen, email) => set((x) => ({ screen, email: email ?? x.email })),

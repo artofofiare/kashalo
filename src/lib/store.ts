@@ -257,6 +257,9 @@ export const snapshot = (s: State): Data => ({
   goals: s.goals,
 })
 
+/** No accounts, no money: what a new account or a fresh guest starts with. */
+export const emptyData = (): Data => ({ accounts: [], transactions: [], loans: [], settlements: [], note: { text: '', imported: [], updatedAt: todayISO() }, statement: null, plan: null, incomes: [], fx: null, contacts: [], banks: [], bills: [], billsDismissed: [], limits: [], goals: [] })
+
 export const useStore = create<State>()(
   persist(
     (set, get) => ({

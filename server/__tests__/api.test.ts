@@ -3,8 +3,8 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { createApi, type ApiRequest } from '../api'
-import type { Mail } from '../mail'
+import { createApi, type ApiRequest } from '../api.ts'
+import type { Mail } from '../mail.ts'
 
 function setup(extra: Partial<Parameters<typeof createApi>[0]> = {}) {
   const mails: Mail[] = []

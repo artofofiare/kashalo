@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Check, Copy, Share2 } from 'lucide-react'
 import { INVITE_TEXT, inviteLink, refCode, shareUrl, type ShareTarget } from '../lib/invite'
 import { useStore } from '../lib/store'
+import { auth, useAuth } from '../lib/auth'
 import { Modal } from './ui'
 
 const TARGETS: { id: ShareTarget; label: string; mark: string; color: string }[] = [
@@ -15,8 +16,13 @@ const TARGETS: { id: ShareTarget; label: string; mark: string; color: string }[]
 /** Invite friends: copy the link, or share it to a network or through the device's own share sheet. */
 export function InviteSheet({ onClose }: { onClose: () => void }) {
   const notify = useStore((s) => s.notify)
-  const code = useMemo(() => refCode(), [])
+  const session = useAuth((a) => a.session)
+  const server = useAuth((a) => !!a.serverInfo)
+  // Server accounts share their account's code, so the server can credit them.
+  const code = useMemo(() => session?.refCode ?? refCode(), [session])
   const link = inviteLink(code)
+  const [joined, setJoined] = useState<number | null>(null)
+  useEffect(() => { if (session?.refCode && auth.referrals) auth.referrals().then((r) => setJoined(r.joined)).catch(() => {}) }, [session])
   const [copied, setCopied] = useState(false)
   const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function'
 
@@ -42,7 +48,12 @@ export function InviteSheet({ onClose }: { onClose: () => void }) {
             <input id="invite-link" className="input" readOnly value={link} onFocus={(e) => e.currentTarget.select()} />
             <button className={`btn ${copied ? '' : 'primary'}`} onClick={copy}>{copied ? <><Check size={14} /> Copied</> : <><Copy size={14} /> Copy</>}</button>
           </div>
-          <div className="help">Your code is <b className="num">{code}</b>. Friends who join with it are linked to you.</div>
+          <div className="help">
+            Your code is <b className="num">{code}</b>.{' '}
+            {session?.refCode
+              ? joined === null ? 'Friends who join with it are credited to you.' : joined === 0 ? 'No one has joined with it yet.' : `${joined} ${joined === 1 ? 'friend has' : 'friends have'} joined with it.`
+              : server ? <>Friends are credited to you once you <button className="link" onClick={() => { onClose(); useAuth.getState().open('signup') }}>create an account</button>.</> : 'Friends who join with it are linked to you.'}
+          </div>
         </div>
 
         <div>
