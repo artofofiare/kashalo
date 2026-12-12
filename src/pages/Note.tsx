@@ -6,6 +6,7 @@ import { fingerprint, parseNote, type NoteEntry } from '../lib/noteParser'
 import { CURRENCIES, money, prettyDate, rateBetween, todayISO } from '../lib/format'
 import type { NoteEdit } from '../lib/types'
 import { PageHeader } from '../components/PageHeader'
+import { NoteFileButton } from '../components/NoteFileButton'
 import { AccountChip, Empty, Modal } from '../components/ui'
 import { AccountSelect, AmountInput, ContactSelect, Field, FieldRow, FormFooter } from '../components/forms'
 
@@ -228,6 +229,7 @@ export function Note() {
         actions={
           <>
             <HowTo />
+            <NoteFileButton />
             <button className="btn sm" onClick={() => fileRef.current?.click()}><FileUp size={14} /> Load .txt / .md</button>
             <button className="btn sm" onClick={() => { navigator.clipboard.writeText(s.note.text); s.notify('Note copied') }}><Copy size={14} /> Copy</button>
             <input

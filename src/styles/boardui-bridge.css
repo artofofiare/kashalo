@@ -878,3 +878,10 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
 
 .stmt-progress { width: 160px; height: 4px; border-radius: 99px; background: var(--line); overflow: hidden; }
 .stmt-progress i { display: block; height: 100%; background: var(--ink); border-radius: inherit; transition: width .3s ease; }
+
+/* Note ↔ file link */
+.note-file-pop { min-width: 280px; max-width: 320px; }
+.menu-note { padding: 8px 10px; font-size: 12.5px; line-height: 1.45; color: var(--ink-2); }
+.menu-note.warn { color: var(--warn); }
+.btn.note-file-on { border-color: color-mix(in srgb, var(--pos, #2f9e44) 45%, var(--line)); }
+.btn.note-file-warn { border-color: color-mix(in srgb, var(--warn) 55%, var(--line)); color: var(--warn); }

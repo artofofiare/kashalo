@@ -1,6 +1,8 @@
 import { SetGroup, SetRow } from './SetRows'
 import { useRef, useState } from 'react'
-import { Cloud, Download, Eye, EyeOff, FolderSync, HardDrive, Lock, Upload } from 'lucide-react'
+import { Cloud, Download, Eye, EyeOff, FolderSync, HardDrive, Lock, RefreshCw, Upload } from 'lucide-react'
+import { chooseBackupFolder, disableAutoBackup, enableAutoBackup, reconnectAutoBackup, runAutoBackup, useAutoBackup } from '../lib/autoBackup'
+import { fsSupported, type FsDirHandle } from '../lib/fsAccess'
 import { snapshot, useStore } from '../lib/store'
 import { BACKUP_APP, decryptBackup, encryptBackup, lastBackupAt, markBackedUp, passphraseHint, readBackupFile, type EncryptedBackup } from '../lib/backup'
 import { ago } from '../lib/rates'
@@ -74,6 +76,76 @@ function BackupSheet({ onDone }: { onDone: () => void }) {
   )
 }
 
+/** After the folder is picked: the passphrase that locks every auto-backup file. */
+function AutoBackupSheet({ dir, onDone }: { dir: FsDirHandle; onDone: () => void }) {
+  const s = useStore()
+  const [p1, setP1] = useState('')
+  const [p2, setP2] = useState('')
+  const [busy, setBusy] = useState(false)
+  const hint = passphraseHint(p1)
+  const match = p2.length > 0 && p1 === p2
+  const ok = hint.ok && match && !busy
+  const save = async () => {
+    setBusy(true)
+    try {
+      await enableAutoBackup(dir, p1)
+      s.notify(`Auto-backup on. Today’s file is in ${dir.name}.`)
+      onDone()
+    } catch {
+      s.notify('Couldn’t write to that folder.')
+      setBusy(false)
+    }
+  }
+  return (
+    <form className="stack" style={{ gap: 16 }} onSubmit={(e) => { e.preventDefault(); if (ok) void save() }}>
+      <div className="callout small"><Lock size={14} /> <span>A locked backup goes into <b>{dir.name}</b> once a day, keeping the last 14. Restore opens them with this passphrase. It isn’t stored anywhere, so keep it safe.</span></div>
+      <Field label="Passphrase" help={p1 ? hint.text : 'A few words together is easy to remember and hard to guess.'} error={p1 && !hint.ok ? hint.text : undefined}>
+        <PassInput value={p1} onChange={setP1} autoFocus />
+      </Field>
+      <Field label="Type it again" error={p2 && !match ? 'These don’t match yet.' : undefined}>
+        <PassInput value={p2} onChange={setP2} />
+      </Field>
+      <FormFooter
+        secondary={<button type="button" className="btn" onClick={onDone}>Cancel</button>}
+        primary={<button className="btn primary" disabled={!ok}><FolderSync size={14} /> {busy ? 'Locking…' : 'Turn on auto-backup'}</button>}
+      />
+    </form>
+  )
+}
+
+/** The auto-backup row: off, on (with last run), or asking to reconnect after a reload. */
+function AutoBackupRow({ onPicked }: { onPicked: (d: FsDirHandle) => void }) {
+  const ab = useAutoBackup()
+  const notify = useStore((s) => s.notify)
+  const isDesktop = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI__' in window)
+  if (!fsSupported()) {
+    return (
+      <SetRow off icon={<FolderSync size={16} />} title="Auto-backup to a folder" desc={isDesktop ? 'Coming in the next desktop update.' : 'Needs Chrome, Edge or Arc on a computer. Safari and Firefox can’t write to folders yet.'} />
+    )
+  }
+  if (ab.status === 'off') {
+    return (
+      <SetRow icon={<FolderSync size={16} />} title="Auto-backup to a folder" desc="A locked copy once a day to a folder you pick, like iCloud Drive or Dropbox.">
+        <button className="btn sm" onClick={async () => { const d = await chooseBackupFolder(); if (d) onPicked(d) }}><FolderSync size={14} /> Choose folder</button>
+      </SetRow>
+    )
+  }
+  return (
+    <SetRow
+      icon={<FolderSync size={16} />}
+      title={<>Auto-backup to <b>{ab.folder}</b></>}
+      desc={ab.status === 'reconnect' ? 'The browser needs your OK again to write to this folder.' : ab.error ?? (ab.last ? `Last one ${ago(ab.last)} · keeps 14 days` : 'Waiting for the first one')}
+    >
+      {ab.status === 'reconnect' ? (
+        <button className="btn sm primary" onClick={() => void reconnectAutoBackup()}><RefreshCw size={14} /> Reconnect</button>
+      ) : (
+        <button className="btn sm" onClick={async () => { if (await runAutoBackup(true)) notify('Backed up to the folder') }}><Download size={14} /> Back up now</button>
+      )}
+      <button className="btn sm ghost" onClick={async () => { await disableAutoBackup(); notify('Auto-backup off. Files already saved stay in the folder.') }}>Turn off</button>
+    </SetRow>
+  )
+}
+
 function RestoreSheet({ file, onDone }: { file: EncryptedBackup; onDone: () => void }) {
   const s = useStore()
   const [p, setP] = useState('')
@@ -115,9 +187,8 @@ function RestoreSheet({ file, onDone }: { file: EncryptedBackup; onDone: () => v
 export function BackupGroup() {
   const s = useStore()
   const fileRef = useRef<HTMLInputElement>(null)
-  const [sheet, setSheet] = useState<null | { kind: 'backup' } | { kind: 'restore'; file: EncryptedBackup }>(null)
+  const [sheet, setSheet] = useState<null | { kind: 'backup' } | { kind: 'restore'; file: EncryptedBackup } | { kind: 'auto'; dir: FsDirHandle }>(null)
   const last = lastBackupAt()
-  const isDesktop = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI__' in window)
 
   const pick = async (f: File) => {
     try {
@@ -141,15 +212,14 @@ export function BackupGroup() {
           <button className="btn sm" onClick={() => fileRef.current?.click()}><Upload size={14} /> Restore</button>
           <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) pick(f); e.target.value = '' }} />
         </SetRow>
-        <SetRow off icon={<FolderSync size={16} />} title="Auto-backup to a folder" desc={isDesktop ? 'Coming in the next desktop update.' : 'In the Mac app: a locked copy saved daily to a folder you pick, like iCloud Drive or Dropbox.'}>
-          <span className="badge">Mac app</span>
-        </SetRow>
+        <AutoBackupRow onPicked={(dir) => setSheet({ kind: 'auto', dir })} />
         <SetRow off icon={<Cloud size={16} />} title="Sync across devices" desc="End-to-end encrypted, so only your devices can read it.">
           <span className="badge">Coming soon</span>
         </SetRow>
       </SetGroup>
 
       {sheet?.kind === 'backup' && <Modal title="Back up your data" sub="Saves a locked file you keep." onClose={() => setSheet(null)}><BackupSheet onDone={() => setSheet(null)} /></Modal>}
+      {sheet?.kind === 'auto' && <Modal title="Turn on auto-backup" sub="Choose the passphrase that locks the files." onClose={() => setSheet(null)}><AutoBackupSheet dir={sheet.dir} onDone={() => setSheet(null)} /></Modal>}
       {sheet?.kind === 'restore' && <Modal title="Restore a backup" sub="Unlock it with the passphrase you chose." onClose={() => setSheet(null)}><RestoreSheet file={sheet.file} onDone={() => setSheet(null)} /></Modal>}
     </>
   )

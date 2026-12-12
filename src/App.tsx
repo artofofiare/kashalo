@@ -22,6 +22,8 @@ import { Bank } from './pages/Bank'
 import { Profile } from './pages/Profile'
 import { useReminders } from './lib/reminders'
 import { useRoutes } from './lib/routes'
+import { useNoteFileSync } from './lib/noteFile'
+import { useAutoBackupLoop } from './lib/autoBackup'
 import { captureReferral } from './lib/invite'
 import { AuthScreens } from './components/Auth'
 import { useAuth } from './lib/auth'
@@ -105,6 +107,8 @@ export default function App() {
 
   useReminders()
   useRoutes()
+  useNoteFileSync()
+  useAutoBackupLoop()
 
   // Live exchange rates: on start, then every half hour (it only fetches when they're a few hours old).
   useEffect(() => {
