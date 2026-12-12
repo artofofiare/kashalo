@@ -45,7 +45,7 @@ export function LineChartViz({
   const lo = zeroBase ? 0 : min - pad
   const hasCompare = data.some((d) => d.compare !== undefined)
   return (
-    <ResponsiveContainer width="100%" height={height}>
+    <ResponsiveContainer width="100%" height={height} debounce={60}>
       <ComposedChart
         data={data}
         margin={{ top: 10, right: 2, left: 2, bottom: 0 }}
@@ -72,7 +72,7 @@ export function LineChartViz({
           <Line dataKey="compare" type="monotone" stroke="var(--color-chart-neutral)" strokeWidth={1.5} strokeDasharray="4 4" dot={false} activeDot={false} isAnimationActive={false} connectNulls={false} />
         )}
         <Area dataKey="value" type="monotone" stroke="none" fill={color} fillOpacity={0.06} baseValue={lo} isAnimationActive={false} activeDot={false} />
-        <Line dataKey="value" type="monotone" stroke={color} strokeWidth={2} dot={false} activeDot={<PulseDot color={color} />} animationDuration={500} connectNulls={false} />
+        <Line dataKey="value" type="monotone" stroke={color} strokeWidth={2} dot={false} activeDot={<PulseDot color={color} />} animationDuration={650} animationEasing="ease-out" connectNulls={false} />
       </ComposedChart>
     </ResponsiveContainer>
   )

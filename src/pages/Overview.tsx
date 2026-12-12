@@ -1,4 +1,5 @@
 import { AccountLogo } from '../components/BankLogo'
+import { Money } from '../components/Money'
 import { useMemo, useState } from 'react'
 import { CalendarClock, FileSearch, MoreHorizontal, NotebookPen, PieChart, Scale, Sparkles, TrendingDown, TrendingUp, Wallet } from 'lucide-react'
 import { NotificationBell, SearchBox } from '../components/HomeTop'
@@ -71,7 +72,7 @@ function NetWorthCard() {
         to="accounts"
         label={point ? prettyDate(point.date, true) : range === 'YTD' ? 'This year' : `Last ${range}`}
         value={shownValue}
-        format={(v) => money(v)}
+        format={{}}
         delta={pct(shownValue, start)}
         sub={point ? `${money(point.total - start, { sign: true, cents: false })} since ${prettyDate(series[0].date)}` : `${money(nw - start, { sign: true, cents: false })} since ${prettyDate(series[0]?.date ?? today)}`}
         right={<Period value={range} onChange={setRange} label="Time range" options={RANGES.map((x) => ({ id: x.id, label: x.id }))} />}
@@ -82,10 +83,10 @@ function NetWorthCard() {
 
       <div className="seg seg-fill" role="tablist" aria-label="Assets or liabilities" style={{ margin: '14px 0 12px' }}>
         <button role="tab" aria-selected={side === 'assets'} className={side === 'assets' ? 'on' : ''} onClick={() => setSide('assets')}>
-          Assets <span className="v num">{money(assetTotal, { cents: false })}</span>
+          Assets <span className="v num"><Money value={assetTotal} cents={false} /></span>
         </button>
         <button role="tab" aria-selected={side === 'liabilities'} className={side === 'liabilities' ? 'on' : ''} onClick={() => setSide('liabilities')}>
-          Liabilities <span className="v num">{money(liabTotal, { cents: false })}</span>
+          Liabilities <span className="v num"><Money value={liabTotal} cents={false} /></span>
         </button>
       </div>
       {rows.length === 0 ? (
@@ -185,7 +186,7 @@ function SpendCalendarCard() {
         to="ledger"
         label={label}
         value={value}
-        format={(v) => money(v)}
+        format={{}}
         delta={delta}
         goodWhenDown
         sub={view === 'month' && !hoverDay ? `vs the same point in ${monthLabel(prevKey)}` : view === 'week' && hoverWeek === null ? 'vs this point last week' : undefined}
@@ -280,7 +281,7 @@ function CategoryCard({ horizontal }: { horizontal?: boolean }) {
       sub={f ? `${((f.value / (total || 1)) * 100).toFixed(0)}% of spending` : `${cats.length} categor${cats.length === 1 ? 'y' : 'ies'}`}
     />
   )
-  const tiles = <StatTiles active={focus} onActive={setFocus} tiles={rings.map((r) => ({ id: r.id, label: r.label, value: money(r.value, { cents: false }), color: r.color }))} />
+  const tiles = <StatTiles active={focus} onActive={setFocus} tiles={rings.map((r) => ({ id: r.id, label: r.label, value: <Money value={r.value} cents={false} />, color: r.color }))} />
   if (cats.length === 0) return <section className="card">{head}<Empty title="No spending yet this month" /></section>
   if (horizontal) {
     return (
@@ -363,7 +364,7 @@ function CashflowCard() {
         title="Cash flow"
         label={h ? `${new Date(h.key + '-15T12:00:00').toLocaleDateString(undefined, { month: 'long', year: 'numeric' })} · ${series.find((x) => x.id === key)!.label}` : `${series.find((x) => x.id === key)!.label} · last ${n} months`}
         value={h ? valueOf(h, key) : valueOf({ income, spending: spend }, key)}
-        format={(v) => money(v, { cents: false, sign: key === 'net' })}
+        format={{ cents: false, sign: key === 'net' }}
         delta={h && prev ? pct(valueOf(h, key), valueOf(prev, key)) : null}
         goodWhenDown={key === 'spending'}
         sub={h ? (prev ? 'vs the month before' : undefined) : `${monthLabel(data[0].key)} – ${monthLabel(data[data.length - 1].key)}`}
@@ -381,11 +382,11 @@ function CashflowCard() {
         active={focus}
         onActive={(id) => setFocus(id as ComboSeries | null)}
         tiles={[
-          { id: 'income', label: 'Total income', value: money(income, { cents: false }), color: COMBO_COLORS.income },
-          { id: 'spending', label: 'Total spending', value: money(spend, { cents: false }), color: COMBO_COLORS.spending },
-          { id: 'net', label: 'Net cash flow', value: <span style={{ color: net >= 0 ? 'var(--good)' : 'var(--bad)' }}>{money(net, { cents: false, sign: true })}</span>, color: COMBO_COLORS.net },
-          { id: 'avg-in', label: 'Avg income / month', value: money(income / n, { cents: false }) },
-          { id: 'avg-out', label: 'Avg spending / month', value: money(spend / n, { cents: false }) },
+          { id: 'income', label: 'Total income', value: <Money value={income} cents={false} />, color: COMBO_COLORS.income },
+          { id: 'spending', label: 'Total spending', value: <Money value={spend} cents={false} />, color: COMBO_COLORS.spending },
+          { id: 'net', label: 'Net cash flow', value: <span style={{ color: net >= 0 ? 'var(--good)' : 'var(--bad)' }}><Money value={net} cents={false} sign /></span>, color: COMBO_COLORS.net },
+          { id: 'avg-in', label: 'Avg income / month', value: <Money value={income / n} cents={false} /> },
+          { id: 'avg-out', label: 'Avg spending / month', value: <Money value={spend / n} cents={false} /> },
         ]}
       />
       <KTable
@@ -538,7 +539,7 @@ function SoftHome() {
   const tiles: TileSlide[][] = [
     [
       { key: 'nw', icon: Wallet, c: 'var(--series-1)', label: 'Net worth', onOpen: go('accounts'),
-        body: <><b>{fmt0(nw)}</b> across {s.plan ? `${s.plan.buckets.length} buckets` : `${live} accounts`}, {pct >= 0 ? 'up' : 'down'} {Math.abs(pct).toFixed(1)}% in the last three months.</> },
+        body: <><b><Money value={nw} cents={false} intro /></b> across {s.plan ? `${s.plan.buckets.length} buckets` : `${live} accounts`}, {pct >= 0 ? 'up' : 'down'} {Math.abs(pct).toFixed(1)}% in the last three months.</> },
       { key: 'fc', icon: fc.end >= fc.start ? TrendingUp : TrendingDown, c: 'var(--series-1)', label: 'Next 30 days', onOpen: go('bills'),
         body: fc.low.balance < 0
           ? <>Cash could dip below zero around <b>{prettyDate(fc.low.date)}</b>. About <b>{fmt0(fc.end)}</b> by {prettyDate(addDays(todayISO(), 30))}.</>
@@ -547,14 +548,14 @@ function SoftHome() {
     [
       { key: 'send', icon: Scale, c: 'var(--series-2)', label: 'To send', onOpen: go(s.plan ? 'plan' : 'balance'),
         body: sends.count
-          ? <>Send <b>{fmt0(sends.total)}</b> in {sends.count} transfer{sends.count === 1 ? '' : 's'} to put every share and loan in place.</>
+          ? <>Send <b><Money value={sends.total} cents={false} intro /></b> in {sends.count} transfer{sends.count === 1 ? '' : 's'} to put every share and loan in place.</>
           : <>Everything is in place. Nothing to send today.</> },
       ...(due.length ? [{ key: 'bills', icon: CalendarClock, c: 'var(--series-2)', label: 'Bills this week', onOpen: go('bills'),
         body: <><b>{due.length} bill{due.length === 1 ? '' : 's'}</b> due in the next 7 days, <b>{fmt0(due.reduce((x, d) => x + d.bill.amount, 0))}</b> in all. {due[0].bill.name} is first.</> }] : []),
     ],
     [
       { key: 'spend', icon: PieChart, c: 'var(--series-3)', label: 'Spending', onOpen: go('ledger'),
-        body: <><b>{fmt0(spent)}</b> spent this month, {fmt0(Math.abs(spent - prevSame))} {spent <= prevSame ? 'less' : 'more'} than this point in {monthLabel(prevKey)}.</> },
+        body: <><b><Money value={spent} cents={false} intro /></b> spent this month, {fmt0(Math.abs(spent - prevSame))} {spent <= prevSame ? 'less' : 'more'} than this point in {monthLabel(prevKey)}.</> },
       ...(week ? [{ key: 'week', icon: Sparkles, c: 'var(--series-3)', label: 'Your week', onOpen: go('ledger'), body: <>{week.text.replace(/^You spent ([^ ]+)/, 'You spent $1')}</> }] : []),
       ...(odd.length ? [{ key: 'odd', icon: TrendingUp, c: 'var(--series-3)', label: 'Running high', onOpen: go('ledger'),
         body: <><b>{odd[0].category}</b> is up {Math.round(odd[0].change)}% on your usual for this point in the month{odd[1] ? <>, and {odd[1].category} +{Math.round(odd[1].change)}%</> : null}.</> }] : []),

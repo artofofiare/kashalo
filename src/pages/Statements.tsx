@@ -108,7 +108,7 @@ export function Statements() {
                   {reading ? (
                     <>
                       <span style={{ fontWeight: 550 }}>{reading.label}…</span>
-                      <span className="stmt-progress" aria-hidden><i style={{ width: `${reading.pct ?? 15}%` }} /></span>
+                      <span className="stmt-progress" aria-hidden><i style={{ ['--w' as string]: `${reading.pct ?? 15}%` }} /></span>
                     </>
                   ) : (
                     <>

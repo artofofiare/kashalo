@@ -36,7 +36,7 @@ const label = (k: string) => new Date(k + 'T00:00:00').toLocaleDateString(undefi
 export function LoanFlowChart({ loans, height = 180 }: { loans: Loan[]; height?: number }) {
   const data = loanFlow(loans)
   return (
-    <ResponsiveContainer width="100%" height={height}>
+    <ResponsiveContainer width="100%" height={height} debounce={60}>
       <BarChart data={data} margin={{ top: 6, right: 0, left: 0, bottom: 0 }} barGap={3}>
         <CartesianGrid vertical={false} stroke="var(--line)" />
         <XAxis dataKey="key" tickFormatter={label} tick={TICK} axisLine={false} tickLine={false} />
@@ -47,8 +47,8 @@ export function LoanFlowChart({ loans, height = 180 }: { loans: Loan[]; height?:
           labelFormatter={(k) => `Week of ${label(String(k))}`}
           formatter={(v, name) => [money(Number(v)), name === 'borrowed' ? 'Borrowed' : 'Paid back']}
         />
-        <Bar dataKey="borrowed" fill="var(--series-2)" radius={[4, 4, 0, 0]} maxBarSize={14} />
-        <Bar dataKey="paid" fill="var(--series-1)" radius={[4, 4, 0, 0]} maxBarSize={14} />
+        <Bar dataKey="borrowed" fill="var(--series-2)" radius={[4, 4, 0, 0]} maxBarSize={14} animationDuration={650} animationEasing="ease-out" />
+        <Bar dataKey="paid" fill="var(--series-1)" radius={[4, 4, 0, 0]} maxBarSize={14} animationDuration={650} animationEasing="ease-out" />
       </BarChart>
     </ResponsiveContainer>
   )

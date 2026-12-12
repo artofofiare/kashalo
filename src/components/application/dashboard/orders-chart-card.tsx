@@ -136,7 +136,7 @@ export function OrdersChartCard({
 
       {/* Chart */}
       <div className="min-h-0 w-full flex-1">
-        <ResponsiveContainer width="100%" height="100%">
+        <ResponsiveContainer width="100%" height="100%" debounce={60}>
           <BarChart
             data={data}
             margin={{ top: 4, right: 6, bottom: 0, left: 0 }}
@@ -171,14 +171,14 @@ export function OrdersChartCard({
               fill="var(--color-chart-neutral)"
               radius={[4, 4, 0, 0]}
               isAnimationActive
-              animationDuration={450}
+              animationDuration={650} animationEasing="ease-out"
             />
             <Bar
               dataKey="current"
               fill="var(--color-chart-9-active)"
               radius={[4, 4, 0, 0]}
               isAnimationActive
-              animationDuration={450}
+              animationDuration={650} animationEasing="ease-out"
             />
           </BarChart>
         </ResponsiveContainer>

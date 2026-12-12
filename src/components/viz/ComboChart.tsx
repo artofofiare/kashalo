@@ -33,7 +33,7 @@ export function ComboChart({
   const rows = data.map((d) => ({ ...d, net: +(d.income - d.spending).toFixed(2) }))
   const op = (s: ComboSeries) => (!focus || focus === s ? 1 : 0.22)
   return (
-    <ResponsiveContainer width="100%" height={height}>
+    <ResponsiveContainer width="100%" height={height} debounce={60}>
       <ComposedChart
         data={rows}
         margin={{ top: 8, right: 0, left: 0, bottom: 0 }}
@@ -51,10 +51,10 @@ export function ComboChart({
         <YAxis yAxisId="r" orientation="right" tickFormatter={compact} tick={TICK} axisLine={false} tickLine={false} width={48} tickCount={4} />
         <ReferenceLine yAxisId="r" y={0} stroke="var(--line-strong)" />
         <Tooltip content={() => null} cursor={{ fill: 'var(--sunken)', opacity: 0.7 }} />
-        <Bar yAxisId="l" dataKey="income" radius={[6, 6, 6, 6]} maxBarSize={16} animationDuration={500}>
+        <Bar yAxisId="l" dataKey="income" radius={[6, 6, 6, 6]} maxBarSize={16} animationDuration={650} animationEasing="ease-out">
           {rows.map((r) => <Cell key={r.key} fill={COMBO_COLORS.income} fillOpacity={op('income')} />)}
         </Bar>
-        <Bar yAxisId="l" dataKey="spending" radius={[6, 6, 6, 6]} maxBarSize={16} animationDuration={500}>
+        <Bar yAxisId="l" dataKey="spending" radius={[6, 6, 6, 6]} maxBarSize={16} animationDuration={650} animationEasing="ease-out">
           {rows.map((r) => <Cell key={r.key} fill={COMBO_COLORS.spending} fillOpacity={op('spending')} />)}
         </Bar>
         {/* The casing: a wider surface-coloured stroke under the net line keeps it legible over the bars. */}

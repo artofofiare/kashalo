@@ -4,6 +4,7 @@ import { ChevronRight } from 'lucide-react'
 import { Chip } from '@/components/base/badges/chip'
 import { useStore } from '../../lib/store'
 import { money } from '../../lib/format'
+import { Money, type MoneyOpts } from '../Money'
 import type { Page } from '../../lib/types'
 
 /**
@@ -73,20 +74,21 @@ export function CardTitle({ children, to }: { children: ReactNode; to?: Page }) 
 
 /** Title row + count-up headline + delta chip + a quiet line under it. */
 export function ChartHead({
-  title, to, label, value, format = (v) => money(v, { cents: false }), delta, goodWhenDown, sub, right,
+  title, to, label, value, format = { cents: false }, delta, goodWhenDown, sub, right,
 }: {
   title: ReactNode
   to?: Page
   /** Swaps in above the number while hovering (e.g. the hovered month). */
   label?: ReactNode
   value: number
-  format?: (v: number) => string
+  /** Money options (rolls with NumberFlow), or a formatter for other kinds of number. */
+  format?: MoneyOpts | ((v: number) => string)
   delta?: number | null
   goodWhenDown?: boolean
   sub?: ReactNode
   right?: ReactNode
 }) {
-  const shown = useRoll(value)
+  const shown = useRoll(typeof format === 'function' ? value : 0)
   return (
     <div className="vz-head">
       <div className="card-head" style={{ marginBottom: 6 }}>
@@ -96,7 +98,7 @@ export function ChartHead({
       </div>
       {label && <div className="vz-label">{label}</div>}
       <div className="vz-figure">
-        <span className="vz-number num">{format(shown)}</span>
+        <span className="vz-number num">{typeof format === 'function' ? format(shown) : <Money value={value} {...format} intro />}</span>
         <DeltaChip value={delta ?? null} goodWhenDown={goodWhenDown} />
       </div>
       {sub && <div className="vz-sub">{sub}</div>}

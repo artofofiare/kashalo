@@ -152,7 +152,7 @@ export function RevenueChartCard({
 
       {/* Chart */}
       <div className="min-h-0 w-full flex-1">
-        <ResponsiveContainer width="100%" height="100%">
+        <ResponsiveContainer width="100%" height="100%" debounce={60}>
           <ComposedChart
             data={data}
             margin={{ top: 4, right: 6, bottom: 0, left: 0 }}
@@ -198,7 +198,7 @@ export function RevenueChartCard({
               dot={false}
               activeDot={false}
               isAnimationActive
-              animationDuration={450}
+              animationDuration={650} animationEasing="ease-out"
             />
             <Area
               type="monotone"
@@ -206,7 +206,7 @@ export function RevenueChartCard({
               stroke="none"
               fill={`url(#${gradientId})`}
               isAnimationActive
-              animationDuration={450}
+              animationDuration={650} animationEasing="ease-out"
             />
             <Line
               type="monotone"
@@ -216,7 +216,7 @@ export function RevenueChartCard({
               dot={false}
               activeDot={<ActiveDot />}
               isAnimationActive
-              animationDuration={450}
+              animationDuration={650} animationEasing="ease-out"
             />
           </ComposedChart>
         </ResponsiveContainer>

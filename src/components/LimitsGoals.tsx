@@ -126,7 +126,7 @@ export function LimitsAndGoals() {
                     <span className="spacer" />
                     <span className="num small">{money(st.spent, { cents: false })} <span className="faint">of {money(l.amount, { cents: false })}</span></span>
                   </span>
-                  <span className="lg-bar"><span style={{ width: `${Math.min(100, st.pct)}%` }} /></span>
+                  <span className="lg-bar"><span style={{ ['--w' as string]: `${Math.min(100, st.pct)}%` }} /></span>
                   <span className="tiny lg-note">
                     {st.level === 'over' ? `${money(-st.left, { cents: false })} over this month` : st.level === 'near' ? `${Math.round(st.pct)}% used · ${money(st.left, { cents: false })} left` : st.pace > l.amount ? `At this pace you’ll go over by ${money(st.pace - l.amount, { cents: false })}` : `${money(st.left, { cents: false })} left this month`}
                   </span>
@@ -157,7 +157,7 @@ export function LimitsAndGoals() {
                     <span className="spacer" />
                     <span className="num small">{money(st.saved, { cents: false })} <span className="faint">of {money(g.target, { cents: false })}</span></span>
                   </span>
-                  <span className="lg-bar"><span style={{ width: `${Math.max(2, st.pct)}%` }} /></span>
+                  <span className="lg-bar"><span style={{ ['--w' as string]: `${Math.max(2, Math.min(100, st.pct))}%` }} /></span>
                   <span className="tiny lg-note">{st.done ? 'Reached. Nicely done.' : st.late ? `Past the date, ${money(st.remaining, { cents: false })} to go` : `Put aside ${money(st.perMonth, { cents: false })} a month for ${st.monthsLeft} month${st.monthsLeft === 1 ? '' : 's'}`}</span>
                 </button>
               )
