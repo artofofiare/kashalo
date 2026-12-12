@@ -4,6 +4,7 @@ import { useStore } from '../lib/store'
 import { detectStatementAccount } from '../lib/banks'
 import { AccountLogo } from '../components/BankLogo'
 import { sampleStatementCSV } from '../lib/statement'
+import { STATEMENT_ACCEPT, StatementReadError, readStatementFile } from '../lib/statementFiles'
 import { money, prettyDate, todayISO } from '../lib/format'
 import { PageHeader } from '../components/PageHeader'
 import { AccountChip, AskKash, Empty } from '../components/ui'
@@ -28,6 +29,18 @@ export function Statements() {
   const [unsure, setUnsure] = useState<{ name: string; text: string } | null>(null)
   const [paste, setPaste] = useState('')
   const [over, setOver] = useState(false)
+  const [reading, setReading] = useState<{ label: string; pct?: number } | null>(null)
+  const readFile = async (f: File) => {
+    setReading({ label: 'Reading' })
+    try {
+      const { text } = await readStatementFile(f, (label, pct) => setReading({ label, pct }))
+      load(f.name, text)
+    } catch (e) {
+      s.notify(e instanceof StatementReadError ? e.message : 'Couldn’t read that file')
+    } finally {
+      setReading(null)
+    }
+  }
   const st = s.statement
   const flagOf = (id: string) => st!.flags.find((x) => x.rowId === id)!
 
@@ -78,7 +91,7 @@ export function Statements() {
 
             <div className="stmt-step">
               <div className="stmt-step-head"><span className="stmt-n">2</span><span className="stmt-label">Upload the statement</span></div>
-              <div className="stmt-help">A CSV export. Most banks and money apps can make one. It’s read as soon as you drop it.</div>
+              <div className="stmt-help">A CSV export reads best. A PDF statement or a clear photo of one works too. It’s read as soon as you drop it.</div>
               <div className="stmt-body">
                 <label
                   className={`stmt-drop ${over ? 'over' : ''}`}
@@ -88,13 +101,22 @@ export function Statements() {
                     e.preventDefault()
                     setOver(false)
                     const f = e.dataTransfer.files[0]
-                    if (f) load(f.name, await f.text())
+                    if (f && !reading) void readFile(f)
                   }}
                 >
                   <FileUp size={22} />
-                  <span style={{ fontWeight: 550 }}>Drop a CSV here, or choose a file</span>
-                  <span className="tiny faint">.csv or .txt</span>
-                  <input type="file" accept=".csv,text/csv,.txt" hidden onChange={async (e) => { const f = e.target.files?.[0]; if (f) load(f.name, await f.text()) }} />
+                  {reading ? (
+                    <>
+                      <span style={{ fontWeight: 550 }}>{reading.label}…</span>
+                      <span className="stmt-progress" aria-hidden><i style={{ width: `${reading.pct ?? 15}%` }} /></span>
+                    </>
+                  ) : (
+                    <>
+                      <span style={{ fontWeight: 550 }}>Drop a statement here, or choose a file</span>
+                      <span className="tiny faint">CSV · PDF · photo</span>
+                    </>
+                  )}
+                  <input type="file" accept={STATEMENT_ACCEPT} hidden disabled={!!reading} onChange={(e) => { const f = e.target.files?.[0]; if (f) void readFile(f); e.target.value = '' }} />
                 </label>
               </div>
             </div>

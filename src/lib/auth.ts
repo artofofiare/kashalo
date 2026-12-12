@@ -179,7 +179,7 @@ export class LocalAuthService implements AuthService {
 /** The one service the app uses. Replace with a server-backed one later. */
 export const auth: AuthService = new LocalAuthService()
 
-export type AuthScreen = 'signup' | 'login' | 'verify' | 'forgot' | 'reset' | 'onboarding'
+export type AuthScreen = 'welcome' | 'signup' | 'login' | 'verify' | 'forgot' | 'reset' | 'onboarding'
 
 /** Who is signed in and which sign-in screen (if any) is open. */
 export const useAuth = create<{

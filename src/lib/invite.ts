@@ -1,9 +1,10 @@
 /**
- * Invite friends. A share link with this device's referral code. The app address is a placeholder
- * until Kashalo has its public home; the code is random, so nothing personal goes in the link.
+ * Invite friends. A share link with a referral code. The app address is app.kashalo.com, a
+ * placeholder until that domain is live; set VITE_APP_URL (for example http://localhost:5173)
+ * to try links locally. The code is random, so nothing personal goes in the link.
  */
 
-export const APP_URL = 'https://kashalo.app'
+export const APP_URL = ((import.meta.env?.VITE_APP_URL as string | undefined) || 'https://app.kashalo.com').replace(/\/$/, '')
 const KEY = 'kashalo:ref'
 const FROM = 'kashalo:referredBy'
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789' // no 0/O or 1/I

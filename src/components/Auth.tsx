@@ -95,6 +95,34 @@ function adopt(session: Session) {
 
 /* ---------------- Screens ---------------- */
 
+/** First visit: try it with sample money, start from nothing, or sign in. */
+function Welcome() {
+  const a = useAuth()
+  const s = useStore()
+  const pick = (fresh: boolean) => {
+    s.setWelcomed()
+    if (fresh) s.clearAll()
+    a.open('onboarding')
+  }
+  return (
+    <AuthCard title="Welcome to Kashalo" sub="See every account in one place, split each income the way you plan, and keep money moved between accounts balanced.">
+      <div className="welcome-pick">
+        <button className="welcome-opt" onClick={() => pick(true)}>
+          <span className="welcome-ic"><Plus size={16} /></span>
+          <span><b>Start fresh</b><span className="tiny faint">An empty app. Add your own accounts.</span></span>
+          <ArrowRight size={15} className="welcome-go" />
+        </button>
+        <button className="welcome-opt" onClick={() => pick(false)}>
+          <span className="welcome-ic"><Sparkles size={16} /></span>
+          <span><b>Explore with sample data</b><span className="tiny faint">Made-up accounts and loans. Clear them any time in Settings.</span></span>
+          <ArrowRight size={15} className="welcome-go" />
+        </button>
+      </div>
+      <div className="auth-foot">Have an account? <button className="link" onClick={() => { s.setWelcomed(); a.open('login') }}>Log in</button> · <button className="link" onClick={() => { s.setWelcomed(); a.open('signup') }}>Create one</button></div>
+    </AuthCard>
+  )
+}
+
 function SignUp() {
   const a = useAuth()
   const { busy, error, run } = useBusy()
@@ -322,7 +350,7 @@ export function AuthScreens() {
   const close = useAuth((s) => s.close)
   useEffect(() => {
     if (!screen) return
-    const k = (e: KeyboardEvent) => { if (e.key === 'Escape' && screen !== 'onboarding') close() }
+    const k = (e: KeyboardEvent) => { if (e.key === 'Escape' && screen !== 'onboarding' && screen !== 'welcome') close() }
     window.addEventListener('keydown', k)
     return () => window.removeEventListener('keydown', k)
   }, [screen, close])
@@ -333,9 +361,10 @@ export function AuthScreens() {
         <div className="auth-top">
           <span className="auth-brand"><span className="auth-logo">K</span> Kashalo</span>
           <span className="spacer" />
-          {screen !== 'onboarding' && <button className="btn ghost sm" onClick={close}><X size={14} /> Keep using as guest</button>}
+          {screen !== 'onboarding' && screen !== 'welcome' && <button className="btn ghost sm" onClick={close}><X size={14} /> Keep using as guest</button>}
         </div>
         <div className="auth-body">
+          {screen === 'welcome' && <Welcome />}
           {screen === 'signup' && <SignUp />}
           {screen === 'login' && <LogIn />}
           {screen === 'verify' && <Verify />}

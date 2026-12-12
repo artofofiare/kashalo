@@ -103,6 +103,8 @@ interface State extends Data {
   addAccount: (a: Omit<Account, 'id'>, bucketId?: string) => Account
   updateAccount: (id: string, patch: Partial<Account>) => void
   archiveAccount: (id: string) => void
+  /** Brings an archived account back, sorted into a plan bucket again. */
+  restoreAccount: (id: string) => void
 
   addTransaction: (t: Omit<Transaction, 'id'>) => Transaction
   /** Many at once, as one undo step. */
@@ -138,6 +140,9 @@ interface State extends Data {
   setUses: (u: string[]) => void
   /** The quiet "save your data" card was closed. */
   saveNudgeDismissed: boolean
+  /** The first-visit welcome has been answered on this device. */
+  welcomed: boolean
+  setWelcomed: () => void
   dismissSaveNudge: () => void
   /** List or cards, remembered per section. */
   views: Record<string, 'list' | 'cards'>
@@ -339,6 +344,13 @@ export const useStore = create<State>()(
       archiveAccount: (id) => {
         get().checkpoint()
         set((s) => ({ accounts: s.accounts.map((a) => (a.id === id ? { ...a, archived: true } : a)) }))
+      },
+      restoreAccount: (id) => {
+        get().checkpoint()
+        set((s) => {
+          const accounts = s.accounts.map((a) => (a.id === id ? { ...a, archived: false } : a))
+          return { accounts, plan: s.plan ? withAccounts(s.plan, accounts) : s.plan }
+        })
       },
 
       addTransaction: (t) => {
@@ -588,6 +600,8 @@ export const useStore = create<State>()(
       uses: [],
       setUses: (uses) => set({ uses }),
       saveNudgeDismissed: false,
+      welcomed: false,
+      setWelcomed: () => set({ welcomed: true }),
       dismissSaveNudge: () => set({ saveNudgeDismissed: true }),
       views: {},
       setView: (key, v) => set((s) => ({ views: { ...s.views, [key]: v } })),
@@ -707,9 +721,9 @@ export const useStore = create<State>()(
       merge: (persisted, current) => {
         if (!persisted) return current
         const p = persisted as Partial<State>
-        return { ...current, ...p, contacts: p.contacts ?? [], banks: p.banks ?? [], bills: p.bills ?? [], billsDismissed: p.billsDismissed ?? [], bankReview: p.bankReview ?? [], bankSeen: p.bankSeen ?? [], bankInbox: p.bankInbox ?? '', limits: p.limits ?? [], goals: p.goals ?? [], displayCurrency: p.displayCurrency ?? p.currency ?? current.displayCurrency, rates: { ...DEFAULT_RATES, ...p.rates } }
+        return { ...current, ...p, contacts: p.contacts ?? [], banks: p.banks ?? [], bills: p.bills ?? [], billsDismissed: p.billsDismissed ?? [], bankReview: p.bankReview ?? [], bankSeen: p.bankSeen ?? [], bankInbox: p.bankInbox ?? '', limits: p.limits ?? [], goals: p.goals ?? [], welcomed: p.welcomed ?? true, displayCurrency: p.displayCurrency ?? p.currency ?? current.displayCurrency, rates: { ...DEFAULT_RATES, ...p.rates } }
       },
-      partialize: (s) => ({ ...snapshot(s), currency: s.currency, displayCurrency: s.displayCurrency, rates: s.rates, ratesUpdatedAt: s.ratesUpdatedAt, ratesLive: s.ratesLive, theme: s.theme, profile: s.profile, navCollapsed: s.navCollapsed, planPrompted: s.planPrompted, views: s.views, uses: s.uses, saveNudgeDismissed: s.saveNudgeDismissed, billReminders: s.billReminders, notified: s.notified, bankInbox: s.bankInbox, bankReview: s.bankReview, bankSeen: s.bankSeen, bankSyncedAt: s.bankSyncedAt, bankDefaultAccount: s.bankDefaultAccount }),
+      partialize: (s) => ({ ...snapshot(s), currency: s.currency, displayCurrency: s.displayCurrency, rates: s.rates, ratesUpdatedAt: s.ratesUpdatedAt, ratesLive: s.ratesLive, theme: s.theme, profile: s.profile, navCollapsed: s.navCollapsed, planPrompted: s.planPrompted, views: s.views, uses: s.uses, saveNudgeDismissed: s.saveNudgeDismissed, welcomed: s.welcomed, billReminders: s.billReminders, notified: s.notified, bankInbox: s.bankInbox, bankReview: s.bankReview, bankSeen: s.bankSeen, bankSyncedAt: s.bankSyncedAt, bankDefaultAccount: s.bankDefaultAccount }),
       onRehydrateStorage: () => (s) => {
         if (s) applyFormat({ currency: s.currency, displayCurrency: s.displayCurrency ?? s.currency, rates: { ...DEFAULT_RATES, ...s.rates } })
         // Older saves could leave accounts outside every bucket: sort them in.

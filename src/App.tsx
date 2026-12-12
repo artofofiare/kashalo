@@ -21,8 +21,11 @@ import { Bills } from './pages/Bills'
 import { Bank } from './pages/Bank'
 import { Profile } from './pages/Profile'
 import { useReminders } from './lib/reminders'
+import { useRoutes } from './lib/routes'
 import { captureReferral } from './lib/invite'
 import { AuthScreens } from './components/Auth'
+import { useAuth } from './lib/auth'
+import { ErrorBoundary } from './components/ErrorBoundary'
 
 // Agentation: click-to-annotate feedback toolbar for working with AI agents. Dev builds only.
 const Agentation = import.meta.env.DEV ? lazy(() => import('agentation').then((m) => ({ default: m.Agentation }))) : null
@@ -101,6 +104,7 @@ export default function App() {
   }, [])
 
   useReminders()
+  useRoutes()
 
   // Live exchange rates: on start, then every half hour (it only fetches when they're a few hours old).
   useEffect(() => {
@@ -110,11 +114,13 @@ export default function App() {
     return () => clearInterval(t)
   }, [])
 
-  // First run: offer the plan chooser once, after the page settles.
+  // First visit on this device: welcome first. Later, offer the plan chooser once, after the page settles.
   useEffect(() => {
+    if (!useStore.getState().welcomed && !useAuth.getState().session) useAuth.getState().open('welcome')
     const t = setTimeout(() => {
       const st = useStore.getState()
-      if (!st.plan && !st.planPrompted && st.accounts.length) st.setPlanSetup('choose')
+      if (!st.welcomed) return
+      if (!st.plan && !st.planPrompted && st.accounts.length && !useAuth.getState().screen) st.setPlanSetup('choose')
     }, 900)
     return () => clearTimeout(t)
   }, [])
@@ -124,7 +130,9 @@ export default function App() {
       <Nav />
       <main className="main soft-stage">
         <div className={`main-inner soft-panel ${page === 'new' ? 'full' : ''}`}>
-          <Page key={fmt} />
+          <ErrorBoundary key={page} scope="page" onHome={() => useStore.getState().setPage('overview')}>
+            <Page key={fmt} />
+          </ErrorBoundary>
         </div>
       </main>
       <Assistant hidden={page === 'new'} />
