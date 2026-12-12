@@ -28,9 +28,9 @@
   --navy-ink: #ffffff;
   --brand: #b9e27f; /* Kashalo lime, used sparingly */
   --brand-ink: #1b2a0b;
-  --accent: #2f80ed; /* data blue */
+  --accent: #1b9a55; /* Kashalo green, from the logo */
   --accent-ink: #ffffff;
-  --accent-soft: #e8f1fd;
+  --accent-soft: #e6f4ec;
   --brass: #5b4fd6; /* Kash's voice */
   --brass-soft: #efedfc;
   --good: #1b9a55;
@@ -45,9 +45,9 @@
   --nav-ink-2: #545966;
   --nav-active: #e9ebf1;
 
-  --series-1: #2f80ed;
+  --series-1: #1b9a55;
   --series-2: #ff7a45;
-  --series-3: var(--good);
+  --series-3: #2f80ed;
   --series-4: #f2b43b;
   --series-5: var(--brass);
   --series-6: #e8659a;
@@ -75,8 +75,8 @@
   --navy-ink: #0e0f11;
   --brand: #a6d46b;
   --brand-ink: #13200a;
-  --accent: #5b9df5;
-  --accent-soft: #172235;
+  --accent: #3fbf78;
+  --accent-soft: #10261a;
   --brass: #a59bf7;
   --brass-soft: #221f3a;
   --good: #46c17c;
@@ -88,9 +88,9 @@
   --nav-ink: #f1f2f5;
   --nav-ink-2: #a9abb1;
   --nav-active: #212226;
-  --series-1: #5b9df5;
+  --series-1: #3fbf78;
   --series-2: #ff8f60;
-  --series-3: var(--good);
+  --series-3: #5b9df5;
   --series-4: #f5c45c;
   --series-5: var(--brass);
   --series-6: #f07fab;

@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { useStore } from '../lib/store'
 import { allBanks, bankOfAccount, type Bank } from '../lib/banks'
+import { BrandIcon } from './Brand'
 import { BankLogo } from './BankLogo'
 
 /**
@@ -47,7 +48,7 @@ export function BankOrbit() {
       <div className="bo-core">
         <span className="bo-pulse" />
         <span className="bo-pulse bo-pulse-2" />
-        <span className="bo-k">K</span>
+        <span className="bo-k"><BrandIcon size={34} /></span>
       </div>
     </div>
   )
