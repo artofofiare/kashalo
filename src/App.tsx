@@ -20,6 +20,7 @@ import { PlanSetup } from './components/PlanSetup'
 import { Bills } from './pages/Bills'
 import { Bank } from './pages/Bank'
 import { Profile } from './pages/Profile'
+import { Chats } from './pages/Chats'
 import { useReminders } from './lib/reminders'
 import { useRoutes } from './lib/routes'
 import { useNoteFileSync } from './lib/noteFile'
@@ -46,6 +47,7 @@ const PAGES = {
   bank: Bank,
   settings: Settings,
   profile: Profile,
+  chats: Chats,
 }
 
 function useTheme() {

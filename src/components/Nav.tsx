@@ -18,13 +18,15 @@ function Recents() {
   const page = useStore((s) => s.page)
   const setPage = useStore((s) => s.setPage)
   const [shown, setShown] = useState(true)
-  const [all, setAll] = useState(false)
-  const list = all ? chats : chats.slice(0, 8)
+  const list = chats.slice(0, 8)
   return (
     <>
-      <button className="nav-section recents-head" onClick={() => setShown(!shown)} aria-expanded={shown}>
-        Recents <ChevronDown size={11} style={{ transform: shown ? 'none' : 'rotate(-90deg)' }} />
-      </button>
+      <div className="recents-top">
+        <button className="nav-section recents-head" onClick={() => setShown(!shown)} aria-expanded={shown}>
+          Recents <ChevronDown size={11} style={{ transform: shown ? 'none' : 'rotate(-90deg)' }} />
+        </button>
+        <button className={`recents-all ${page === 'chats' ? 'on' : ''}`} onClick={() => setPage('chats')} title="All chats: search, open or delete">All chats</button>
+      </div>
       {shown && (
         <div className="recents">
           {chats.length === 0 && <div className="recents-empty">No chats yet</div>}
@@ -39,7 +41,7 @@ function Recents() {
             </div>
           ))}
           {chats.length > 8 && (
-            <button className="recents-more" onClick={() => setAll(!all)}>{all ? 'Show less' : 'View all'}</button>
+            <button className="recents-more" onClick={() => setPage('chats')}>View all {chats.length}</button>
           )}
         </div>
       )}

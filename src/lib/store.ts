@@ -74,6 +74,8 @@ interface State extends Data {
   toast: Toast | null
 
   setPage: (p: Page) => void
+  /** The page before this one, for Back buttons; not saved. */
+  prevPage: Page | null
   /** When the rates last came from the live service; null if never. */
   ratesUpdatedAt: string | null
   /** Keep rates live (refreshed every few hours). Off once a rate is set by hand. */
@@ -277,7 +279,8 @@ export const useStore = create<State>()(
       history: [],
       toast: null,
 
-      setPage: (page) => set((s) => ({ page, lastPage: page === 'new' ? s.lastPage : page })),
+      prevPage: null,
+      setPage: (page) => set((s) => (page === s.page ? {} : { page, prevPage: s.page, lastPage: page === 'new' ? s.lastPage : page })),
       focus: null,
       goTo: (page, focus) => set((s) => ({ page, focus, lastPage: page === 'new' ? s.lastPage : page })),
       clearFocus: () => set({ focus: null }),
