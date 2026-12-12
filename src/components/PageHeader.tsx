@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
-import { ChevronLeft, Sparkles } from 'lucide-react'
+import { ChevronLeft } from 'lucide-react'
 import { useChat } from '../ai/chat'
+import { BrandIcon } from './Brand'
 import { smoothly } from '../lib/transition'
 
 export interface Tab<T extends string> {
@@ -43,14 +44,15 @@ export function PageHeader<T extends string>({
           {actions}
           {!open && (
             <button
-              className="btn sm"
+              className="bell-btn ask-kash-btn"
+              aria-label="Ask Kash"
               onClick={() => {
                 smoothly(() => setOpen(true))
                 setTimeout(() => document.getElementById('kash-input')?.focus(), 320)
               }}
               title="Ask Kash in the side panel (⌘J)"
             >
-              <Sparkles size={14} strokeWidth={1.6} color="var(--brass)" /> Ask Kash
+              <BrandIcon size={18} />
             </button>
           )}
         </div>

@@ -146,9 +146,36 @@ export const CONTACT_KINDS: { value: ContactKind; label: string; icon: typeof Us
   { value: 'bot', label: 'Bot', icon: Bot },
 ]
 
+const hashes = new Map<string, string>()
+async function sha256(text: string) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('')
+}
+
+/**
+ * Gravatar for a contact: their own picture when their email has one, otherwise Gravatar's
+ * generated default. Contacts without an email get a default seeded from their name.
+ */
+function useGravatar(contact: Contact | undefined, px: number) {
+  const seed = contact ? (contact.email?.trim().toLowerCase() || `kashalo:${contact.id}:${contact.name}`) : ''
+  const [hash, setHash] = useState(() => hashes.get(seed) ?? '')
+  useEffect(() => {
+    if (!seed || typeof crypto === 'undefined' || !crypto.subtle) return
+    const known = hashes.get(seed)
+    if (known) { setHash(known); return }
+    let live = true
+    sha256(seed).then((h) => { hashes.set(seed, h); if (live) setHash(h) })
+    return () => { live = false }
+  }, [seed])
+  return hash ? `https://gravatar.com/avatar/${hash}?s=${Math.round(px * 2)}&d=identicon` : ''
+}
+
 export function ContactAvatar({ contact, size = 24 }: { contact?: Contact; size?: number }) {
+  const url = useGravatar(contact?.avatar ? undefined : contact, size)
+  const [failed, setFailed] = useState(false)
   if (!contact) return null
   if (contact.avatar) return <img className="contact-av" src={contact.avatar} alt="" style={{ width: size, height: size }} />
+  if (url && !failed) return <img className="contact-av" src={url} alt="" style={{ width: size, height: size }} loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} />
   const Icon = CONTACT_KINDS.find((k) => k.value === contact.kind)?.icon ?? User
   const initials = contact.name.split(/\s+/).map((w) => w[0]).filter(Boolean).slice(0, 2).join('').toUpperCase()
   return (

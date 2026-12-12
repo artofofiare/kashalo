@@ -6,7 +6,7 @@ import { GUEST_DATA, afterSignIn, hasData, readSaved } from '../lib/accountData'
 import { inviterName, referredBy } from '../lib/invite'
 import { CURRENCIES, DISPLAY_CURRENCIES } from '../lib/format'
 import { PRESETS, autoAssign, makePlan } from '../lib/plan'
-import { BrandLogo } from './Brand'
+import { BrandIcon, BrandLogo } from './Brand'
 import { Field } from './forms'
 
 /* ---------------- Shared bits ---------------- */
@@ -301,7 +301,7 @@ function Onboarding() {
           ))}
           <div className="row" style={{ gap: 8 }}>
             <button className="btn" onClick={() => finish(() => useStore.getState().setPlanSetup('build'))}><Plus size={14} /> Build my own</button>
-            <button className="btn" onClick={() => finish(() => useStore.getState().setPlanSetup('kash'))}><Sparkles size={14} /> Ask Kash</button>
+            <button className="btn" onClick={() => finish(() => useStore.getState().setPlanSetup('kash'))}><BrandIcon size={15} /> Ask Kash</button>
             <span className="spacer" />
             <button className="btn ghost" onClick={() => finish()}>{s.plan ? 'Keep my plan' : 'Later'}</button>
           </div>

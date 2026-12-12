@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Money } from '../components/Money'
-import { ArrowRight, Check, CircleDollarSign, Pencil, Sparkles, TriangleAlert, X } from 'lucide-react'
+import { ArrowRight, Check, CircleDollarSign, Pencil, TriangleAlert, X } from 'lucide-react'
 import { AccountLogo } from '../components/BankLogo'
 import { labelOf, useStore } from '../lib/store'
 import { bucketSummary, floorStatus, openShares, adviseAll, pendingPaybacks, shareKey, splitIncome } from '../lib/plan'
@@ -10,6 +10,7 @@ import { PageHeader } from '../components/PageHeader'
 import { AccountChip, Empty, Modal, ViewToggle, useView } from '../components/ui'
 import { AccountSelect, AmountInput, AmountSheet, ContactAvatar, ContactSelect, Field, FieldRow, FormFooter, NotesInput } from '../components/forms'
 import type { Income, Share } from '../lib/types'
+import { BrandIcon } from '../components/Brand'
 import { LimitsAndGoals } from '../components/LimitsGoals'
 
 /** The Plan page: buckets for this month, the shares still to send, and what buckets owe each other. */
@@ -28,7 +29,7 @@ export function PlanPage() {
           <p className="small muted">Pick a ready plan like 50 / 30 / 20, build your own, or let Kash suggest one. Then each time money comes in, Kashalo splits it and reminds you where to send each share.</p>
           <div className="row" style={{ gap: 8, justifyContent: 'center' }}>
             <button className="btn primary" onClick={() => s.setPlanSetup('choose')}>Choose your plan</button>
-            <button className="btn" onClick={() => s.setPlanSetup('kash')}><Sparkles size={14} /> Ask Kash to recommend</button>
+            <button className="btn" onClick={() => s.setPlanSetup('kash')}><BrandIcon size={15} /> Ask Kash to recommend</button>
           </div>
         </section>
         <LimitsAndGoals />

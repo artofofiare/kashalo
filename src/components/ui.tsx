@@ -1,11 +1,12 @@
 import { AccountLogo } from './BankLogo'
 import { Sheet } from './Sheet'
 import { useEffect, useState, type ReactNode } from 'react'
-import { Sparkles, LayoutGrid, List } from 'lucide-react'
+import { LayoutGrid, List } from 'lucide-react'
 import { byPlan, labelOf, useStore } from '../lib/store'
 import { bucketColor, bucketOfAccount } from '../lib/plan'
 import { useChat } from '../ai/chat'
 import type { EntrySource } from '../lib/types'
+import { BrandIcon } from './Brand'
 import { Chip } from '@/components/base/badges/chip'
 
 /** Names accounts the way money is grouped: "Bucket (Bank)" once there is a plan. */
@@ -78,7 +79,7 @@ export function AskKash({ prompt, label = 'Ask Kash' }: { prompt: string; label?
   const send = useChat((s) => s.send)
   return (
     <button className="ask-inline" onClick={() => send(prompt)}>
-      <Sparkles size={14} /> {label}
+      <BrandIcon size={15} /> {label}
     </button>
   )
 }

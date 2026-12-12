@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-import { ArrowRight, Bell, TrendingUp, Landmark, CalendarClock, FileSearch, Gauge, NotebookPen, Scale, Search, Sparkles, Wallet, Receipt, LayoutGrid, Users } from 'lucide-react'
+import { ArrowRight, Bell, TrendingUp, Landmark, CalendarClock, FileSearch, Gauge, NotebookPen, Scale, Search, Wallet, Receipt, LayoutGrid, Users } from 'lucide-react'
 import { labelOf, noteOptions, useStore } from '../lib/store'
 import { useChat } from '../ai/chat'
 import { openLoans, outstanding } from '../lib/finance'
@@ -11,6 +11,7 @@ import { limitStatus } from '../lib/goals'
 import { unusualSpending } from '../lib/insights'
 import { money, prettyDate } from '../lib/format'
 import { usePopover } from './usePopover'
+import { BrandIcon } from './Brand'
 import type { Page } from '../lib/types'
 
 const PAGES: { id: Page; label: string; words: string }[] = [
@@ -94,7 +95,7 @@ export function SearchBox() {
             </button>
           ))}
           <button className={`ask ${sel === hits.length ? 'on' : ''}`} onMouseEnter={() => setSel(hits.length)} onClick={ask}>
-            <Sparkles size={15} strokeWidth={1.6} />
+            <BrandIcon size={16} />
             <span className="menu-text"><span className="t">Ask Kash “{q.trim()}”</span><span className="s">{hits.length ? 'Opens a new chat' : 'No matches. Press Enter to ask Kash'}</span></span>
           </button>
         </div>

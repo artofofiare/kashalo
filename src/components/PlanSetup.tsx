@@ -8,6 +8,7 @@ import { monthlyCashflow } from '../lib/finance'
 import { CURRENCIES, money } from '../lib/format'
 import { MagneticSlider } from './motionKit'
 import { Field, Modal } from './ui'
+import { BrandIcon } from './Brand'
 import type { Plan } from '../lib/types'
 
 type View = 'choose' | 'kash' | 'build'
@@ -51,7 +52,7 @@ function PlanSetupDialog() {
           ))}
           <div className="row" style={{ gap: 8, marginTop: 4 }}>
             <button className="btn" onClick={() => { setName('My plan'); setDrafts([blank(), blank()]); go('build') }}><Plus size={14} /> Build my own</button>
-            <button className="btn" onClick={() => go('kash')}><Sparkles size={14} /> Ask Kash to recommend</button>
+            <button className="btn" onClick={() => go('kash')}><BrandIcon size={15} /> Ask Kash to recommend</button>
           </div>
         </div>
       )}

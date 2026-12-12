@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { Bot, Cpu, Laptop, Sparkles, RotateCcw, Trash2, ShieldCheck, RefreshCw, UserRound, SlidersHorizontal, Check, Gift } from 'lucide-react'
+import { useEffect, useState, type ComponentType } from 'react'
+import { Sparkles, RotateCcw, Trash2, ShieldCheck, RefreshCw, UserRound, SlidersHorizontal, Check, Gift } from 'lucide-react'
 import { BackupGroup } from '../components/Backup'
 import { ago } from '../lib/rates'
 import { useStore } from '../lib/store'
@@ -14,12 +14,13 @@ import { Seg } from '../components/ui'
 import { SetGroup, SetRow, Switch } from '../components/SetRows'
 import { initials } from '../components/Account'
 import { InviteSheet } from '../components/Invite'
+import { ClaudeLogo, HuggingFaceLogo, KashLogo, SystemLogo } from '../components/ProviderLogos'
 
-const PROVIDERS: { id: ProviderId; title: string; body: string; icon: typeof Bot }[] = [
-  { id: 'local', title: 'Kash Local', body: 'Built-in and offline. Understands short commands. No key needed.', icon: Laptop },
-  { id: 'anthropic', title: 'Claude', body: 'Anthropic’s models. Best at reasoning over your numbers and running tasks.', icon: Sparkles },
-  { id: 'huggingface', title: 'Hugging Face', body: 'Open-source models (Llama, Qwen, DeepSeek) through Hugging Face Inference Providers.', icon: Bot },
-  { id: 'openai-compatible', title: 'Local model', body: 'Any OpenAI-compatible server on your machine, such as Ollama or LM Studio. Fully private.', icon: Cpu },
+const PROVIDERS: { id: ProviderId; title: string; body: string; icon: ComponentType<{ size?: number }> }[] = [
+  { id: 'local', title: 'Kash Local', body: 'Built-in and offline. Understands short commands. No key needed.', icon: KashLogo },
+  { id: 'anthropic', title: 'Claude', body: 'Anthropic’s models. Best at reasoning over your numbers and running tasks.', icon: ClaudeLogo },
+  { id: 'huggingface', title: 'Hugging Face', body: 'Open-source models (Llama, Qwen, DeepSeek) through Hugging Face Inference Providers.', icon: HuggingFaceLogo },
+  { id: 'openai-compatible', title: 'Local model', body: 'Any OpenAI-compatible server on your machine, such as Ollama or LM Studio. Fully private.', icon: SystemLogo },
 ]
 
 const SECTIONS = [
@@ -104,7 +105,7 @@ function AssistantSection() {
           const on = ai.provider === p.id
           return (
             <button key={p.id} type="button" className={`set-row set-pick ${on ? 'on' : ''}`} onClick={() => ai.set({ provider: p.id })} aria-pressed={on}>
-              <span className="set-ic"><p.icon size={16} /></span>
+              <span className="set-ic set-logo"><p.icon size={16} /></span>
               <div className="set-text">
                 <div className="set-title">{p.title}</div>
                 <div className="set-desc">{p.body}</div>

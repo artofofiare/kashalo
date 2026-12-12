@@ -197,3 +197,11 @@ button.brand-name { border: 0; background: none; padding: 0; margin: 0; font: in
 button.brand-name { display: inline-flex; align-items: center; }
 .auth-brand { display: inline-flex; align-items: center; }
 .bo-k { background: var(--surface) !important; }
+
+/* Kash wears the Kashalo mark */
+.as-title { display: inline-flex; align-items: center; gap: 7px; }
+.ask-kash-btn { flex: none; }
+.ask-inline .brand-icon, .btn .brand-icon { flex: none; }
+.set-ic.set-logo { background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); color: var(--ink); }
+:root[data-theme='dark'] .set-ic.set-logo { background: var(--sunken); }
+img.contact-av { background: var(--hover); }
