@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Money } from '../components/Money'
 import { createPortal } from 'react-dom'
 import { Plus, MoreHorizontal, ChevronDown, Pencil, Archive, ArrowRight, GripVertical, StickyNote, ArchiveRestore } from 'lucide-react'
 import { byPlan, useStore } from '../lib/store'
@@ -467,7 +468,7 @@ export function Accounts() {
                     <span className="bk-fig"><span className="k">This month</span><span className="num">{money(g.thisMonth, { cents: false })}</span></span>
                     <span className="bk-fig strong"><span className="k">Total</span><span className="num">{money(g.total, { cents: false })}</span></span>
                   </button>
-                  <div className="bk-share" aria-hidden><span style={{ width: `${share * 100}%` }} /></div>
+                  <div className="bk-share" aria-hidden><span style={{ ['--w' as string]: `${share * 100}%` }} /></div>
                   {open && (
                     <div className={view === 'cards' ? 'bk-tiles' : 'bk-rows'}>
                       {g.accounts.map((a) => row(a, g.bucket.id))}
@@ -506,7 +507,7 @@ export function Accounts() {
 
         <aside className="card acc-summary">
           <div className="k">Total balance</div>
-          <div className="acc-total num">{money(total)}</div>
+          <div className="acc-total num"><Money value={total} intro /></div>
           {grouped && (
             <>
               <div className="split-bar" aria-hidden>

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Money } from '../components/Money'
 import { ArrowRight, Check, CheckCheck, ChevronDown, X } from 'lucide-react'
 import { AmountSheet } from '../components/forms'
 import { useStore } from '../lib/store'
@@ -99,7 +100,7 @@ export function Balance() {
           </div>
           <div style={{ flex: '1 1 320px' }}>
             <div className="eyebrow">Still to balance</div>
-            <div className="hero-number num" style={{ marginTop: 8, color: total ? 'var(--ink)' : 'var(--good)' }}>{money(total)}</div>
+            <div className="hero-number num" style={{ marginTop: 8, color: total ? 'var(--ink)' : 'var(--good)' }}><Money value={total} intro /></div>
             <div className="muted" style={{ marginTop: 8 }}>
               {open.length ? (
                 <>

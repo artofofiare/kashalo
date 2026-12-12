@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Money } from '../components/Money'
 import { ArrowRight, Check, CircleDollarSign, Pencil, Sparkles, TriangleAlert, X } from 'lucide-react'
 import { AccountLogo } from '../components/BankLogo'
 import { labelOf, useStore } from '../lib/store'
@@ -137,7 +138,7 @@ function SendList({ compact }: { compact?: boolean }) {
         compact ? <div className="small muted">Nothing to send. Every account is where it should be.</div> : <Empty title="Nothing to send">Log income and Kashalo splits it by your plan.</Empty>
       ) : (
         <>
-          {compact && <div className="vz-number num" style={{ fontSize: 22, marginBottom: 6 }}>{money(total, { cents: false })}</div>}
+          {compact && <div className="vz-number num" style={{ fontSize: 22, marginBottom: 6 }}><Money value={total} cents={false} intro /></div>}
           <div className="list">
             {shares.slice(0, limit).map(({ income, share }) => <SendRow key={income.id + share.bucketId} income={income} share={share} compact={compact} />)}
             {paybacks.slice(0, Math.max(0, limit - shares.length)).map((t) => (
@@ -317,7 +318,7 @@ export function ToSendCard() {
       <SendList compact />
       {open + settled > 0 && (
         <div className="send-back">
-          <div className="plan-meter"><span style={{ width: `${back}%`, background: 'var(--good)' }} /></div>
+          <div className="plan-meter"><span style={{ ['--w' as string]: `${Math.min(100, back)}%`, background: 'var(--good)' }} /></div>
           <span className="tiny faint">{back.toFixed(0)}% of borrowed money is back · {money(open, { cents: false })} still out</span>
         </div>
       )}

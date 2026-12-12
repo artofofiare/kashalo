@@ -1,0 +1,90 @@
+/* ==========================================================================
+   Motion: one system for the whole app. Loaded last.
+   - One easing family: --ease (quick start, long soft landing) for things that arrive,
+     --ease-in for things that leave, --ease-spring for small pops.
+   - Three speeds: --t-fast for hovers and presses, --t for most changes, --t-slow for
+     panels, sheets and page entrances.
+   - Only transform, opacity and clip-path animate where it can be helped, so the
+     browser can hand the work to the GPU and nothing relayouts mid-frame.
+   ========================================================================== */
+:root {
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in: cubic-bezier(0.55, 0, 1, 0.45);
+  --ease-io: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-spring: cubic-bezier(0.34, 1.36, 0.64, 1);
+  --t-fast: 140ms;
+  --t: 220ms;
+  --t-slow: 380ms;
+}
+
+/* ---------- Presses and hovers: quick, with a soft give on press ---------- */
+.btn { transition: background var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease), opacity var(--t-fast) var(--ease), box-shadow var(--t-fast) var(--ease), transform var(--t-fast) var(--ease); }
+.icon-btn { transition: background var(--t-fast) var(--ease), color var(--t-fast) var(--ease), opacity var(--t-fast) var(--ease), transform var(--t-fast) var(--ease); }
+.btn:active:not(:disabled), .icon-btn:active:not(:disabled), .chip-pick button:active, .cur-switch button:active { transform: scale(0.97); transition-duration: 60ms; }
+.nav-item, .nav-new, .recent, .recent-open, .menu > button, .combo-opt, .kf-suggest button, .set-pick, .plan-pick, .welcome-opt, .chat-row {
+  transition: background var(--t-fast) var(--ease), color var(--t-fast) var(--ease), box-shadow var(--t-fast) var(--ease), transform var(--t-fast) var(--ease);
+}
+.nav-item:active, .nav-new:active, .menu > button:active, .plan-pick:active, .welcome-opt:active { transform: scale(0.985); transition-duration: 60ms; }
+
+/* ---------- Toggles: the chosen option settles in rather than snapping ---------- */
+.seg button, .kind-pick button, .cur-switch button, .chip-pick button {
+  transition: background var(--t) var(--ease), color var(--t) var(--ease), box-shadow var(--t) var(--ease), border-color var(--t) var(--ease), transform var(--t-fast) var(--ease);
+}
+.seg button.on, .kind-pick button.on { animation: seg-settle var(--t) var(--ease); }
+@keyframes seg-settle { from { transform: scale(0.94); opacity: 0.6; } }
+
+/* ---------- Page entrance: cards rise in, a beat apart ---------- */
+.main-inner > :is(.card, .grid, section, .soft-hero, .vz-tiles, .tiles, .rot) { animation: page-rise var(--t-slow) var(--ease) both; }
+.main-inner > :nth-child(2) { animation-delay: 30ms; }
+.main-inner > :nth-child(3) { animation-delay: 60ms; }
+.main-inner > :nth-child(4) { animation-delay: 90ms; }
+.main-inner > :nth-child(5) { animation-delay: 120ms; }
+.main-inner > :nth-child(n + 6) { animation-delay: 150ms; }
+@keyframes page-rise { from { opacity: 0; transform: translateY(8px); } }
+
+/* ---------- Menus and pop-overs grow from where they were opened ---------- */
+.menu { animation: menu-in var(--t) var(--ease); transform-origin: top left; }
+.acct-menu { transform-origin: bottom left; }
+@keyframes menu-in { from { opacity: 0; transform: translateY(4px) scale(0.97); } }
+.combo-pop, .nav-fly { animation: menu-in var(--t) var(--ease); }
+
+/* ---------- Sheets: one curve in, a quicker one out ---------- */
+.sheet { animation: sheet-in var(--t-slow) var(--ease); transition: transform var(--t-slow) var(--ease), filter var(--t-slow) var(--ease); }
+.sheet-scrim { animation: fade var(--t-slow) var(--ease); }
+.sheet-layer.closing .sheet { animation: sheet-out var(--t) var(--ease-in) forwards; }
+.sheet-layer.closing .sheet-scrim { animation: fade-out var(--t) var(--ease-in) forwards; }
+@keyframes sheet-in { from { transform: translateX(calc(100% + 16px)); } }
+@keyframes sheet-out { to { transform: translateX(calc(100% + 16px)); } }
+
+/* ---------- Toast: springs up, fades away ---------- */
+.toast { animation: toast-in var(--t-slow) var(--ease-spring); }
+@keyframes toast-in { from { opacity: 0; transform: translate(-50%, 14px) scale(0.96); } }
+
+/* ---------- Side panels: the shell glides; the panel's content never squashes ---------- */
+.nav { transition: width var(--t-slow) var(--ease); }
+.assistant, .shell.soft-on .assistant { transition: width var(--t-slow) var(--ease), margin var(--t-slow) var(--ease), opacity var(--t) var(--ease); }
+.nav .nav-section, .nav .recents-top { transition: opacity var(--t) var(--ease) 80ms, max-height var(--t-slow) var(--ease), padding var(--t-slow) var(--ease), margin var(--t-slow) var(--ease); }
+.nav.collapsed .nav-section, .nav.collapsed .recents-top { transition: opacity var(--t-fast) var(--ease), max-height var(--t-slow) var(--ease), padding var(--t-slow) var(--ease), margin var(--t-slow) var(--ease); }
+
+/* ---------- Progress bars: reveal with clip-path (paint only), grow in on first show ---------- */
+.lg-bar > span, .bk-share > span, .plan-meter > span, .stmt-progress i {
+  width: 100% !important;
+  clip-path: inset(0 calc(100% - var(--w, 0%)) 0 0 round 99px);
+  transition: clip-path 700ms var(--ease);
+}
+@starting-style {
+  .lg-bar > span, .bk-share > span, .plan-meter > span, .stmt-progress i { clip-path: inset(0 100% 0 0 round 99px); }
+}
+
+/* ---------- Money that rolls (NumberFlow) ---------- */
+number-flow-react.money-flow { --number-flow-char-height: 0.95em; --number-flow-mask-height: 0.2em; font-variant-numeric: tabular-nums; }
+.vz-number number-flow-react, .hero-number number-flow-react, .acc-total number-flow-react { --number-flow-mask-height: 0.25em; }
+
+/* ---------- Charts fade up when drawn ---------- */
+.recharts-wrapper { animation: fade var(--t-slow) var(--ease); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; scroll-behavior: auto !important; }
+}
+/* Inline amounts in sentences: keep the edge fade from eating the space after the number */
+b > number-flow-react.money-flow, p number-flow-react.money-flow { --number-flow-mask-width: 0.1em; margin-inline-end: 0.1em; }

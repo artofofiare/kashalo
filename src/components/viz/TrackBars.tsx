@@ -32,7 +32,7 @@ export function TrackBars({
   }
   const max = Math.max(...data.map((d) => d.value), 1)
   return (
-    <ResponsiveContainer width="100%" height={height}>
+    <ResponsiveContainer width="100%" height={height} debounce={60}>
       <BarChart
         data={data}
         margin={{ top: 4, right: 0, left: 0, bottom: 0 }}
@@ -46,7 +46,7 @@ export function TrackBars({
         <XAxis dataKey="label" tick={TICK} axisLine={false} tickLine={false} tickMargin={8} interval={0} />
         <YAxis hide domain={[0, max * 1.08]} />
         <Tooltip content={() => null} cursor={false} />
-        <Bar dataKey="value" radius={8} background={{ fill: 'var(--sunken)', radius: 8 }} animationDuration={500}>
+        <Bar dataKey="value" radius={8} background={{ fill: 'var(--sunken)', radius: 8 }} animationDuration={650} animationEasing="ease-out">
           {data.map((d, i) => (
             <Cell
               key={d.key}
