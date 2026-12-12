@@ -28,6 +28,7 @@ import { KTable } from '../components/KTable'
 import { useBottomAlign } from '../components/motionKit'
 import { ToSendCard, useSendItems } from './Plan'
 import { Chip } from '@/components/base/badges/chip'
+import { BrandIcon } from '../components/Brand'
 import type { Page } from '../lib/types'
 
 function greeting() {
@@ -586,7 +587,7 @@ function SoftHome() {
           </div>
           {!chatOpen && (
             <button className="bell-btn" title="Ask Kash in the side panel (⌘J)" aria-label="Show Kash panel" onClick={() => smoothly(() => useChat.getState().setOpen(true))}>
-              <Sparkles size={16} strokeWidth={1.6} color="var(--brass)" />
+              <BrandIcon size={18} />
             </button>
           )}
           <NotificationBell />

@@ -8,6 +8,7 @@ import { DotMatrix } from './motionKit'
 import { smoothly } from '../lib/transition'
 import { useAISettings, providerLabel } from '../ai/settings'
 import { useStore } from '../lib/store'
+import { BrandIcon } from './Brand'
 import type { Page } from '../lib/types'
 
 const SUGGESTIONS: Record<Page, string[]> = {
@@ -145,7 +146,7 @@ export function Assistant({ hidden = false }: { hidden?: boolean }) {
   return (
     <aside className={`assistant ${shown ? '' : 'closed'}`} aria-label="Kash assistant" aria-hidden={!shown} inert={!shown || undefined}>
       <div className="as-head">
-        <div className="as-title">Kash</div>
+        <div className="as-title"><BrandIcon size={18} /> Kash</div>
         <span className="spacer" />
         <button className="kf-icon" title="New chat" aria-label="New chat" onClick={chat.newChat}>
           <SquarePen size={16} strokeWidth={1.6} />
