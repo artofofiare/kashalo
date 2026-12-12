@@ -125,7 +125,7 @@ export function KTable<T>({ rows, columns, getId, ariaLabel, pageSize, initialSo
           <tbody>
             {visible.length === 0 && empty ? (
               <tr>
-                <td colSpan={columns.length + (numbered ? 1 : 0)} className="k-empty">{empty}</td>
+                <td colSpan={columns.length + (numbered ? 1 : 0)} className="k-empty"><div className="k-empty-box">{empty}</div></td>
               </tr>
             ) : (
               visible.map((r, i) => (

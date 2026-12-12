@@ -25,6 +25,7 @@ const SUGGESTIONS: Record<Page, string[]> = {
   settings: ['What can you do?', 'Which model are you using?'],
   profile: ['How much did I balance this month?', 'How am I doing overall?'],
   chats: ['How am I doing overall?', 'What do I need to send today?'],
+  notifications: ['What do I need to send today?', 'What bills are due this week?'],
 }
 
 export function useKashConnected() {
@@ -38,7 +39,7 @@ export function useKashConnected() {
 }
 
 const PAGE_LABEL: Record<Page, string> = {
-  new: 'New', overview: 'Home', plan: 'Plan', accounts: 'Accounts', contacts: 'Contacts', ledger: 'Ledger', balance: 'Balance', bills: 'Bills', note: 'Shared note', statements: 'Statements', bank: 'Connect bank', settings: 'Settings', profile: 'Profile', chats: 'Chats',
+  new: 'New', overview: 'Home', plan: 'Plan', accounts: 'Accounts', contacts: 'Contacts', ledger: 'Ledger', balance: 'Balance', bills: 'Bills', note: 'Shared note', statements: 'Statements', bank: 'Connect bank', settings: 'Settings', profile: 'Profile', chats: 'Chats', notifications: 'Notifications',
 }
 
 const OPENED_AT = Date.now()

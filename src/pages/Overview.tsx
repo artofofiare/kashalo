@@ -25,6 +25,7 @@ import { StageBars } from '../components/viz/StageBars'
 import { Heatmap } from '../components/viz/Heatmap'
 import { Sankey, type FlowNode } from '../components/viz/Sankey'
 import { KTable } from '../components/KTable'
+import { useBottomAlign } from '../components/motionKit'
 import { ToSendCard, useSendItems } from './Plan'
 import { Chip } from '@/components/base/badges/chip'
 import type { Page } from '../lib/types'
@@ -180,7 +181,7 @@ function SpendCalendarCard() {
   }
 
   return (
-    <section className="card">
+    <section className="card" data-align-anchor="spend-calendar">
       <ChartHead
         title="Spending calendar"
         to="ledger"
@@ -189,38 +190,48 @@ function SpendCalendarCard() {
         format={{}}
         delta={delta}
         goodWhenDown
-        sub={view === 'month' && !hoverDay ? `vs the same point in ${monthLabel(prevKey)}` : view === 'week' && hoverWeek === null ? 'vs this point last week' : undefined}
+        sub={view === 'month' && !hoverDay ? `vs the same point in ${monthLabel(prevKey)}` : view === 'week' && hoverWeek === null ? 'vs this point last week' : view === 'day' ? `${todays.filter(isSpend).length} payment${todays.filter(isSpend).length === 1 ? '' : 's'} today` : 'That day’s spending'}
         right={<Period value={view} onChange={setView} label="Calendar view" options={[{ id: 'day', label: 'Day' }, { id: 'week', label: 'Week' }, { id: 'month', label: 'Month' }]} />}
       />
 
-      {view === 'month' && <Heatmap values={days} year={y} month={m} today={dayNum} onActive={setHoverDay} />}
+      {/* The month heatmap always holds the space, so the card keeps one size whichever view is on. */}
+      <div className="cal-body">
+        <div className={`cal-pane cal-month ${view === 'month' ? 'on' : ''}`} aria-hidden={view !== 'month'}>
+          <Heatmap values={days} year={y} month={m} today={dayNum} onActive={setHoverDay} />
+        </div>
 
-      {view === 'week' && (
-        <TrackBars
-          onActive={setHoverWeek}
-          highlight={week.findIndex((d) => d.date === today)}
-          data={week.map((d) => ({ key: d.date, label: new Date(d.date + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short' }), value: d.total, future: d.date > today }))}
-        />
-      )}
-
-      {view === 'day' && (
-        todays.length === 0 ? (
-          <Empty title="Nothing recorded today">Spending you log today shows up here.</Empty>
-        ) : (
-          <div className="list">
-            {todays.map((t) => (
-              <div className="list-row" key={t.id} style={{ opacity: t.kind === 'transfer' ? 0.6 : 1 }}>
-                <CategoryIcon category={t.category} />
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div className="name small">{t.description}</div>
-                  <div className="tiny faint">{t.category}</div>
-                </div>
-                <div className={`num small ${t.amount > 0 ? 'amount-pos' : ''}`}>{money(t.amount, { sign: t.amount > 0 })}</div>
-              </div>
-            ))}
+        {view === 'week' && (
+          <div className="cal-pane cal-over on">
+            <TrackBars
+              height="100%"
+              onActive={setHoverWeek}
+              highlight={week.findIndex((d) => d.date === today)}
+              data={week.map((d) => ({ key: d.date, label: new Date(d.date + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short' }), value: d.total, future: d.date > today }))}
+            />
           </div>
-        )
-      )}
+        )}
+
+        {view === 'day' && (
+          <div className="cal-pane cal-over on">
+            {todays.length === 0 ? (
+              <Empty title="Nothing recorded today">Spending you log today shows up here.</Empty>
+            ) : (
+              <div className="list cal-scroll">
+                {todays.map((t) => (
+                  <div className="list-row" key={t.id} style={{ opacity: t.kind === 'transfer' ? 0.6 : 1 }}>
+                    <CategoryIcon category={t.category} />
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div className="name small">{t.description}</div>
+                      <div className="tiny faint">{t.category}</div>
+                    </div>
+                    <div className={`num small ${t.amount > 0 ? 'amount-pos' : ''}`}>{money(t.amount, { sign: t.amount > 0 })}</div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
     </section>
   )
 }
@@ -316,7 +327,7 @@ function WeekdayCard() {
   const d = hover !== null ? data[hover] : top
   const todayIdx = (new Date().getDay() + 6) % 7
   return (
-    <section className="card vz-fill">
+    <section className="card vz-fill" data-align-to="spend-calendar">
       <ChartHead
         title="Which days I spend most"
         label={hover !== null ? `${WEEKDAYS[d.weekday]}s on average` : `${WEEKDAYS[top.weekday]}s cost the most`}
@@ -518,6 +529,7 @@ function SoftHome() {
   const s = useStore()
   const chatOpen = useChat((c) => c.open)
   const [tab, setTab] = useState<'overview' | 'reports'>('overview')
+  useBottomAlign([tab])
   const nw = netWorth(s)
   const nw90 = netWorth(s, addDays(todayISO(), -90))
   const pct = nw90 ? ((nw - nw90) / Math.abs(nw90)) * 100 : 0

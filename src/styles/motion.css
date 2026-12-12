@@ -142,8 +142,42 @@ b > number-flow-react.money-flow, p number-flow-react.money-flow { --number-flow
 .mag-slider.dragging .mag-thumb { transform: scale(1.18); }
 .mag-slider:focus-visible .mag-thumb { box-shadow: 0 0 0 3px color-mix(in srgb, var(--c, var(--accent)) 30%, transparent), 0 1px 3px rgba(14,18,32,.22); }
 
+.mag-taken { position: absolute; top: 0; bottom: 0; right: 0; border-radius: 0 99px 99px 0; background: color-mix(in srgb, var(--ink) 16%, transparent); transition: left 460ms var(--ease-spring); }
+.mag-stop.off { opacity: 0; }
+
 @media (prefers-reduced-motion: reduce) {
   .seg-pill, .mag-thumb, .mag-fill { transition: none !important; }
   .kash-text.streaming .sw { animation: none !important; }
   .success-check .sc-tick { stroke-dashoffset: 0; }
 }
+
+/* ---------- Empty states: a slightly darker rounded well, text centred ---------- */
+.empty, .k-empty-box {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  text-align: center; padding: 26px 18px; margin: 4px 0; min-height: 96px;
+  background: var(--seg-track); border-radius: 12px; color: var(--ink-3); font-size: 13px; line-height: 1.5;
+}
+.empty .display { font-size: 14px; font-weight: 500; color: var(--ink-2); margin: 0; }
+.k-table .k-empty { padding: 8px 0 !important; }
+
+/* Logo and name lead Home */
+button.brand-name { border: 0; background: none; padding: 0; margin: 0; font: inherit; font-size: 17px; font-weight: 500; letter-spacing: -0.03em; color: inherit; cursor: pointer; }
+.brand-mark { cursor: pointer; }
+
+/* ---------- Spending calendar: one size for Day, Week and Month ---------- */
+.cal-body { position: relative; }
+.cal-pane.cal-month:not(.on) { visibility: hidden; pointer-events: none; }
+.cal-pane.cal-over { position: absolute; inset: 0; display: flex; flex-direction: column; animation: fade var(--t) var(--ease); }
+.cal-pane.cal-over > * { flex: 1; min-height: 0; }
+.cal-pane.cal-over > .empty { margin: 0; }
+.cal-scroll { overflow-y: auto; overscroll-behavior: contain; }
+
+/* Bell menu: link through to the full Notifications page */
+.menu > button.menu-more { justify-content: center; gap: 6px; margin-top: 4px; min-height: 32px; border-top: 1px solid var(--line); border-radius: 0 0 9px 9px; font-size: 12.5px; color: var(--ink-2); }
+.menu > button.menu-more:hover { color: var(--ink); }
+.chat-meta { display: inline-flex; align-items: center; gap: 4px; }
+
+/* Chart in a sized card fills what is left, never pushes the card taller */
+[data-align-to] { overflow: hidden; flex: none !important; }
+[data-align-to] .vz-fill-chart { flex: 1 1 0; min-height: 150px; position: relative; }
+[data-align-to] .vz-fill-chart > .recharts-responsive-container { position: absolute; inset: 0; }

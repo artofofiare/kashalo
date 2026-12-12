@@ -166,8 +166,8 @@ export function Nav() {
       }}
     >
       <div className="brand">
-        <button type="button" className="brand-mark" aria-label={s.navCollapsed ? 'Open sidebar' : 'Kashalo'} onClick={() => s.navCollapsed && s.toggleNav()}>K</button>
-        <div className="brand-name">Kashalo</div>
+        <button type="button" className="brand-mark" aria-label={s.navCollapsed ? 'Open sidebar' : 'Kashalo, go to Home'} onClick={() => (s.navCollapsed ? s.toggleNav() : s.setPage('overview'))}>K</button>
+        <button type="button" className="brand-name" aria-label="Kashalo, go to Home" onClick={() => s.setPage('overview')}>Kashalo</button>
         <span className="spacer" />
         <button className="icon-btn nav-toggle" aria-label={s.navCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={`${s.navCollapsed ? 'Expand' : 'Collapse'} sidebar (⌘\\)`} onClick={s.toggleNav}
           tabIndex={s.navCollapsed ? -1 : 0}>

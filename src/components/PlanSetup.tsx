@@ -149,6 +149,9 @@ function PlanEditor({ name, setName, drafts, setDrafts, onBack, onSave }: { name
   const total = planTotal({ buckets: drafts.map((d) => ({ ...d, id: '', accountIds: d.accountIds ?? [] })) })
   const left = +(100 - total).toFixed(2)
   const up = (i: number, p: Partial<BucketDraft>) => setDrafts((all) => all.map((d, j) => (j === i ? { ...d, ...p } : d)))
+  // The most a bucket can take is whatever the other buckets have left of 100%.
+  const room = (i: number) => Math.max(0, +(100 - drafts.reduce((sum, d, j) => (j === i ? sum : sum + (d.percent || 0)), 0)).toFixed(2))
+  const setPct = (i: number, v: number) => up(i, { percent: Math.max(0, Math.min(room(i), +v.toFixed(2))) })
   const valid = Math.abs(left) < 0.01 && drafts.length > 0 && drafts.every((d) => d.name.trim() && d.percent > 0)
   const add = (b: { name: string; notes: string }) => setDrafts((all) => [...all, { ...blank(), name: b.name, notes: b.notes, percent: Math.max(0, +(100 - planTotal({ buckets: all.map((d) => ({ ...d, id: '', accountIds: [] })) })).toFixed(2)) }])
   const suggestions = SUGGESTED.filter((x) => !drafts.some((d) => d.name.trim().toLowerCase() === x.name.toLowerCase()))
@@ -184,10 +187,10 @@ function PlanEditor({ name, setName, drafts, setDrafts, onBack, onSave }: { name
             <div className="plan-edit-top">
               <i className="vz-swatch" style={{ background: `var(--series-${(i % 6) + 1})` }} />
               <input className="input" placeholder="Bucket name" value={d.name} onChange={(e) => up(i, { name: e.target.value })} aria-label="Bucket name" />
-              <label className="plan-pct"><input className="input num" inputMode="decimal" value={d.percent || ''} placeholder="0" onChange={(e) => up(i, { percent: Number(e.target.value.replace(/[^\d.]/g, '')) || 0 })} aria-label={`${d.name || 'Bucket'} percent`} /><span>%</span></label>
+              <label className="plan-pct"><input className="input num" inputMode="decimal" value={d.percent || ''} placeholder="0" onChange={(e) => setPct(i, Number(e.target.value.replace(/[^\d.]/g, '')) || 0)} aria-label={`${d.name || 'Bucket'} percent`} title={`Up to ${room(i)}%`} /><span>%</span></label>
               <button type="button" className="icon-btn" aria-label={`Remove ${d.name || 'bucket'}`} onClick={() => setDrafts((all) => all.filter((_, j) => j !== i))}><X size={15} /></button>
             </div>
-            <MagneticSlider value={d.percent} onChange={(v) => up(i, { percent: v })} label={`${d.name || 'Bucket'} share`} color={`var(--series-${(i % 6) + 1})`} />
+            <MagneticSlider value={d.percent} limit={room(i)} onChange={(v) => setPct(i, v)} label={`${d.name || 'Bucket'} share`} color={`var(--series-${(i % 6) + 1})`} />
             <Field label="Notes" counter={`${notes.length}/400`}>
               <NotesInput value={notes} max={400} rows={2} onChange={(v) => up(i, { notes: v })} placeholder="What it’s for, then any rules: “Keep 6 months of essentials. Split 50 active / 50 pending. Target $10,000.”" />
             </Field>

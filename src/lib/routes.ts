@@ -22,6 +22,7 @@ const SLUGS: Record<Page, string> = {
   settings: 'settings',
   profile: 'profile',
   chats: 'chats',
+  notifications: 'notifications',
 }
 const PAGES = Object.fromEntries(Object.entries(SLUGS).map(([p, s]) => [s, p as Page])) as Record<string, Page>
 

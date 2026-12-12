@@ -21,6 +21,7 @@ import { Bills } from './pages/Bills'
 import { Bank } from './pages/Bank'
 import { Profile } from './pages/Profile'
 import { Chats } from './pages/Chats'
+import { Notifications } from './pages/Notifications'
 import { useReminders } from './lib/reminders'
 import { useRoutes } from './lib/routes'
 import { useNoteFileSync } from './lib/noteFile'
@@ -49,6 +50,7 @@ const PAGES = {
   settings: Settings,
   profile: Profile,
   chats: Chats,
+  notifications: Notifications,
 }
 
 function useTheme() {

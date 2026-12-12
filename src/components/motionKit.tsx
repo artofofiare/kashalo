@@ -87,13 +87,20 @@ export function DotMatrix({ label = 'Kash is thinking' }: { label?: string }) {
  * Magnetic slider: drag freely; near a stop the thumb leans in, and on release it springs to
  * the nearest stop. Arrow keys move one stop at a time.
  */
-export function MagneticSlider({ value, onChange, min = 0, max = 100, step = 5, label, color = 'var(--ink)' }: {
-  value: number; onChange: (v: number) => void; min?: number; max?: number; step?: number; label: string; color?: string
+export function MagneticSlider({ value, onChange, min = 0, max = 100, limit = max, step = 5, label, color = 'var(--ink)' }: {
+  value: number; onChange: (v: number) => void; min?: number; max?: number
+  /** The highest value allowed right now (e.g. what is left of 100%). The track past it is shown as taken. */
+  limit?: number; step?: number; label: string; color?: string
 }) {
   const track = useRef<HTMLDivElement>(null)
   const [drag, setDrag] = useState<number | null>(null)
-  const clamp = (v: number) => Math.min(max, Math.max(min, v))
-  const snap = (v: number) => clamp(Math.round(v / step) * step)
+  const cap = Math.max(min, Math.min(max, limit))
+  const clamp = (v: number) => Math.min(cap, Math.max(min, v))
+  // Snap to the nearest stop, but never past the cap (the cap itself is a valid resting place).
+  const snap = (v: number) => {
+    const s = Math.round(v / step) * step
+    return clamp(s > cap ? (cap - v < s - cap ? cap : Math.floor(cap / step) * step) : s)
+  }
   const fromX = (x: number) => {
     const r = track.current!.getBoundingClientRect()
     return clamp(min + ((x - r.left) / r.width) * (max - min))
@@ -115,14 +122,14 @@ export function MagneticSlider({ value, onChange, min = 0, max = 100, step = 5, 
       tabIndex={0}
       aria-label={label}
       aria-valuemin={min}
-      aria-valuemax={max}
+      aria-valuemax={cap}
       aria-valuenow={Math.round(value)}
       aria-valuetext={`${Math.round(value)}%`}
       onKeyDown={(e) => {
         if (e.key === 'ArrowRight' || e.key === 'ArrowUp') { e.preventDefault(); onChange(snap(value + step)) }
         if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') { e.preventDefault(); onChange(snap(value - step)) }
         if (e.key === 'Home') { e.preventDefault(); onChange(min) }
-        if (e.key === 'End') { e.preventDefault(); onChange(max) }
+        if (e.key === 'End') { e.preventDefault(); onChange(cap) }
       }}
       onPointerDown={(e) => {
         if (e.button !== 0) return
@@ -140,10 +147,50 @@ export function MagneticSlider({ value, onChange, min = 0, max = 100, step = 5, 
       onPointerCancel={() => setDrag(null)}
     >
       <div className="mag-track" ref={track}>
+        {cap < max && <div className="mag-taken" style={{ left: `${((cap - min) / (max - min)) * 100}%` }} title="Given to other buckets" />}
         <div className="mag-fill" />
-        {stops.map((s) => <i key={s} className={`mag-stop ${s <= shown ? 'on' : ''}`} style={{ left: `${((s - min) / (max - min)) * 100}%` }} />)}
+        {stops.map((s) => <i key={s} className={`mag-stop ${s <= shown ? 'on' : ''} ${s > cap ? 'off' : ''}`} style={{ left: `${((s - min) / (max - min)) * 100}%` }} />)}
         <div className="mag-thumb" />
       </div>
     </div>
   )
+}
+
+/**
+ * Sizes a card marked data-align-to="x" from the card marked data-align-anchor="x" in the next
+ * column: its bottom lines up with the anchor's bottom when the cards above leave room for that,
+ * and otherwise it takes the anchor's height. Call once in the page that holds both.
+ */
+export function useBottomAlign(deps: unknown[] = [], minimum = 320) {
+  useEffect(() => {
+    let frame = 0
+    const fit = () => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => {
+        document.querySelectorAll<HTMLElement>('[data-align-to]').forEach((el) => {
+          const anchor = document.querySelector<HTMLElement>(`[data-align-anchor="${el.dataset.alignTo}"]`)
+          if (!anchor) return
+          const a = anchor.getBoundingClientRect()
+          const r = el.getBoundingClientRect()
+          const sideBySide = Math.abs(a.left - r.left) > 20
+          let next = ''
+          if (sideBySide) {
+            const toBottom = Math.round(a.bottom - r.top)
+            next = `${toBottom >= minimum ? toBottom : Math.round(a.height)}px`
+          }
+          if (el.style.height !== next) el.style.height = next
+        })
+      })
+    }
+    const ro = new ResizeObserver(fit)
+    document.querySelectorAll<HTMLElement>('[data-align-anchor]').forEach((a) => {
+      ro.observe(a)
+      // Cards above the aligned one change where it starts.
+      a.closest('.grid')?.querySelectorAll<HTMLElement>('.card').forEach((c) => { if (!c.hasAttribute('data-align-to')) ro.observe(c) })
+    })
+    window.addEventListener('resize', fit)
+    fit()
+    return () => { ro.disconnect(); window.removeEventListener('resize', fit); cancelAnimationFrame(frame) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps)
 }
