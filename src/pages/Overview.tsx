@@ -9,7 +9,7 @@ import { smoothly } from '../lib/transition'
 import { byPlan, labelOf, useStore } from '../lib/store'
 import { bucketSummary } from '../lib/plan'
 import { useChat } from '../ai/chat'
-import { balances, cumulativeSpending, dailySpending, moneyFlow, monthlyCashflow, netWorth, netWorthSeries, spendingByCategory, weekdaySpending } from '../lib/finance'
+import { balances, cumulativeSpending, dailySpending, moneyFlow, monthlyCashflow, netWorth, outstanding, netWorthSeries, spendingByCategory, weekdaySpending } from '../lib/finance'
 import { addDays, monthKey, money, monthLabel, prettyDate, todayISO } from '../lib/format'
 import { Empty } from '../components/ui'
 import { CategoryGlyph, CategoryIcon, categoryColor } from '../components/categoryIcon'
@@ -548,28 +548,48 @@ function SoftHome() {
   const due = dueWithin(s.bills, 7)
   const go = (p: Page) => () => s.setPage(p)
   const week = digest.find((d) => d.key === 'spent')
+
+  // Thin line charts for the glass tiles.
+  const today = todayISO()
+  const nwLine = Array.from({ length: 13 }, (_, k) => netWorth(s, addDays(today, -(12 - k) * 7)))
+  const fcLine = fc.points.filter((_, k) => k % 2 === 0).map((p) => p.balance)
+  const daysIn = data.length
+  const spendLine = data.map((d) => d.current).filter((v): v is number => v !== undefined)
+  const weekLine = Array.from({ length: 7 }, (_, k) => {
+    const d = addDays(today, k - 6)
+    return -s.transactions.filter((t) => t.date === d && t.amount < 0 && t.kind !== 'transfer').reduce((x, t) => x + t.amount, 0)
+  })
+  const lent = s.loans.reduce((x, l) => x + l.amount, 0)
+  const sendDone = lent ? 1 - s.loans.reduce((x, l) => x + outstanding(l), 0) / lent : 1
+  const signPct = (v: number) => `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(1)}%`
+  const dayName = new Date(today + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short' })
+
   const tiles: TileSlide[][] = [
     [
-      { key: 'nw', icon: Wallet, c: 'var(--series-1)', label: 'Net worth', onOpen: go('accounts'),
+      { key: 'nw', icon: Wallet, c: 'var(--series-1)', label: 'Net worth', word: 'Grow', top: `Net worth · ${signPct(pct)} in 3 months`, onOpen: go('accounts'),
+        chart: { values: nwLine, base: nwLine[0], tag: signPct(pct) },
         body: <><b><Money value={nw} cents={false} intro /></b> across {s.plan ? `${s.plan.buckets.length} buckets` : `${live} accounts`}, {pct >= 0 ? 'up' : 'down'} {Math.abs(pct).toFixed(1)}% in the last three months.</> },
-      { key: 'fc', icon: fc.end >= fc.start ? TrendingUp : TrendingDown, c: 'var(--series-1)', label: 'Next 30 days', onOpen: go('bills'),
+      { key: 'fc', icon: fc.end >= fc.start ? TrendingUp : TrendingDown, c: 'var(--series-1)', label: 'Next 30 days', word: 'Ahead', top: `Next 30 days · ${fmt0(fc.end)} by ${prettyDate(addDays(today, 30))}`, onOpen: go('bills'),
+        chart: { values: fcLine, base: 0 < Math.min(...fcLine) ? undefined : 0, tag: '30 d' },
         body: fc.low.balance < 0
           ? <>Cash could dip below zero around <b>{prettyDate(fc.low.date)}</b>. About <b>{fmt0(fc.end)}</b> by {prettyDate(addDays(todayISO(), 30))}.</>
           : <>About <b>{fmt0(fc.end)}</b> in 30 days: {fmt0(fc.incomeIn)} in, {fmt0(fc.billsOut)} in bills, ~{fmt0(fc.dailySpend)} a day on the rest.</> },
     ],
     [
-      { key: 'send', icon: Scale, c: 'var(--series-2)', label: 'To send', onOpen: go(s.plan ? 'plan' : 'balance'),
+      { key: 'send', icon: Scale, c: 'var(--series-2)', label: 'To send', word: 'Send', top: sends.count ? `To send · ${sends.count} transfer${sends.count === 1 ? '' : 's'}` : 'To send · all square', onOpen: go(s.plan ? 'plan' : 'balance'),
+        chart: { values: [0, sendDone * 0.55, sendDone * 0.8, sendDone, sendDone, sendDone], tag: `${Math.round(sendDone * 100)}% back` },
         body: sends.count
           ? <>Send <b><Money value={sends.total} cents={false} intro /></b> in {sends.count} transfer{sends.count === 1 ? '' : 's'} to put every share and loan in place.</>
           : <>Everything is in place. Nothing to send today.</> },
-      ...(due.length ? [{ key: 'bills', icon: CalendarClock, c: 'var(--series-2)', label: 'Bills this week', onOpen: go('bills'),
+      ...(due.length ? [{ key: 'bills', icon: CalendarClock, c: 'var(--series-2)', label: 'Bills this week', word: 'Cover', top: `Bills · ${due.length} this week`, onOpen: go('bills'),
         body: <><b>{due.length} bill{due.length === 1 ? '' : 's'}</b> due in the next 7 days, <b>{fmt0(due.reduce((x, d) => x + d.bill.amount, 0))}</b> in all. {due[0].bill.name} is first.</> }] : []),
     ],
     [
-      { key: 'spend', icon: PieChart, c: 'var(--series-3)', label: 'Spending', onOpen: go('ledger'),
+      { key: 'spend', icon: PieChart, c: 'var(--series-3)', label: 'Spending', word: 'Spend', top: `Spending · ${monthLabel(monthKey(today))}`, onOpen: go('ledger'),
+        chart: { values: spendLine, base: data.map((d) => d.previous), upTo: spendLine.length / Math.max(1, daysIn), tag: `${dayName} · ${fmt0(spent)}`, baseTag: monthLabel(prevKey) },
         body: <><b><Money value={spent} cents={false} intro /></b> spent this month, {fmt0(Math.abs(spent - prevSame))} {spent <= prevSame ? 'less' : 'more'} than this point in {monthLabel(prevKey)}.</> },
-      ...(week ? [{ key: 'week', icon: Sparkles, c: 'var(--series-3)', label: 'Your week', onOpen: go('ledger'), body: <>{week.text.replace(/^You spent ([^ ]+)/, 'You spent $1')}</> }] : []),
-      ...(odd.length ? [{ key: 'odd', icon: TrendingUp, c: 'var(--series-3)', label: 'Running high', onOpen: go('ledger'),
+      ...(week ? [{ key: 'week', icon: Sparkles, c: 'var(--series-3)', label: 'Your week', word: 'Week', top: 'Your week · last 7 days', chart: { values: weekLine, tag: `${dayName} · ${fmt0(weekLine[6])}` }, onOpen: go('ledger'), body: <>{week.text.replace(/^You spent ([^ ]+)/, 'You spent $1')}</> }] : []),
+      ...(odd.length ? [{ key: 'odd', icon: TrendingUp, c: 'var(--series-3)', label: 'Running high', word: 'Watch', top: `Running high · ${odd[0].category}`, onOpen: go('ledger'),
         body: <><b>{odd[0].category}</b> is up {Math.round(odd[0].change)}% on your usual for this point in the month{odd[1] ? <>, and {odd[1].category} +{Math.round(odd[1].change)}%</> : null}.</> }] : []),
     ],
   ]
@@ -602,7 +622,7 @@ function SoftHome() {
       </div>
 
       <div className="soft-tiles">
-        {tiles.map((t, k) => <RotatingTile key={k} slides={t} offset={k * 2600} />)}
+        {tiles.map((t, k) => <RotatingTile key={k} slides={t} tone={(['grow', 'reserve', 'spend'] as const)[k]} offset={k * 2600} />)}
       </div>
 
       <SoftAsk />
