@@ -31,14 +31,6 @@ function useActivity() {
   }, [transactions, settlements])
 }
 
-function streakOf(days: Map<string, number>) {
-  const d = new Date()
-  if (!days.has(ymd(d))) d.setDate(d.getDate() - 1)
-  let n = 0
-  while (days.has(ymd(d))) { n++; d.setDate(d.getDate() - 1) }
-  return n
-}
-
 /** The last year of days logged, a column per week. */
 function Activity({ days }: { days: Map<string, number> }) {
   const weeks = 53
@@ -75,7 +67,7 @@ function Activity({ days }: { days: Map<string, number> }) {
   )
 }
 
-const BACK_LABEL: Partial<Record<Page, string>> = { settings: 'Settings', overview: 'Home', plan: 'Plan', accounts: 'Accounts', contacts: 'Contacts', ledger: 'Ledger', balance: 'Balance', bills: 'Bills', note: 'Shared note', statements: 'Statements', bank: 'Connect bank', new: 'Kash', chats: 'Chats', profile: 'Settings' }
+const BACK_LABEL: Partial<Record<Page, string>> = { settings: 'Settings', overview: 'Home', plan: 'Plan', accounts: 'Accounts', contacts: 'Contacts', ledger: 'Ledger', balance: 'Balance', bills: 'Bills', note: 'Shared note', statements: 'Statements', bank: 'Connect bank', new: 'Kash', chats: 'Chats', notifications: 'Notifications', profile: 'Settings' }
 
 export function Profile() {
   const s = useStore()
@@ -94,7 +86,6 @@ export function Profile() {
   const since = p.since ?? session?.createdAt?.slice(0, 10) ?? firstSeen
   const month = todayISO().slice(0, 7)
   const balanced = s.settlements.filter((x) => x.date.startsWith(month)).reduce((t, x) => t + x.amount, 0)
-  const streak = streakOf(days)
 
   const save = (next: ProfileT) => {
     s.setProfile({ ...next, firstName: next.firstName.trim(), lastName: next.lastName.trim(), email: next.email.trim().toLowerCase(), about: next.about?.trim() || undefined, since: next.since ?? since })
@@ -113,12 +104,11 @@ export function Profile() {
     { k: 'Income plan', v: s.plan?.name ?? 'Not set' },
     { k: 'Accounts tracked', v: String(s.accounts.filter((a) => !a.archived).length) },
     { k: `Balanced in ${new Date().toLocaleDateString(undefined, { month: 'short' })}`, v: money(balanced) },
-    { k: 'Streak', v: `${streak} day${streak === 1 ? '' : 's'}` },
   ]
 
   return (
     <>
-      <PageHeader title="Profile" sub="Who you are in Kashalo." back={{ label: BACK_LABEL[s.prevPage ?? 'settings'] ?? 'Back', onClick: () => s.setPage(s.prevPage && s.prevPage !== 'profile' ? s.prevPage : 'settings') }} />
+      <PageHeader title="Profile" sub="Who you are on Kashalo." back={{ label: BACK_LABEL[s.prevPage ?? 'settings'] ?? 'Back', onClick: () => s.setPage(s.prevPage && s.prevPage !== 'profile' ? s.prevPage : 'settings') }} />
       <div className="prof">
         <section className="prof-hero">
           <label className="prof-avatar" title="Change picture">

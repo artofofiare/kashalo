@@ -21,6 +21,7 @@ import { Bills } from './pages/Bills'
 import { Bank } from './pages/Bank'
 import { Profile } from './pages/Profile'
 import { Chats } from './pages/Chats'
+import { Notifications } from './pages/Notifications'
 import { useReminders } from './lib/reminders'
 import { useRoutes } from './lib/routes'
 import { useNoteFileSync } from './lib/noteFile'
@@ -29,6 +30,7 @@ import { captureReferral } from './lib/invite'
 import { AuthScreens } from './components/Auth'
 import { useAuth } from './lib/auth'
 import { ErrorBoundary } from './components/ErrorBoundary'
+import { useSlidingPills } from './components/motionKit'
 
 // Agentation: click-to-annotate feedback toolbar for working with AI agents. Dev builds only.
 const Agentation = import.meta.env.DEV ? lazy(() => import('agentation').then((m) => ({ default: m.Agentation }))) : null
@@ -48,6 +50,7 @@ const PAGES = {
   settings: Settings,
   profile: Profile,
   chats: Chats,
+  notifications: Notifications,
 }
 
 function useTheme() {
@@ -111,6 +114,7 @@ export default function App() {
   useRoutes()
   useNoteFileSync()
   useAutoBackupLoop()
+  useSlidingPills()
 
   // Live exchange rates: on start, then every half hour (it only fetches when they're a few hours old).
   useEffect(() => {

@@ -13,7 +13,7 @@ export function Composer({
   value,
   onChange,
   onSend,
-  placeholder = 'Ask Kash, or tell it what you moved…',
+  placeholder = 'Ask anything…',
   autoFocus,
   busy,
   onStop,

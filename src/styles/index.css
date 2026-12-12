@@ -825,7 +825,9 @@ h1.headline.kf-hero { text-align: center; margin-bottom: 22px; }
 .nav.collapsed .recents-all { opacity: 0; pointer-events: none; }
 
 /* Back link above a page title */
-.topbar-back { display: inline-flex; align-items: center; gap: 5px; border: 0; background: none; padding: 0; margin: 0 0 6px; font: inherit; font-size: 12.5px; color: var(--ink-3); cursor: pointer; }
+.headline-row { display: flex; align-items: center; gap: 4px; }
+.topbar-back { display: inline-grid; place-items: center; flex: none; width: 30px; height: 30px; margin-left: -8px; border: 0; background: none; padding: 0; border-radius: 9px; color: var(--ink-2); cursor: pointer; transition: background var(--t-fast, .14s), color var(--t-fast, .14s); }
+.topbar-back:hover { background: var(--seg-track); }
 .topbar-back:hover { color: var(--ink); }
 .topbar-back svg { transition: transform .15s var(--ease); }
 .topbar-back:hover svg { transform: translateX(-2px); }

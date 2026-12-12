@@ -775,7 +775,7 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
 .prof-meta { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 16px; font-size: 13px; color: var(--ink-3); }
 .prof-meta span { display: inline-flex; align-items: center; gap: 5px; }
 .prof-about { margin: 2px 0 0; max-width: 460px; font-size: 13.5px; color: var(--ink-2); }
-.prof-stats { display: grid; grid-template-columns: repeat(6, 1fr); border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+.prof-stats { display: grid; grid-template-columns: repeat(5, 1fr); border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
 .prof-stat { padding: 14px 10px; text-align: center; border-left: 1px solid var(--line); min-width: 0; }
 .prof-stat:first-child { border-left: 0; }
 .prof-stat-v { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

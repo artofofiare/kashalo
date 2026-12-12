@@ -1,4 +1,6 @@
 import { useMemo, useState } from 'react'
+import { create } from 'zustand'
+import { persist } from 'zustand/middleware'
 import { ArrowRight, Bell, TrendingUp, Landmark, CalendarClock, FileSearch, Gauge, NotebookPen, Scale, Search, Sparkles, Wallet, Receipt, LayoutGrid, Users } from 'lucide-react'
 import { labelOf, noteOptions, useStore } from '../lib/store'
 import { useChat } from '../ai/chat'
@@ -101,35 +103,56 @@ export function SearchBox() {
   )
 }
 
+export type Notice = { key: string; icon: typeof Bell; title: string; sub: string; to: Page; count: number; group: 'money' | 'bills' | 'inputs' }
+
+/** Notices the person cleared. Stored with their title, so a notice comes back once it changes. */
+export const useCleared = create<{ cleared: Record<string, string>; clear: (n: Notice[]) => void; restore: (keys?: string[]) => void }>()(
+  persist(
+    (set) => ({
+      cleared: {},
+      clear: (ns) => set((s) => ({ cleared: { ...s.cleared, ...Object.fromEntries(ns.map((n) => [n.key, n.title])) } })),
+      restore: (keys) => set((s) => (keys ? { cleared: Object.fromEntries(Object.entries(s.cleared).filter(([k]) => !keys.includes(k))) } : { cleared: {} })),
+    }),
+    { name: 'kashalo:notices:v1' },
+  ),
+)
+
+/** The notices still waiting: everything except what was cleared and hasn't changed since. */
+export function useWaitingNotifications() {
+  const all = useNotifications()
+  const cleared = useCleared((c) => c.cleared)
+  return { all, waiting: all.filter((n) => cleared[n.key] !== n.title), cleared: all.filter((n) => cleared[n.key] === n.title) }
+}
+
 /** Things waiting on you: loans to balance, new shared-note lines and statement flags. */
-export function useNotifications() {
+export function useNotifications(): Notice[] {
   const s = useStore()
   const open = openLoans(s.loans)
   const owed = open.reduce((x, l) => x + outstanding(l), 0)
   const lines = parseNote(s.note.text, s.accounts, noteOptions(s)).filter((e) => e.kind !== 'unclear' && !s.note.imported.includes(e.fingerprint)).length
   const flags = s.statement?.flags.filter((f) => f.proposal && !f.handled).length ?? 0
-  const items: { key: string; icon: typeof Bell; title: string; sub: string; to: Page; count: number }[] = []
-  if (open.length) items.push({ key: 'loans', icon: Scale, title: `${open.length} open loan${open.length === 1 ? '' : 's'} to balance`, sub: `${money(owed)} to send back between accounts`, to: 'balance', count: open.length })
-  if (lines) items.push({ key: 'note', icon: NotebookPen, title: `${lines} new line${lines === 1 ? '' : 's'} in your shared note`, sub: 'Queue them on Balance', to: 'note', count: lines })
+  const items: Notice[] = []
+  if (open.length) items.push({ key: 'loans', icon: Scale, title: `${open.length} open loan${open.length === 1 ? '' : 's'} to balance`, sub: `${money(owed)} to send back between accounts`, to: 'balance', count: open.length, group: 'money' })
+  if (lines) items.push({ key: 'note', icon: NotebookPen, title: `${lines} new line${lines === 1 ? '' : 's'} in your shared note`, sub: 'Queue them on Balance', to: 'note', count: lines, group: 'inputs' })
   const tight = s.limits.map((l) => ({ l, st: limitStatus(l, s.transactions, s.plan) })).filter((x) => x.st.level !== 'ok')
   if (tight.length) {
     const over = tight.filter((x) => x.st.level === 'over')
-    items.push({ key: 'limits', icon: Gauge, title: over.length ? `${over.map((x) => x.l.category).join(', ')} over this month’s limit` : `${tight.map((x) => x.l.category).join(', ')} at ${Math.round(tight[0].st.pct)}% of the limit`, sub: 'See limits on the Plan page', to: 'plan', count: tight.length })
+    items.push({ key: 'limits', icon: Gauge, title: over.length ? `${over.map((x) => x.l.category).join(', ')} over this month’s limit` : `${tight.map((x) => x.l.category).join(', ')} at ${Math.round(tight[0].st.pct)}% of the limit`, sub: 'See limits on the Plan page', to: 'plan', count: tight.length, group: 'bills' })
   }
   const odd = unusualSpending(s.transactions)
-  if (odd.length) items.push({ key: 'unusual', icon: TrendingUp, title: odd.slice(0, 2).map((u) => `${u.category} +${Math.round(u.change)}%`).join(', ') + ' vs usual', sub: `${money(odd[0].thisMonth, { cents: false })} on ${odd[0].category} so far this month`, to: 'ledger', count: odd.length })
+  if (odd.length) items.push({ key: 'unusual', icon: TrendingUp, title: odd.slice(0, 2).map((u) => `${u.category} +${Math.round(u.change)}%`).join(', ') + ' vs usual', sub: `${money(odd[0].thisMonth, { cents: false })} on ${odd[0].category} so far this month`, to: 'ledger', count: odd.length, group: 'money' })
   const remind = toRemind(s.bills)
   if (remind.length) {
     const first = remind[0]
-    items.push({ key: 'bills', icon: CalendarClock, title: remind.length === 1 ? `${first.bill.name} is due ${dueLabel(first.due).text.toLowerCase()}` : `${remind.length} bills due soon`, sub: `${money(remind.reduce((x, r) => x + r.bill.amount, 0))} to cover`, to: 'bills', count: remind.length })
+    items.push({ key: 'bills', icon: CalendarClock, title: remind.length === 1 ? `${first.bill.name} is due ${dueLabel(first.due).text.toLowerCase()}` : `${remind.length} bills due soon`, sub: `${money(remind.reduce((x, r) => x + r.bill.amount, 0))} to cover`, to: 'bills', count: remind.length, group: 'bills' })
   }
-  if (s.bankReview.length) items.push({ key: 'bank', icon: Landmark, title: `${s.bankReview.length} bank transaction${s.bankReview.length === 1 ? '' : 's'} to review`, sub: 'From your bank alerts', to: 'bank', count: s.bankReview.length })
-  if (flags) items.push({ key: 'flags', icon: FileSearch, title: `${flags} statement line${flags === 1 ? '' : 's'} to check`, sub: 'Spotted where balancing is needed', to: 'statements', count: flags })
+  if (s.bankReview.length) items.push({ key: 'bank', icon: Landmark, title: `${s.bankReview.length} bank transaction${s.bankReview.length === 1 ? '' : 's'} to review`, sub: 'From your bank alerts', to: 'bank', count: s.bankReview.length, group: 'inputs' })
+  if (flags) items.push({ key: 'flags', icon: FileSearch, title: `${flags} statement line${flags === 1 ? '' : 's'} to check`, sub: 'Spotted where balancing is needed', to: 'statements', count: flags, group: 'inputs' })
   return items
 }
 
 export function NotificationBell() {
-  const items = useNotifications()
+  const { waiting: items } = useWaitingNotifications()
   const setPage = useStore((s) => s.setPage)
   const pop = usePopover()
   const total = items.reduce((x, i) => x + i.count, 0)
@@ -145,7 +168,7 @@ export function NotificationBell() {
           {items.length === 0 ? (
             <div className="menu-empty">Nothing waiting. Every account is square.</div>
           ) : (
-            items.map((n) => (
+            items.slice(0, 4).map((n) => (
               <button key={n.key} role="menuitem" onClick={() => { pop.setOpen(false); setPage(n.to) }}>
                 <n.icon size={15} strokeWidth={1.6} />
                 <span className="menu-text"><span className="t">{n.title}</span><span className="s">{n.sub}</span></span>
@@ -153,6 +176,9 @@ export function NotificationBell() {
               </button>
             ))
           )}
+          <button role="menuitem" className="menu-more" onClick={() => { pop.setOpen(false); setPage('notifications') }}>
+            {items.length > 4 ? `Show ${items.length - 4} more` : 'Show more'} <ArrowRight size={13} />
+          </button>
         </div>
       )}
     </div>
