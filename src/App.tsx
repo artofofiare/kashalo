@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect } from 'react'
+import { lazy, Suspense, useEffect, type ComponentType } from 'react'
 import { useStore } from './lib/store'
 import { useChat } from './ai/chat'
 import { Nav } from './components/Nav'
@@ -6,22 +6,8 @@ import { Assistant } from './components/Assistant'
 import { smoothly } from './lib/transition'
 import { Toast } from './components/Toast'
 import { CardWaves } from './components/CardWaves'
-import { New } from './pages/New'
 import { Overview } from './pages/Overview'
-import { Accounts } from './pages/Accounts'
-import { Contacts } from './pages/Contacts'
-import { Ledger } from './pages/Ledger'
-import { Balance } from './pages/Balance'
-import { Note } from './pages/Note'
-import { Statements } from './pages/Statements'
-import { Settings } from './pages/Settings'
-import { PlanPage } from './pages/Plan'
 import { PlanSetup } from './components/PlanSetup'
-import { Bills } from './pages/Bills'
-import { Bank } from './pages/Bank'
-import { Profile } from './pages/Profile'
-import { Chats } from './pages/Chats'
-import { Notifications } from './pages/Notifications'
 import { useReminders } from './lib/reminders'
 import { useRoutes } from './lib/routes'
 import { useNoteFileSync } from './lib/noteFile'
@@ -31,26 +17,56 @@ import { AuthScreens } from './components/Auth'
 import { useAuth } from './lib/auth'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { useSlidingPills } from './components/motionKit'
+import { PageSkeleton } from './components/Skeleton'
+
+// Home ships in the main bundle so the first screen paints at once; every other page loads on
+// demand (a skeleton shows while it does) and is fetched quietly in the background after start-up,
+// so moving between pages stays instant.
+const LOADERS = {
+  New: () => import('./pages/New').then((m) => ({ default: m.New })),
+  Accounts: () => import('./pages/Accounts').then((m) => ({ default: m.Accounts })),
+  Contacts: () => import('./pages/Contacts').then((m) => ({ default: m.Contacts })),
+  Ledger: () => import('./pages/Ledger').then((m) => ({ default: m.Ledger })),
+  Balance: () => import('./pages/Balance').then((m) => ({ default: m.Balance })),
+  Note: () => import('./pages/Note').then((m) => ({ default: m.Note })),
+  Statements: () => import('./pages/Statements').then((m) => ({ default: m.Statements })),
+  Settings: () => import('./pages/Settings').then((m) => ({ default: m.Settings })),
+  Bills: () => import('./pages/Bills').then((m) => ({ default: m.Bills })),
+  Bank: () => import('./pages/Bank').then((m) => ({ default: m.Bank })),
+  Profile: () => import('./pages/Profile').then((m) => ({ default: m.Profile })),
+  Chats: () => import('./pages/Chats').then((m) => ({ default: m.Chats })),
+  Notifications: () => import('./pages/Notifications').then((m) => ({ default: m.Notifications })),
+  PlanPage: () => import('./pages/Plan').then((m) => ({ default: m.PlanPage })),
+}
+const L = Object.fromEntries(Object.entries(LOADERS).map(([k, load]) => [k, lazy(load)])) as unknown as { [K in keyof typeof LOADERS]: ComponentType }
+function usePrefetchPages() {
+  useEffect(() => {
+    const go = () => Object.values(LOADERS).forEach((load) => void load().catch(() => {}))
+    const ric = (window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback
+    const id = ric ? ric(go, { timeout: 2500 }) : window.setTimeout(go, 1200)
+    return () => { if (!ric) clearTimeout(id) }
+  }, [])
+}
 
 // Agentation: click-to-annotate feedback toolbar for working with AI agents. Dev builds only.
 const Agentation = import.meta.env.DEV ? lazy(() => import('agentation').then((m) => ({ default: m.Agentation }))) : null
 
 const PAGES = {
-  new: New,
+  new: L.New,
   overview: Overview,
-  plan: PlanPage,
-  accounts: Accounts,
-  contacts: Contacts,
-  ledger: Ledger,
-  balance: Balance,
-  bills: Bills,
-  note: Note,
-  statements: Statements,
-  bank: Bank,
-  settings: Settings,
-  profile: Profile,
-  chats: Chats,
-  notifications: Notifications,
+  plan: L.PlanPage,
+  accounts: L.Accounts,
+  contacts: L.Contacts,
+  ledger: L.Ledger,
+  balance: L.Balance,
+  bills: L.Bills,
+  note: L.Note,
+  statements: L.Statements,
+  bank: L.Bank,
+  settings: L.Settings,
+  profile: L.Profile,
+  chats: L.Chats,
+  notifications: L.Notifications,
 }
 
 function useTheme() {
@@ -67,10 +83,21 @@ function useTheme() {
   }, [theme])
 }
 
+/** Remember the shell's shape so the next launch's skeleton matches it. */
+function useShellSnapshot(page: string) {
+  const nav = useStore((s) => s.navCollapsed)
+  const theme = useStore((s) => s.theme)
+  const kash = useChat((c) => c.open)
+  useEffect(() => {
+    try { localStorage.setItem('kashalo:shell', JSON.stringify({ nav, theme, kash: kash && page !== 'new' })) } catch { /* storage full or blocked */ }
+  }, [nav, theme, kash, page])
+}
+
 export default function App() {
   useTheme()
   const page = useStore((s) => s.page)
   const Page = PAGES[page] ?? Overview
+  useShellSnapshot(page)
   // Redraw amounts when the display currency or its rate changes.
   const fmt = useStore((s) => `${s.currency}:${s.displayCurrency}:${s.rates?.[s.displayCurrency]}:${s.rates?.[s.currency]}`)
 
@@ -115,6 +142,7 @@ export default function App() {
   useNoteFileSync()
   useAutoBackupLoop()
   useSlidingPills()
+  usePrefetchPages()
 
   // Live exchange rates: on start, then every half hour (it only fetches when they're a few hours old).
   useEffect(() => {
@@ -141,7 +169,9 @@ export default function App() {
       <main className="main soft-stage">
         <div className={`main-inner soft-panel ${page === 'new' ? 'full' : ''}`}>
           <ErrorBoundary key={page} scope="page" onHome={() => useStore.getState().setPage('overview')}>
-            <Page key={fmt} />
+            <Suspense fallback={<PageSkeleton home={page === 'overview'} />}>
+              <Page key={fmt} />
+            </Suspense>
           </ErrorBoundary>
         </div>
       </main>
