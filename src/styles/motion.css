@@ -216,18 +216,22 @@ img.contact-av { background: var(--hover); }
 .rot-tile .soft-icon { color: var(--lime-icon) !important; background: color-mix(in srgb, #ffffff 55%, transparent) !important; }
 .rot-tile .rot-dots button { background: color-mix(in srgb, var(--lime-ink) 22%, transparent); }
 .rot-tile .rot-dots button.on { background: var(--lime-ink); }
+.soft-tile.rot-tile:nth-of-type(3n+2) { background: var(--tile-2); }
+.soft-tile.rot-tile:nth-of-type(3n) { background: var(--tile-3); }
 
-/* ---------- Skeletons: the shape of what's coming, with a soft shimmer ---------- */
-.skel {
-  display: block; flex: none; max-width: 100%;
-  background: color-mix(in srgb, var(--ink) 7%, transparent);
-  animation: skel-pulse 1.4s ease-in-out infinite;
-}
-@keyframes skel-pulse { 50% { opacity: 0.55; } }
-.page-skel { display: flex; flex-direction: column; animation: fade var(--t) var(--ease) 120ms both; }
+/* ---------- Skeletons: the shape of what's coming, with a soft moving shimmer ---------- */
+.skel { display: block; flex: none; max-width: 100%; --b: color-mix(in srgb, var(--ink) 7%, transparent); --h: color-mix(in srgb, var(--ink) 2.5%, transparent); background: linear-gradient(90deg, var(--b) 0%, var(--h) 18%, var(--b) 36%) 0 0 / 1400px 100% fixed; animation: skel-shine 1.5s linear infinite; }
+@keyframes skel-shine { from { background-position: -700px 0; } to { background-position: 700px 0; } }
+.page-skel { display: flex; flex-direction: column; animation: fade 200ms var(--ease) 80ms both; }
+.page-skel .skel-card { background: var(--surface); border-radius: 20px; padding: 20px; display: flex; flex-direction: column; gap: 10px; }
 .page-skel-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 @container (max-width: 600px) { .page-skel-row { grid-template-columns: minmax(0, 1fr); } }
 @media (prefers-reduced-motion: reduce) { .skel { animation: none; } }
 
-.soft-tile.rot-tile:nth-of-type(3n+2) { background: var(--tile-2); }
-.soft-tile.rot-tile:nth-of-type(3n) { background: var(--tile-3); }
+/* Collapsed rail: the profile menu flies out beside the rail, like Inputs, instead of squeezing inside it. */
+.nav.collapsed .acct-menu { position: fixed; left: 64px; right: auto; bottom: 16px; width: 260px; z-index: 60; transform-origin: bottom left; cursor: default; }
+.nav.collapsed .acct-menu .acct-name, .nav.collapsed .acct-menu .acct-mail { display: block; opacity: 1; }
+
+/* Chart headers: text that changes on hover stays on one line, so the chart below never moves. */
+.vz-label, .vz-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vz-sub { min-height: 16px; }

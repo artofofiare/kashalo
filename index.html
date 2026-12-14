@@ -13,30 +13,45 @@
     <meta name="apple-mobile-web-app-title" content="Kashalo" />
     <title>Kashalo</title>
     <style>
-      /* Boot skeleton: painted before any script loads, replaced when the app mounts. */
+      /* Boot skeleton: painted before any script loads, laid out like the real Home, then faded out once the app is on screen. */
       html, body { margin: 0; background: #e9ebf1; }
-      .boot { position: fixed; inset: 0; display: flex; gap: 12px; padding: 12px; box-sizing: border-box; font-family: system-ui, sans-serif; }
-      .boot-nav { width: 220px; flex: none; display: flex; flex-direction: column; gap: 10px; padding: 8px 6px; }
-      .boot-main { flex: 1; border-radius: 24px; background: #f5f6f8; padding: 32px 28px; display: flex; flex-direction: column; gap: 16px; }
-      .boot-side { width: 380px; flex: none; border-radius: 28px; background: #fff; }
-      .boot i { display: block; border-radius: 10px; background: #dde0e6; animation: boot-pulse 1.4s ease-in-out infinite; }
-      .boot-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
-      @keyframes boot-pulse { 50% { opacity: .55; } }
-      @media (max-width: 1100px) { .boot-side { display: none; } }
-      @media (max-width: 760px) { .boot-nav { display: none; } .boot-row { grid-template-columns: 1fr; } }
-      @media (prefers-color-scheme: dark) {
-        html, body { background: #08090b; }
-        .boot-main { background: #121316; } .boot-side { background: #17181c; } .boot i { background: #23252b; }
-      }
-      @media (prefers-reduced-motion: reduce) { .boot i { animation: none; } }
+      #boot { position: fixed; inset: 0; z-index: 9999; display: grid; grid-template-columns: 232px minmax(0, 1fr) auto; transition: opacity 260ms ease; --b: #e4e7ec; --h: #f1f3f6; --panel: #f6f7f9; --card: #fff; }
+      #boot.gone { opacity: 0; pointer-events: none; }
+      #boot.nav-c { grid-template-columns: 60px minmax(0, 1fr) auto; }
+      .bt-nav { --b: #dcdfe6; --h: #e8eaef; display: flex; flex-direction: column; padding: 18px 12px 14px; gap: 1px; min-width: 0; }
+      .bt-nav .it { display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 10px; }
+      .bt-main { margin: 12px 12px 12px 0; border-radius: 24px; background: var(--panel); padding: 20px 28px 48px; overflow: hidden; container-type: inline-size; }
+      .bt-side { width: 380px; margin: 12px 12px 12px 0; border-radius: 28px; background: var(--card); display: flex; flex-direction: column; padding: 20px 12px 12px; box-sizing: border-box; }
+      #boot.kash-off .bt-side { display: none; }
+      #boot.nav-c .bt-nav .lbl { display: none; }
+      .bt-row { display: flex; align-items: center; gap: 10px; }
+      .bt-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 20px; }
+      .bt-cards { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; margin-top: 12px; align-items: start; }
+      .bt-card { background: var(--card); border-radius: 20px; padding: 20px; display: flex; flex-direction: column; gap: 10px; }
+      #boot i { display: block; flex: none; border-radius: 8px; background: linear-gradient(90deg, var(--b) 0%, var(--h) 18%, var(--b) 36%) 0 0 / 1400px 100% fixed; animation: bt-shine 1.5s linear infinite; }
+      @keyframes bt-shine { from { background-position: -700px 0; } to { background-position: 700px 0; } }
+      @container (max-width: 860px) { .bt-cards { grid-template-columns: minmax(0, 1fr); } }
+      @container (max-width: 600px) { .bt-tiles { grid-template-columns: minmax(0, 1fr); } .bt-tiles i + i { display: none !important; } }
+      @media (max-width: 900px) { .bt-main { padding: 16px 16px 48px; } }
+      html[data-boot-dark] body, html[data-boot-dark] { background: #08090b; }
+      html[data-boot-dark] #boot { --b: #1c1e23; --h: #26292f; --panel: #121316; --card: #17181c; }
+      html[data-boot-dark] .bt-nav { --b: #17181c; --h: #212329; }
+      @media (prefers-reduced-motion: reduce) { #boot i { animation: none; } #boot { transition: none; } }
     </style>
+    <script>
+      // Match the skeleton to how the app was last left: sidebar width, Kash panel, theme.
+      try {
+        var b = JSON.parse(localStorage.getItem('kashalo:shell') || '{}')
+        var dark = b.theme === 'dark' || (b.theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)
+        if (dark) document.documentElement.setAttribute('data-boot-dark', '')
+        window.__bootShell = b
+      } catch (e) { window.__bootShell = {} }
+    </script>
   </head>
   <body>
-    <div id="root"><div class="boot" aria-hidden="true">
-      <div class="boot-nav"><i style="width:110px;height:24px;margin-bottom:18px"></i><i style="height:30px"></i><i style="height:30px"></i><i style="height:30px"></i><i style="height:30px"></i><i style="height:30px"></i><i style="height:30px"></i></div>
-      <div class="boot-main"><i style="width:min(520px,70%);height:34px;margin:28px 0 8px"></i><div class="boot-row"><i style="height:150px;border-radius:20px"></i><i style="height:150px;border-radius:20px"></i><i style="height:150px;border-radius:20px"></i></div><i style="height:96px;border-radius:22px"></i><i style="height:240px;border-radius:20px"></i></div>
-      <div class="boot-side"></div>
-    </div></div>
+    <div id="boot" aria-hidden="true"><div class="bt-nav"><div class="bt-row" style="height:46px;padding:0 6px"><i style="width:24px;height:24px;border-radius:7px"></i><i class="lbl" style="width:76px;height:16px"></i></div><div class="it"><i style="width:16px;height:16px;border-radius:5px"></i><i class="lbl" style="width:40px;height:12px"></i></div><div style="height:9px"></div><div class="it" style="height:25px"><i class="lbl" style="width:38px;height:9px"></i></div><div class="it"><i style="width:16px;height:16px;border-radius:5px"></i><i class="lbl" style="width:44px;height:12px"></i></div><div class="it"><i style="width:16px;height:16px;border-radius:5px"></i><i class="lbl" style="width:34px;height:12px"></i></div><div class="it"><i style="width:16px;height:16px;border-radius:5px"></i><i class="lbl" style="width:64px;height:12px"></i></div><div class="it"><i style="width:16px;height:16px;border-radius:5px"></i><i class="lbl" style="width:62px;height:12px"></i></div><div class="it"><i style="width:16px;height:16px;border-radius:5px"></i><i class="lbl" style="width:48px;height:12px"></i></div><div class="it"><i style="width:16px;height:16px;border-radius:5px"></i><i class="lbl" style="width:58px;height:12px"></i></div><div class="it"><i style="width:16px;height:16px;border-radius:5px"></i><i class="lbl" style="width:36px;height:12px"></i></div><div class="it" style="height:39px;margin-top:4px"><i class="lbl" style="width:60px;height:9px"></i></div><div style="flex:1"></div><div class="bt-row" style="height:43px;padding:0 8px"><i style="width:28px;height:28px;border-radius:99px"></i><span class="lbl" style="display:flex;flex-direction:column;gap:6px"><i style="width:56px;height:11px"></i><i style="width:110px;height:9px"></i></span></div></div><div class="bt-main"><div class="bt-row" style="justify-content:space-between"><i style="width:min(380px,60%);height:36px;border-radius:99px"></i><div class="bt-row"><i style="width:150px;height:34px;border-radius:10px"></i><i style="width:36px;height:36px;border-radius:99px"></i></div></div><i style="width:min(580px,80%);height:30px;margin-top:32px"></i><div class="bt-tiles"><i style="height:169px;border-radius:20px"></i><i style="height:169px;border-radius:20px"></i><i style="height:169px;border-radius:20px"></i></div><i style="height:140px;border-radius:22px;margin-top:17px"></i><i style="width:110px;height:22px;margin-top:31px"></i><div class="bt-cards"><div class="bt-card" style="height:624px"><i style="width:90px;height:14px"></i><i style="width:60px;height:12px;margin-top:6px"></i><i style="width:170px;height:28px"></i><i style="width:140px;height:11px"></i><i style="flex:1;border-radius:12px;margin-top:10px"></i></div><div class="bt-card" style="height:461px"><i style="width:70px;height:14px"></i><i style="width:120px;height:28px;margin-top:6px"></i><i style="flex:1;border-radius:12px;margin-top:10px"></i></div></div></div><div class="bt-side"><div class="bt-row" style="padding:0 6px;height:16px"><i style="width:20px;height:20px;border-radius:6px"></i><i style="width:40px;height:13px"></i></div><i style="width:150px;height:20px;margin:36px 6px 0"></i><i style="width:300px;height:11px;margin:16px 6px 0"></i><i style="width:310px;height:11px;margin:9px 6px 0"></i><i style="width:220px;height:11px;margin:9px 6px 0"></i><div style="flex:1"></div><div class="bt-row" style="gap:6px"><i style="width:133px;height:28px;border-radius:99px"></i><i style="width:191px;height:28px;border-radius:99px"></i></div><i style="width:238px;height:28px;border-radius:99px;margin-top:6px"></i><i style="height:48px;border-radius:26px;margin-top:10px"></i></div></div>
+    <script>(function(){var b=window.__bootShell||{},e=document.getElementById("boot");if(b.nav)e.classList.add("nav-c");if(b.kash===false)e.classList.add("kash-off")})()</script>
+    <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

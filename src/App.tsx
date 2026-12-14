@@ -83,10 +83,21 @@ function useTheme() {
   }, [theme])
 }
 
+/** Remember the shell's shape so the next launch's skeleton matches it. */
+function useShellSnapshot(page: string) {
+  const nav = useStore((s) => s.navCollapsed)
+  const theme = useStore((s) => s.theme)
+  const kash = useChat((c) => c.open)
+  useEffect(() => {
+    try { localStorage.setItem('kashalo:shell', JSON.stringify({ nav, theme, kash: kash && page !== 'new' })) } catch { /* storage full or blocked */ }
+  }, [nav, theme, kash, page])
+}
+
 export default function App() {
   useTheme()
   const page = useStore((s) => s.page)
   const Page = PAGES[page] ?? Overview
+  useShellSnapshot(page)
   // Redraw amounts when the display currency or its rate changes.
   const fmt = useStore((s) => `${s.currency}:${s.displayCurrency}:${s.rates?.[s.displayCurrency]}:${s.rates?.[s.currency]}`)
 
