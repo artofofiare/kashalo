@@ -17,3 +17,14 @@ void bootAccounts().catch(() => {}).finally(() => createRoot(document.getElement
     </ErrorBoundary>
   </StrictMode>,
 ))
+
+// Installable app: cache the shell so Kashalo opens instantly, even offline. Production builds on
+// http(s) only, so dev servers and the Mac app's own file loading are never cached.
+if (import.meta.env.PROD && 'serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  window.addEventListener('load', () => {
+    void navigator.serviceWorker.register('./sw.js').then(() => navigator.serviceWorker.ready).then((reg) => {
+      const urls = performance.getEntriesByType('resource').map((r) => r.name).concat(location.href.split('#')[0])
+      reg.active?.postMessage({ type: 'cache-urls', urls })
+    }).catch(() => {})
+  })
+}
