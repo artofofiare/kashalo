@@ -207,10 +207,10 @@ button.brand-name { display: inline-flex; align-items: center; }
 img.contact-av { background: var(--hover); }
 
 /* ---------- Lime: your chat bubbles and the Home cards ---------- */
-:root { --lime: #c3f98a; --lime-ink: #101114; --lime-icon: #0b562b; }
+:root { --lime: #8ae5b4; --tile-1: #8ae5b4; --tile-2: #bbe58a; --tile-3: #dbc9f9; --lime-ink: #101114; --lime-icon: #0b562b; }
 .msg.from-user { background: var(--lime); color: var(--lime-ink); }
 .msg.from-user a { color: var(--lime-ink); }
-.soft-tile.rot-tile { background: var(--lime); color: var(--lime-ink); box-shadow: none; }
+.soft-tile.rot-tile { background: var(--tile-1); color: var(--lime-ink); box-shadow: none; }
 .rot-tile .soft-text, .rot-tile .soft-text b { color: var(--lime-ink); }
 .rot-tile .soft-foot { color: color-mix(in srgb, var(--lime-ink) 70%, transparent); }
 .rot-tile .soft-icon { color: var(--lime-icon) !important; background: color-mix(in srgb, #ffffff 55%, transparent) !important; }
@@ -228,3 +228,6 @@ img.contact-av { background: var(--hover); }
 .page-skel-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 @container (max-width: 600px) { .page-skel-row { grid-template-columns: minmax(0, 1fr); } }
 @media (prefers-reduced-motion: reduce) { .skel { animation: none; } }
+
+.soft-tile.rot-tile:nth-of-type(3n+2) { background: var(--tile-2); }
+.soft-tile.rot-tile:nth-of-type(3n) { background: var(--tile-3); }
