@@ -8,7 +8,7 @@ import { sendWithFiles } from '../ai/sendWithFiles'
 import { smoothly } from '../lib/transition'
 import { byPlan, labelOf, useStore } from '../lib/store'
 import { bucketSummary } from '../lib/plan'
-import { useChat } from '../ai/chat'
+import { useChat, useKashShown } from '../ai/chat'
 import { balances, cumulativeSpending, dailySpending, moneyFlow, monthlyCashflow, netWorth, netWorthSeries, spendingByCategory, weekdaySpending } from '../lib/finance'
 import { addDays, monthKey, money, monthLabel, prettyDate, todayISO } from '../lib/format'
 import { Empty } from '../components/ui'
@@ -528,7 +528,7 @@ function SoftAsk() {
 
 function SoftHome() {
   const s = useStore()
-  const chatOpen = useChat((c) => c.open)
+  const chatOpen = useKashShown()
   const [tab, setTab] = useState<'overview' | 'reports'>('overview')
   useBottomAlign([tab])
   const nw = netWorth(s)

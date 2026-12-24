@@ -15,6 +15,35 @@ import type { Loan, Transaction } from '../lib/types'
 import { KTable } from '../components/KTable'
 import { Chip } from '@/components/base/badges/chip'
 import { Checkbox } from '@/components/base/checkbox/checkbox'
+import { CategoryIcon } from '../components/categoryIcon'
+import { useViewport } from '../lib/viewport'
+
+/** Phones: entries as a list grouped by day, like a bank app. Tap one to edit it. */
+function DayList<T>({ rows, dateOf, render, empty, onOpen }: { rows: T[]; dateOf: (r: T) => string; render: (r: T) => React.ReactNode; empty: string; onOpen?: (r: T) => void }) {
+  const [shown, setShown] = useState(60)
+  if (!rows.length) return <div className="empty">{empty}</div>
+  const groups: { day: string; rows: T[] }[] = []
+  for (const r of rows.slice(0, shown)) {
+    const d = dateOf(r)
+    if (groups[groups.length - 1]?.day === d) groups[groups.length - 1].rows.push(r)
+    else groups.push({ day: d, rows: [r] })
+  }
+  return (
+    <div className="day-list">
+      {groups.map((g) => (
+        <section key={g.day}>
+          <h3 className="day-head">{prettyDate(g.day, true)}</h3>
+          <div className="day-card">
+            {g.rows.map((r, i) => (
+              <button key={i} className="day-row" onClick={() => onOpen?.(r)} disabled={!onOpen}>{render(r)}</button>
+            ))}
+          </div>
+        </section>
+      ))}
+      {rows.length > shown && <button className="btn day-more" onClick={() => setShown(shown + 60)}>Show {Math.min(60, rows.length - shown)} more</button>}
+    </div>
+  )
+}
 
 type Tab = 'spending' | 'loans' | 'repayments'
 
@@ -209,6 +238,7 @@ export function Ledger() {
     .sort((a, b) => b.date.localeCompare(a.date))
   const reps = s.settlements.filter((x) => acct === 'all' || x.fromId === acct || x.toId === acct).sort((a, b) => b.date.localeCompare(a.date))
 
+  const phone = useViewport() === 'phone'
   const totalOut = txns.filter((t) => t.amount < 0 && t.kind !== 'transfer').reduce((x, t) => x - t.amount, 0)
   const totalIn = txns.filter((t) => t.amount > 0 && t.kind !== 'transfer').reduce((x, t) => x + t.amount, 0)
 
@@ -270,7 +300,36 @@ export function Ledger() {
       </div>
 
 
-      {tab === 'spending' && (
+      {phone && tab === 'spending' && (
+        <>
+          <div className="day-sum"><span>{txns.length} entries</span><span className="num">in {money(totalIn)} · out {money(totalOut)}</span></div>
+          <DayList rows={txns} dateOf={(t) => t.date} empty="No entries match these filters." onOpen={(t) => !isAuto(t) && setEditingTxn(t)} render={(t) => (
+            <>
+              <CategoryIcon category={t.category} />
+              <span className="day-main"><span className="day-title">{t.description}{isAuto(t) && <span className="badge auto-badge">Auto</span>}</span><span className="day-sub">{nameOf(t.accountId)} · {t.category}</span></span>
+              <span className={`num day-amt ${t.amount > 0 ? 'pos' : ''}`}>{money(t.amount, { sign: true })}</span>
+            </>
+          )} />
+        </>
+      )}
+      {phone && tab === 'loans' && (
+        <DayList rows={loans} dateOf={(l) => l.date} empty="No loans match these filters." onOpen={setEditingLoan} render={(l) => (
+          <>
+            <span className="day-main"><span className="day-title row" style={{ gap: 6 }}><AccountChip id={l.borrowerId} /> <ArrowRight size={12} className="faint" /> <AccountChip id={l.lenderId} /></span><span className="day-sub">{l.reason || 'No reason'} · {l.status === 'balanced' ? 'Paid back' : 'Open'}</span></span>
+            <span className="num day-amt" style={{ color: outstanding(l) > 0 ? 'var(--warn)' : 'var(--ink-3)' }}>{money(outstanding(l) || l.amount)}</span>
+          </>
+        )} />
+      )}
+      {phone && tab === 'repayments' && (
+        <DayList rows={reps} dateOf={(r) => r.date} empty="No repayments yet. They appear here when you mark loans balanced." render={(r) => (
+          <>
+            <span className="day-main"><span className="day-title row" style={{ gap: 6 }}><AccountChip id={r.fromId} /> <ArrowRight size={12} className="faint" /> <AccountChip id={r.toId} /></span>{r.note && <span className="day-sub">{r.note}</span>}</span>
+            <span className="num day-amt">{money(r.amount)}</span>
+          </>
+        )} />
+      )}
+
+      {!phone && tab === 'spending' && (
         <KTable
           ariaLabel="Spending and income"
           rows={txns}
@@ -293,7 +352,7 @@ export function Ledger() {
         />
       )}
 
-      {tab === 'loans' && (
+      {!phone && tab === 'loans' && (
         <KTable
           ariaLabel="Loans between accounts"
           rows={loans}
@@ -333,7 +392,7 @@ export function Ledger() {
         />
       )}
 
-      {tab === 'repayments' && (
+      {!phone && tab === 'repayments' && (
         <KTable
           ariaLabel="Repayments"
           rows={reps}

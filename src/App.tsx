@@ -3,6 +3,8 @@ import { useStore } from './lib/store'
 import { useChat } from './ai/chat'
 import { Nav } from './components/Nav'
 import { Assistant } from './components/Assistant'
+import { MobileShell } from './components/MobileShell'
+import { useViewport } from './lib/viewport'
 import { smoothly } from './lib/transition'
 import { Toast } from './components/Toast'
 import { CardWaves } from './components/CardWaves'
@@ -98,6 +100,16 @@ export default function App() {
   const page = useStore((s) => s.page)
   const Page = PAGES[page] ?? Overview
   useShellSnapshot(page)
+  const vp = useViewport()
+  // Phones scroll the document: start each page at the top.
+  useEffect(() => { if (vp === 'phone') window.scrollTo(0, 0) }, [page, vp])
+  // On a phone, Kash is already full screen: the full-screen page becomes the Kash sheet.
+  useEffect(() => {
+    if (vp !== 'phone' || page !== 'new') return
+    const st = useStore.getState()
+    st.setPage(st.lastPage && st.lastPage !== 'new' ? st.lastPage : 'overview')
+    useChat.getState().setOpen(true)
+  }, [page, vp])
   // Redraw amounts when the display currency or its rate changes.
   const fmt = useStore((s) => `${s.currency}:${s.displayCurrency}:${s.rates?.[s.displayCurrency]}:${s.rates?.[s.currency]}`)
 
@@ -164,7 +176,7 @@ export default function App() {
   }, [])
 
   return (
-    <div className="shell soft-on">
+    <div className={`shell soft-on vp-${vp}`}>
       <Nav />
       <main className="main soft-stage">
         <div className={`main-inner soft-panel ${page === 'new' ? 'full' : ''}`}>
@@ -176,6 +188,7 @@ export default function App() {
         </div>
       </main>
       <Assistant hidden={page === 'new'} />
+      <MobileShell />
       <PlanSetup />
       <AuthScreens />
       <Toast />

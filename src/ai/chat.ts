@@ -4,6 +4,7 @@ import { runAgent, type ActionRecord } from './providers'
 import { useStore } from '../lib/store'
 import { useAISettings, providerLabel } from './settings'
 import { uid } from '../lib/format'
+import { isCompact, useViewport } from '../lib/viewport'
 import type { Page } from '../lib/types'
 
 export interface ChatMessage {
@@ -61,6 +62,8 @@ interface ChatState {
   busy: boolean
   live: ActionRecord[]
   draft: string
+  /** Phones and tablets: Kash open over the page. Never saved, so a reload starts on the page. */
+  sheet: boolean
   setOpen: (o: boolean) => void
   toggle: () => void
   setDraft: (d: string) => void
@@ -82,8 +85,12 @@ export const useChat = create<ChatState>()(
       busy: false,
       live: [],
       draft: '',
-      setOpen: (open) => set({ open }),
-      toggle: () => set((s) => ({ open: !s.open })),
+      sheet: false,
+      setOpen: (open) => set({ open, sheet: open }),
+      toggle: () => set((s) => {
+        const on = isCompact() ? !s.sheet : !s.open
+        return { open: on, sheet: on }
+      }),
       setDraft: (draft) => set({ draft }),
       stop: () => controller?.abort(),
       newChat: () => {
@@ -115,7 +122,7 @@ export const useChat = create<ChatState>()(
             return { chats: upsertChat(s.chats, chatId, next), ...(s.currentId === chatId ? { messages: next } : {}) }
           })
         append(user)
-        set({ busy: true, live: [], open: true, draft: '' })
+        set({ busy: true, live: [], open: true, sheet: useStore.getState().page !== 'new', draft: '' })
         controller = new AbortController()
         const history = get()
           .messages.filter((m) => !m.error)
@@ -177,3 +184,9 @@ export const useChat = create<ChatState>()(
     },
   ),
 )
+
+/** Whether Kash is on screen: the docked panel on desktop, the sheet or drawer on smaller screens. */
+export function useKashShown() {
+  const vp = useViewport()
+  return useChat((c) => (vp === 'desktop' ? c.open : c.sheet))
+}
