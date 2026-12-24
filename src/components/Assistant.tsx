@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowRight, Check, RotateCcw, X, AlertCircle, Maximize2, SquarePen } from 'lucide-react'
 import { useChat, type ChatMessage } from '../ai/chat'
+import { useViewport } from '../lib/viewport'
 import { sendWithFiles } from '../ai/sendWithFiles'
 import { Composer } from './Composer'
 import { KashText } from './KashText'
@@ -141,10 +142,11 @@ export function Assistant({ hidden = false }: { hidden?: boolean }) {
   const page = useStore((s) => s.page)
   const setPage = useStore((s) => s.setPage)
   const bodyRef = useRef<HTMLDivElement>(null)
-  const shown = chat.open && !hidden
+  const vp = useViewport()
+  const shown = (vp === 'desktop' ? chat.open : chat.sheet) && !hidden
 
   return (
-    <aside className={`assistant ${shown ? '' : 'closed'}`} aria-label="Kash assistant" aria-hidden={!shown} inert={!shown || undefined}>
+    <aside className={`assistant ${shown ? '' : 'closed'} ${vp !== 'desktop' ? `as-${vp}` : ''}`} aria-label="Kash assistant" aria-hidden={!shown} inert={!shown || undefined}>
       <div className="as-head">
         <div className="as-title"><BrandIcon size={18} /> Kash</div>
         <span className="spacer" />

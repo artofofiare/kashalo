@@ -8,7 +8,8 @@ import { sendWithFiles } from '../ai/sendWithFiles'
 import { smoothly } from '../lib/transition'
 import { byPlan, labelOf, useStore } from '../lib/store'
 import { bucketSummary } from '../lib/plan'
-import { useChat } from '../ai/chat'
+import { useChat, useKashShown } from '../ai/chat'
+import { useViewport } from '../lib/viewport'
 import { balances, cumulativeSpending, dailySpending, moneyFlow, monthlyCashflow, netWorth, netWorthSeries, spendingByCategory, weekdaySpending } from '../lib/finance'
 import { addDays, monthKey, money, monthLabel, prettyDate, todayISO } from '../lib/format'
 import { Empty } from '../components/ui'
@@ -498,6 +499,7 @@ const ASKS: { label: string; icon: typeof Scale; prompt: string }[] = [
 
 /** Prompt card at the foot of the soft Home: sends to Kash and opens the full-screen chat. */
 function SoftAsk() {
+  const phone = useViewport() === 'phone'
   const [q, setQ] = useState('')
   const setPage = useStore((s) => s.setPage)
   const go = (text: string, files: File[] = []) => {
@@ -512,7 +514,7 @@ function SoftAsk() {
         <span className="row" style={{ gap: 8 }}><Sparkles size={15} strokeWidth={1.6} /> Kash can record loans, read your note and mark transfers sent</span>
       </div>
       <div className="soft-input">
-        <Composer value={q} onChange={setQ} onSend={go} placeholder="Example: “Bills paid 18.99 for Everyday’s Amazon order”" className="flat" />
+        <Composer value={q} onChange={setQ} onSend={go} placeholder={phone ? 'e.g. “Bills paid 18.99 for Amazon”' : 'Example: “Bills paid 18.99 for Everyday’s Amazon order”'} className="flat" />
         <div className="soft-pills">
           {ASKS.map((a) => (
             <button key={a.label} className="pill-soft" onClick={() => go(a.prompt)}>
@@ -528,7 +530,7 @@ function SoftAsk() {
 
 function SoftHome() {
   const s = useStore()
-  const chatOpen = useChat((c) => c.open)
+  const chatOpen = useKashShown()
   const [tab, setTab] = useState<'overview' | 'reports'>('overview')
   useBottomAlign([tab])
   const nw = netWorth(s)

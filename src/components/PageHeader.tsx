@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { ChevronLeft } from 'lucide-react'
-import { useChat } from '../ai/chat'
+import { useChat, useKashShown } from '../ai/chat'
 import { BrandIcon } from './Brand'
 import { smoothly } from '../lib/transition'
 
@@ -28,7 +28,7 @@ export function PageHeader<T extends string>({
   /** A way back to where the person came from: a chevron in front of the title. */
   back?: { label: string; onClick: () => void }
 }) {
-  const open = useChat((s) => s.open)
+  const open = useKashShown()
   const setOpen = useChat((s) => s.setOpen)
   return (
     <>

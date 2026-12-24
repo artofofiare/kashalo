@@ -12,6 +12,18 @@ import { appendNoteLine } from '../lib/noteParser'
 import { todayISO } from '../lib/format'
 import { smoothly } from '../lib/transition'
 import type { Page } from '../lib/types'
+import { useShellUI, useViewport } from '../lib/viewport'
+
+/** Desktop keeps the saved sidebar choice; tablets show the rail and open the full sidebar over the page. */
+function useRail() {
+  const vp = useViewport()
+  const saved = useStore((s) => s.navCollapsed)
+  const toggleSaved = useStore((s) => s.toggleNav)
+  const navOpen = useShellUI((u) => u.navOpen)
+  const setNavOpen = useShellUI((u) => u.setNavOpen)
+  if (vp === 'tablet') return { collapsed: !navOpen, toggle: () => setNavOpen(!navOpen), overlay: navOpen }
+  return { collapsed: saved, toggle: toggleSaved, overlay: false }
+}
 
 function Recents() {
   const chats = useChat((c) => c.chats)
@@ -84,7 +96,7 @@ type NavItem = { id: Page; label: string; icon: typeof Wallet; count?: number }
 /** "Inputs": the ledger and every way money gets into it. The whole row opens and closes the group. */
 function InputsGroup({ items, renderItem }: { items: NavItem[]; renderItem: (it: NavItem) => ReactNode }) {
   const page = useStore((s) => s.page)
-  const collapsed = useStore((s) => s.navCollapsed)
+  const { collapsed } = useRail()
   const setPage = useStore((s) => s.setPage)
   const childActive = items.some((i) => i.id === page)
   const [open, setOpen] = useState(childActive)
@@ -120,6 +132,9 @@ function InputsGroup({ items, renderItem }: { items: NavItem[]; renderItem: (it:
 
 export function Nav() {
   const s = useStore()
+  const rail = useRail()
+  const setNavOpen = useShellUI((u) => u.setNavOpen)
+  useEffect(() => { setNavOpen(false) }, [s.page, setNavOpen])
   const fresh = useChat((c) => c.messages.length === 0)
   const open = openLoans(s.loans).length
   const todo = openShares(s.incomes).length
@@ -158,20 +173,22 @@ export function Nav() {
   )
 
   return (
+    <>
+    {rail.overlay && <div className="nav-scrim" onClick={rail.toggle} aria-hidden />}
     <nav
-      className={`nav ${s.navCollapsed ? 'collapsed' : ''}`}
-      title={s.navCollapsed ? 'Open sidebar' : undefined}
+      className={`nav ${rail.collapsed ? 'collapsed' : ''} ${rail.overlay ? 'overlay' : ''}`}
+      title={rail.collapsed ? 'Open sidebar' : undefined}
       onClick={(e) => {
         // On the slim rail, a click anywhere that isn't a button opens the sidebar.
-        if (s.navCollapsed && !(e.target as HTMLElement).closest('button, a, input, [role="menu"]')) s.toggleNav()
+        if (rail.collapsed && !(e.target as HTMLElement).closest('button, a, input, [role="menu"]')) rail.toggle()
       }}
     >
       <div className="brand">
-        <button type="button" className="brand-mark" aria-label={s.navCollapsed ? 'Open sidebar' : 'Kashalo, go to Home'} onClick={() => (s.navCollapsed ? s.toggleNav() : s.setPage('overview'))}><BrandIcon size={24} /></button>
+        <button type="button" className="brand-mark" aria-label={rail.collapsed ? 'Open sidebar' : 'Kashalo, go to Home'} onClick={() => (rail.collapsed ? rail.toggle() : s.setPage('overview'))}><BrandIcon size={24} /></button>
         <button type="button" className="brand-name" aria-label="Kashalo, go to Home" onClick={() => s.setPage('overview')}><BrandLogo height={24} /></button>
         <span className="spacer" />
-        <button className="icon-btn nav-toggle" aria-label={s.navCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={`${s.navCollapsed ? 'Expand' : 'Collapse'} sidebar (⌘\\)`} onClick={s.toggleNav}
-          tabIndex={s.navCollapsed ? -1 : 0}>
+        <button className="icon-btn nav-toggle" aria-label={rail.collapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={`${rail.collapsed ? 'Expand' : 'Collapse'} sidebar (⌘\\)`} onClick={rail.toggle}
+          tabIndex={rail.collapsed ? -1 : 0}>
           <PanelLeft size={16} strokeWidth={1.6} />
         </button>
       </div>
@@ -197,5 +214,6 @@ export function Nav() {
         <AccountButton />
       </div>
     </nav>
+    </>
   )
 }
