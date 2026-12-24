@@ -12,6 +12,7 @@ import { unusualSpending } from '../lib/insights'
 import { money, prettyDate } from '../lib/format'
 import { usePopover } from './usePopover'
 import { BrandIcon } from './Brand'
+import { useViewport } from '../lib/viewport'
 import type { Page } from '../lib/types'
 
 const PAGES: { id: Page; label: string; words: string }[] = [
@@ -75,7 +76,7 @@ export function SearchBox() {
         <Search size={15} strokeWidth={1.7} />
         <input
           value={q}
-          placeholder="Search accounts, transactions, pages…"
+          placeholder={useViewport() === 'phone' ? 'Search' : 'Search accounts, transactions, pages…'}
           aria-label="Search"
           onChange={(e) => { setQ(e.target.value); setSel(0); pop.setOpen(true) }}
           onFocus={() => q && pop.setOpen(true)}
